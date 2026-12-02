@@ -49,10 +49,10 @@ let bootstrappedCsrfToken: string | null = null;
 let refreshInFlight: { scope: PersonalizedScope; promise: Promise<boolean>; controller: AbortController } | null = null;
 const AUTH_REFRESH_LOCK = "legislation-tracker-auth-refresh";
 subscribePersonalizedChanges(change => {
-  if (change.kind === "revalidate") return;
+  if (change.kind !== "session") return;
   refreshInFlight?.controller.abort();
   refreshInFlight = null;
-  if (change.kind !== "tracking") bootstrappedCsrfToken = null;
+  bootstrappedCsrfToken = null;
 });
 
 function getCsrfToken(): string | null {
@@ -178,14 +178,14 @@ async function refreshSession(options: PersonalizedRequestOptions & { scope: Per
 
 async function tryRefreshSession(options: PersonalizedRequestOptions & { scope: PersonalizedScope }): Promise<boolean> {
   assertPersonalizedScope(options.scope, options.signal);
-  if (refreshInFlight && refreshInFlight.scope.sessionGeneration === options.scope.sessionGeneration && refreshInFlight.scope.interestGeneration === options.scope.interestGeneration) {
+  if (refreshInFlight && refreshInFlight.scope.sessionGeneration === options.scope.sessionGeneration) {
     const value = await refreshInFlight.promise;
     assertPersonalizedScope(options.scope, options.signal);
     return value;
   }
   const controller = new AbortController();
-  // The shared refresh belongs to the captured generations, not one UI caller.
-  const sharedOptions = { scope: options.scope, signal: controller.signal };
+  // Refresh belongs to the account. Each caller rechecks its own scope afterward.
+  const sharedOptions = { scope: { ...options.scope, sessionOnly: true as const }, signal: controller.signal };
   const refresh: Promise<boolean> =
     typeof navigator !== "undefined" && navigator.locks
       ? navigator.locks
@@ -1589,11 +1589,17 @@ export interface BillEnhancementsPage {
   results: BillEnhancement[];
 }
 
+// Following or unfollowing does not change an estimate or a confirmed attempt.
+function enhancementRequestOptions(): PersonalizedRequestOptions {
+  return { scope: { ...capturePersonalizedScope(), sessionOnly: true } };
+}
+
 export function getBillEnhancementEstimate(
   billId: number, rerun = false,
 ): Promise<BillEnhancementEstimate> {
   return authGet<BillEnhancementEstimate>(
     `/api/bills/${billId}/enhancements/estimate/${rerun ? "?rerun=1" : ""}`,
+    enhancementRequestOptions(),
   );
 }
 
@@ -1607,6 +1613,7 @@ export function getBillEnhancements(
   const query = search.toString();
   return authGet<BillEnhancementsPage>(
     `/api/bills/${billId}/enhancements/${query ? `?${query}` : ""}`,
+    enhancementRequestOptions(),
   );
 }
 
@@ -1616,6 +1623,7 @@ export async function getLatestBillEnhancement(
   try {
     return await authGet<BillEnhancement>(
       `/api/bills/${billId}/enhancements/latest/`,
+      enhancementRequestOptions(),
     );
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
@@ -1629,6 +1637,7 @@ export function getBillEnhancement(
 ): Promise<BillEnhancement> {
   return authGet<BillEnhancement>(
     `/api/bills/${billId}/enhancements/${enhancementId}/`,
+    enhancementRequestOptions(),
   );
 }
 
@@ -1639,6 +1648,7 @@ export function createBillEnhancement(
   return authPost<BillEnhancement>(
     `/api/bills/${billId}/enhancements/`,
     confirmation,
+    enhancementRequestOptions(),
   );
 }
 
@@ -1650,5 +1660,6 @@ export function retryBillEnhancement(
   return authPost<BillEnhancement>(
     `/api/bills/${billId}/enhancements/${enhancementId}/retry/`,
     confirmation,
+    enhancementRequestOptions(),
   );
 }
