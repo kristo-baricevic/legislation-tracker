@@ -1,5 +1,7 @@
 """Allowlisted failure metadata. Never persist exception text or model output."""
 
+import re
+
 from jsonschema import ValidationError
 
 MESSAGES = {
@@ -131,6 +133,19 @@ def validation_diagnostic(error):
     return diagnostic(code, error.absolute_path)
 
 
+def provider_request_metadata(request_id=None, code=None, status=None):
+    detail = {}
+    if isinstance(request_id, str) and re.fullmatch(
+        r"req_[A-Za-z0-9_-]{1,128}", request_id
+    ):
+        detail["provider_request_id"] = request_id
+    if isinstance(code, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,79}", code):
+        detail["provider_error_code"] = code
+    if type(status) is int and 400 <= status <= 599:
+        detail["provider_http_status"] = status
+    return detail
+
+
 def provider_validation_diagnostic(error):
     """Persist only allowlisted location metadata, never arbitrary provider text."""
     detail = error.validation_detail
@@ -141,6 +156,13 @@ def provider_validation_diagnostic(error):
     result = diagnostic(
         error.validation_code,
         [int(p) if p.isdecimal() and len(p) <= 5 else p for p in parts],
+    )
+    result.update(
+        provider_request_metadata(
+            detail.get("provider_request_id"),
+            detail.get("provider_error_code"),
+            detail.get("provider_http_status"),
+        )
     )
     if detail.get("stage") in {"main_analysis", "glossary_batch", "reader_batch"}:
         result["stage"] = detail["stage"]
@@ -181,7 +203,13 @@ def provider_failure_diagnostic(error):
     # Reuse the same allowlisted stage/index handling. No raw error text,
     # credentials, HTTP bodies or generated output is persisted.
     safe = provider_validation_diagnostic(error)
-    for key in ("stage", "batch_index"):
+    for key in (
+        "stage",
+        "batch_index",
+        "provider_request_id",
+        "provider_error_code",
+        "provider_http_status",
+    ):
         if key in safe:
             result[key] = safe[key]
     seconds = (

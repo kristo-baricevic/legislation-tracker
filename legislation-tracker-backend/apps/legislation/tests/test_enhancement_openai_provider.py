@@ -703,3 +703,57 @@ def test_does_not_guess_between_multiple_final_json_objects():
     with pytest.raises(ProviderError) as caught:
         provider.enhance_bill(api_key="test", request=_request(), timeout_seconds=30)
     assert caught.value.category == "invalid_output"
+
+
+@pytest.mark.parametrize(
+    "code,expected",
+    [("server_error", "server_error"), ("unsafe raw detail", None), (None, None)],
+)
+def test_openai_http_error_saves_support_metadata_only(code, expected, caplog):
+    import httpx
+    from openai import InternalServerError
+    from apps.legislation.enhancements.diagnostics import provider_failure_diagnostic
+
+    response = httpx.Response(
+        500,
+        request=httpx.Request("POST", "https://api.openai.com/v1/responses"),
+        headers={"x-request-id": "req_test123"},
+    )
+    error = InternalServerError(
+        "private message",
+        response=response,
+        body={"error": {"code": code, "message": "private response body"}},
+    )
+    provider = OpenAIEnhancementProvider(
+        client_factory=FakeClientFactory(FakeResponses(error=error))
+    )
+    with pytest.raises(ProviderError) as caught:
+        provider.enhance_bill(
+            api_key="secret-key", request=_request(), timeout_seconds=240
+        )
+    detail = provider_failure_diagnostic(caught.value)
+    assert detail["provider_http_status"] == 500
+    assert detail["provider_request_id"] == "req_test123"
+    assert detail.get("provider_error_code") == expected
+    assert detail["timeout_seconds"] == 240
+    assert "req_test123" in caplog.text
+    for private in ("private", "secret-key", "unsafe raw detail"):
+        assert private not in json.dumps(detail) + caplog.text
+
+
+def test_unsuccessful_response_with_http_200_retains_openai_identifiers():
+    from apps.legislation.enhancements.diagnostics import provider_failure_diagnostic
+
+    response = _completed_response()
+    response.status = "failed"
+    response._request_id = "req_failed123"
+    response.error = {"code": "server_error", "message": "private response body"}
+    provider = OpenAIEnhancementProvider(
+        client_factory=FakeClientFactory(FakeResponses(result=response))
+    )
+    with pytest.raises(ProviderError) as caught:
+        provider.enhance_bill(api_key="test", request=_request(), timeout_seconds=240)
+    detail = provider_failure_diagnostic(caught.value)
+    assert detail["provider_request_id"] == "req_failed123"
+    assert detail["provider_error_code"] == "server_error"
+    assert "private response body" not in json.dumps(detail)
