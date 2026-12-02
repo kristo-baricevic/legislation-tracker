@@ -1,5 +1,12 @@
 import type { BillEnhancement, ReaderExplanationItem } from "./api";
 
+export function enhancementSummary(reader: BillEnhancement | null | undefined) {
+  if (reader?.status !== "succeeded" || !(reader.source_compatible ?? !reader.stale)) return "";
+  const result = reader.result;
+  if (result?.schema_version === "2.0-source-first") return result.synopsis.text;
+  return (result?.schema_version === "1.4" ? result.summary : result?.overview)?.map(item => item.text).join(" ") || "";
+}
+
 export interface ReaderIdentity {
   contractId: number | null;
   contractHash: string | null;

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { forgetDashboardValue } from "@/lib/dashboard-cache";
+import { enhancementSummary } from "@/lib/reader-enhancements";
 import { plainBillText } from "@/lib/bill-format";
 import { createBillEnhancement, retryBillEnhancement, getBillEnhancementEstimate, getBillEnhancement,
   type BillListItem, type BillEnhancementEstimate, type BillEnhancement } from "@/lib/api";
@@ -67,9 +68,7 @@ export default function DashboardBillReader({ bill, children }: { bill: BillList
     finally { lock.current = false; if (active.current) setBusy(false); }
   }
   const reader = saved?.active_reader !== undefined ? saved.active_reader : saved?.status === "succeeded" && (saved.source_compatible ?? !saved.stale) ? saved : null;
-  const result = reader?.result;
-  const summary = (result?.schema_version === "2.0-source-first" ? result.synopsis.text :
-    (result?.schema_version === "1.4" ? result.summary : result?.overview)?.map(c => c.text).join(" ")) || bill.card_summary;
+  const summary = enhancementSummary(reader) || bill.card_summary;
   const currentBill: BillListItem = reader ? { ...bill, card_summary: summary,
     enhancement_id: reader.id, enhancement_status: "succeeded" } : bill;
   const enhanced = !!reader || (!saved && status === "succeeded");
