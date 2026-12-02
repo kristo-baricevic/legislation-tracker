@@ -1617,6 +1617,15 @@ export function getBillEnhancements(
   );
 }
 
+export async function getPublicBillReader(billId: number): Promise<BillEnhancement | null> {
+  try {
+    return await publicGet<BillEnhancement>(`/api/bills/${billId}/reader/`, { credentials: "omit" });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 export async function getLatestBillEnhancement(
   billId: number,
 ): Promise<BillEnhancement | null> {

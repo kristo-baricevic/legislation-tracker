@@ -23,6 +23,7 @@ import {
   getBillEnhancements,
   getBillEnhancementEstimate,
   getLatestBillEnhancement,
+  getPublicBillReader,
   getPublicCapabilities,
   getSession,
   type BillEnhancement,
@@ -51,6 +52,7 @@ vi.mock("@/lib/api", () => {
     getBillEnhancements: vi.fn(),
     getBillEnhancementEstimate: vi.fn(),
     getLatestBillEnhancement: vi.fn(),
+    getPublicBillReader: vi.fn().mockResolvedValue(null),
     getPublicCapabilities: vi.fn(),
     getSession: vi.fn(),
     retryBillEnhancement: vi.fn(),
@@ -285,6 +287,17 @@ describe("BillEnhancementPanel", () => {
       previous: null,
       results: [],
     });
+  });
+
+  it("shows the shared enhanced reader to visitors without loading private attempts", async () => {
+    vi.mocked(getSession).mockResolvedValue(null);
+    vi.mocked(getPublicBillReader).mockResolvedValueOnce(enhancementPayload({shared: true}));
+    render(<AiGlossaryProvider><ReaderReadiness /><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
+    expect(await screen.findByText("Enhanced analysis ready")).toBeVisible();
+    expect(getPublicBillReader).toHaveBeenCalledWith(10);
+    expect(getLatestBillEnhancement).not.toHaveBeenCalled();
+    expect(getBillEnhancementEstimate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", {name: "Re-run enhancement"})).toBeNull();
   });
 
   it("offers login without calling private endpoints for an anonymous reader", async () => {

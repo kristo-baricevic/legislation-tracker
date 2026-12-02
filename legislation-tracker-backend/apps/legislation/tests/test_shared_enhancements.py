@@ -162,6 +162,15 @@ def test_large_html_result_is_visible_and_reused_without_an_nlp_contract(
         assert response.data["active_reader"]["result"]["source_review"][
             "financial_items"
         ]
+        visitor = APIClient()
+        public = visitor.get(f"/api/bills/{source_bill.pk}/reader/")
+        assert public.status_code == 200
+        assert public.data["result"] == response.data["active_reader"]["result"]
+        assert public.data["latest_attempt"] is None and public.data["attempts"] == []
+        assert all(value is None for value in public.data["usage"].values())
+        assert visitor.get(
+            f"/api/bills/{source_bill.pk}/enhancements/latest/"
+        ).status_code in (401, 403)
         reused = create_enhancement_attempt(
             user=other, bill=source_bill, confirmed=confirmation
         )

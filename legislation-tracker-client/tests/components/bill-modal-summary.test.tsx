@@ -40,7 +40,7 @@ it("opens the enhancement estimate from the bill modal and returns to the bill o
 });
 
 it("waits for saved enhanced explanations instead of first rendering original items", async () => {
-  vi.stubGlobal("fetch", vi.fn((url: string) => url.includes("enhancements/") ? new Promise(() => {}) : Promise.resolve(Response.json(url.includes("/votes/") || url.includes("reader-items") ? { count: 0, next: null, previous: null, results: [], section_supplements: [] } : detail))));
+  vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/reader/") ? new Promise(() => {}) : Promise.resolve(Response.json(url.includes("/votes/") || url.includes("reader-items") ? { count: 0, next: null, previous: null, results: [], section_supplements: [] } : detail))));
   render(<ProfileProvider><BillDeckModal bill={{ ...bill, enhancement_id: 99, enhancement_status: "succeeded", card_summary: "Enhanced summary" }} onClose={() => {}} /></ProfileProvider>);
   await screen.findByRole("heading", { name: "Summary" });
   expect(screen.queryByText("Enhanced summary")).toBeNull();
@@ -55,7 +55,7 @@ it("reads the repaired summary when the card still holds the malformed preview",
     identity: { contract_id: 4729, contract_hash: "hash", document_id: 511 },
     summary: [{ text: repaired }], explanations: [] } };
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
-    url.includes("/enhancements/") ? { active_reader: reader } :
+    url.endsWith("/reader/") ? reader :
     url.includes("/votes/") || url.includes("reader-items") ? { results: [] } : detail
   )));
   render(<ProfileProvider><BillDeckModal bill={{ ...bill, enhancement_id: 100, enhancement_status: "succeeded", card_summary: stale }} onClose={() => {}} /></ProfileProvider>);

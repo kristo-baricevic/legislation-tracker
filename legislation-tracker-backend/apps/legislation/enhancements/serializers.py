@@ -231,7 +231,9 @@ def enhancement_payload(
             }
             else None
         )
-    if viewer is not None and enhancement.user_id != viewer.pk:
+    if viewer is not None and (
+        not viewer.is_authenticated or enhancement.user_id != viewer.pk
+    ):
         payload["shared"] = True
         payload["latest_attempt"] = None
         payload["published_attempt_id"] = None

@@ -2,7 +2,7 @@
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import Link from "next/link";
 import React from "react";
-import { getBill, getBillEnhancement, type BillEnhancement, type BillListItem, type BillDetailSummary } from "@/lib/api";
+import { getBill, getPublicBillReader, type BillEnhancement, type BillListItem, type BillDetailSummary } from "@/lib/api";
 import { dateLabel, ordinal, readable, topicColor } from "@/lib/bill-format";
 import { enhancementSummary } from "@/lib/reader-enhancements";
 import { stageFor } from "@/lib/bill-stage";
@@ -43,8 +43,8 @@ function BillModal({ bill, onClose, fallbackFocus, enhance, feedback }: BillModa
     if (!bill.enhancement_id || bill.enhancement_status !== "succeeded") return;
     let live = true;
     setEnhancementLoading(true); setEnhancementError(false);
-    void getBillEnhancement(bill.id, bill.enhancement_id).then(value => {
-      if (live) setEnhancement(value.active_reader !== undefined ? value.active_reader : value);
+    void getPublicBillReader(bill.id).then(value => {
+      if (live) setEnhancement(value);
     }).catch(() => { if (live) setEnhancementError(true); }).finally(() => { if (live) setEnhancementLoading(false); });
     return () => { live = false; };
   }, [bill.id, bill.enhancement_id, bill.enhancement_status, enhancementRetry]);
