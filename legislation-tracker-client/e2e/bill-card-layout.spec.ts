@@ -38,7 +38,6 @@ test('bill cards show enhancement state, center the list, and require confirmati
   await page.screenshot({ path: info.outputPath('SIMULATED-list.png'), fullPage: true });
   await results.getByRole('button', { name: 'Enhance', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.getByText('Estimate details', {exact:true}).click();
   await expect(page.getByText('100 estimated input tokens')).toBeVisible();
   expect(starts).toBe(0);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();

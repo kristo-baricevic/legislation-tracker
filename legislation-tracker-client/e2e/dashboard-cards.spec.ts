@@ -512,7 +512,8 @@ test("estimate modal keeps technical details collapsed until requested", async (
   const modal = page.locator("dialog:modal");
   await expect(modal).toBeVisible();
   await expect(modal.getByText("20 will keep their original wording.", {exact:false})).toBeVisible();
-  await expect(modal.getByText("100 estimated input tokens")).toBeHidden();
+  await expect(modal.getByText("100 estimated input tokens")).toBeVisible();
+  await expect(modal.getByText("fixture", {exact:true})).toBeHidden();
   await modal.getByText("Estimate details",{exact:true}).click();
   await expect(modal.getByText("100 estimated input tokens")).toBeVisible();
 });

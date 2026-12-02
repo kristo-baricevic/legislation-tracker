@@ -369,8 +369,7 @@ describe("BillEnhancementPanel", () => {
     await user.click(await screen.findByRole("button", { name: "Enhance" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Confirm enhancement" });
-    expect(within(dialog).getByText("600 estimated input tokens")).not.toBeVisible();
-    await user.click(within(dialog).getByText("Estimate details"));
+    expect(within(dialog).getByText("4,000 maximum output tokens")).toBeVisible();
     expect(within(dialog).getByText("600 estimated input tokens")).toBeVisible();
     expect(dialog).toHaveTextContent("4,000 maximum output tokens");
     expect(dialog).toHaveTextContent(/provider may charge your account/i);
@@ -384,6 +383,23 @@ describe("BillEnhancementPanel", () => {
         credential_revision: 2,
       }),
     );
+  });
+
+  it("shows token limits and the external-definition exception before expanding details", async () => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({
+      ...estimate, estimated_input_tokens: 3082962,
+      aggregate_budget: { maximum_calls: 41, maximum_input: 3082962, maximum_output: 869000 },
+      reader_coverage: { total_count: 135, selected_count: 129, unavailable_count: 6, batch_count: 24,
+        unavailable: Array.from({ length: 6 }, (_, i) => ({target_id: String(i), reason: "external_definition"})) },
+    });
+    render(<BillEnhancementPanel billId={460} jurisdiction="federal" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Enhance" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Confirm enhancement" }));
+    expect(dialog.getByText(/The bill refers to other laws for 6 definitions/)).toBeVisible();
+    expect(dialog.getByText("3,082,962 estimated input tokens")).toBeVisible();
+    expect(dialog.getByText("869,000 maximum output tokens")).toBeVisible();
+    expect(dialog.getByText("Estimate details").closest("details")).not.toHaveAttribute("open");
   });
 
   it("shows the full glossary coverage and aggregate budget before any paid request", async () => {
