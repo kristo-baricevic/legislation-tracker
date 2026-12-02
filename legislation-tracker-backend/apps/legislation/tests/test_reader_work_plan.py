@@ -194,8 +194,9 @@ def test_partial_review_keeps_only_valid_independent_ownership_groups():
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("server_error", [False, True])
 def test_mixed_recovery_retains_work_across_deliveries_and_confirmed_pause(
-    source_bill, enhancement_owner, enhancement_settings, settings
+    source_bill, enhancement_owner, enhancement_settings, settings, server_error
 ):
     from collections import Counter
 
@@ -236,6 +237,11 @@ def test_mixed_recovery_retains_work_across_deliveries_and_confirmed_pause(
             if request.request_envelope.get("source_review"):
                 if not truncated:
                     truncated = True
+                    if server_error:
+                        raise ProviderError(
+                            "provider_unavailable",
+                            validation_detail={"provider_http_status": 500},
+                        )
                     raise ProviderError(
                         "invalid_output",
                         validation_code="provider_output_limit",
@@ -304,6 +310,26 @@ def test_mixed_recovery_retains_work_across_deliveries_and_confirmed_pause(
                     lambda *_: None,
                 )
                 break
+            except ProviderError as error:
+                assert server_error and error.category == "provider_unavailable"
+                a.status = "failed"
+                a.failure_category = error.category
+                a.failure_detail = error.validation_detail
+                a.save()
+                a.enhancement.status = "failed"
+                a.enhancement.save(update_fields=["status"])
+                a = retry_enhancement_attempt(
+                    user=enhancement_owner,
+                    bill=source_bill,
+                    enhancement_id=a.enhancement_id,
+                    confirmed=_confirmation(source_bill, a.credential),
+                ).attempt
+                a.status, a.run_token, a.lease_expires_at = (
+                    "running",
+                    "retry",
+                    timezone.now() + timedelta(minutes=10),
+                )
+                a.save()
             except ReaderDeliveryComplete:
                 continue
             except ReaderBudgetPaused:
