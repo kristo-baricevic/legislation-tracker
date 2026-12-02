@@ -141,9 +141,9 @@ describe("unified reader", () => {
     expect(resolveReaderExplanation(saved, identity, "financial_item", "other", "Original")).toBeNull();
     expect(resolveReaderExplanation(saved, identity, "financial_item", "fine", "Changed amount")).toBeNull();
   });
-  function Content() {
+  function Content({ enhancement = saved }: { enhancement?: BillEnhancement }) {
     const { setEnhancement } = useAiGlossary();
-    useEffect(() => setEnhancement(saved), [setEnhancement]);
+    useEffect(() => setEnhancement(enhancement), [enhancement, setEnhancement]);
     return <ReaderIdentityProvider value={identity}>
       <ReaderModeSwitch />
       <h2>Summary</h2>
@@ -152,6 +152,15 @@ describe("unified reader", () => {
       <ReaderExplanation kind="financial_item" itemId="authorization" original="Authorizes such sums as necessary." />
     </ReaderIdentityProvider>;
   }
+  it("shows both cited summary paragraphs when one ends without punctuation", () => {
+    const result = saved.result;
+    if (result?.schema_version !== "1.4") throw new Error("Expected a staged reader");
+    const texts = ["The bill supports maternal health through grants", "It authorizes funding for three fiscal years."];
+    const summary = texts.map(text => ({ ...result.summary[0], text }));
+    render(<AiGlossaryProvider><Content enhancement={{ ...saved, result: { ...result, summary } }} /></AiGlossaryProvider>);
+    for (const text of texts) expect(screen.getByText(text)).toBeVisible();
+    expect(screen.queryByText("Original summary.")).not.toBeInTheDocument();
+  });
   it("switches the whole reading view without hiding controls or starting another request", async () => {
     render(<AiGlossaryProvider><Content /></AiGlossaryProvider>);
     await userEvent.click(screen.getByRole("button", { name: "Original" }));
