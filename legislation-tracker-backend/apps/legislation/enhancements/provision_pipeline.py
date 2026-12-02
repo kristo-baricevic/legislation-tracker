@@ -143,12 +143,15 @@ def verified_reuse_row(row, units, graph):
     clean = {
         k: v
         for k, v in row.items()
-        if k not in {"id", "evidence", "source_limitations"}
+        if k not in {"id", "evidence", "source_limitations", "publication_digest"}
     }
     unit = units.get(row["unit_id"])
     if unit is None or validate_provision(clean, unit, graph, require_coverage=True):
         raise ValueError("reused_output_invalid")
-    if hydrate_evidence(clean, graph) != row:
+    expected = hydrate_evidence(clean, graph)
+    if "publication_digest" in row:
+        expected["publication_digest"] = digest(clean)
+    if expected != row:
         raise ValueError("reused_evidence_invalid")
     return clean
 
@@ -618,7 +621,10 @@ def _publication(graph, plan_fingerprint, accepted, failed, synopsis_output):
             "claims": [],
             "unresolved_reason": failed.get(unit.id, "source_context_unresolved"),
         }
-        rows.append(hydrate_evidence(row, graph))
+        published = hydrate_evidence(row, graph)
+        if unit.id in accepted:
+            published["publication_digest"] = digest(row)
+        rows.append(published)
     return {
         "schema_version": VERSION,
         "document_fingerprint": graph.document_fingerprint,

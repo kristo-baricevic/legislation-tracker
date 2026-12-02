@@ -22,6 +22,7 @@ from .test_source_first_schema import explanation
     "missing,corruption",
     [
         (0, None),
+        (0, "legacy"),
         (1, None),
         (33, None),
         (1, "summary"),
@@ -92,7 +93,12 @@ def test_saved_reader_validates_its_publication_without_planning_missing_work(
         BillProcessingCache.objects.create(
             pk=old, kind="reader-validation", result_json={"valid": False}
         )
-    if corruption:
+    if corruption == "legacy":
+        output["provisions"][0].pop("publication_digest")
+        saved.result_json = output
+        saved.save()
+        saved.refresh_from_db()
+    elif corruption:
         if corruption == "authority":
             output["provisions"][0][
                 "summary"
@@ -131,15 +137,12 @@ def test_saved_reader_validates_its_publication_without_planning_missing_work(
     response = client.get(url)
     assert response.status_code == 200
     public = response.data["result"]
-    if corruption and corruption != "authority":
+    if corruption and corruption != "legacy":
         assert public is None
     else:
         assert public["coverage"] == output["coverage"]
         assert public["provisions"][1:] == output["provisions"][1:]
-        expected = "SEC. 1. PAYMENT\nThe Secretary shall pay $100."
-        assert public["provisions"][0]["summary"] == expected
-        assert public["provisions"][0]["claims"][0]["funding_text"] == expected
-        assert public["synopsis"]["text"] == expected
+        assert public == output
     receipt = BillProcessingCache.objects.get(pk=validation_key(saved)).result_json
     assert receipt["valid"] is (public is not None)
     assert receipt["preview"] == (public["synopsis"]["text"] if public else "")
@@ -147,14 +150,10 @@ def test_saved_reader_validates_its_publication_without_planning_missing_work(
         from apps.accounts.dashboard_bill_cards import add_card_summaries
         from apps.legislation.enhancements.shared import source_first_reuse
 
-        # Reuse the private checkpoint without a provider call. The same public
-        # projection also supplies the warm card receipt, and a repeated read.
-        assert (
-            source_first_reuse(saved)["provisions"][0]["unit_id"] == graph.units[0].id
-        )
-        assert client.get(url).data["result"] == public
+        assert source_first_reuse(saved) is None
+        assert client.get(url).data["result"] is None
         row = {"bill": {"id": bill.pk}}
         add_card_summaries([row])
-        assert row["bill"]["card_summary"] == " ".join(expected.split())
+        assert "may keep" not in (row["bill"].get("card_summary") or "")
     planner.assert_not_called()
     prepare.assert_not_called()

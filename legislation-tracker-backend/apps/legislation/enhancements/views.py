@@ -5,7 +5,7 @@ from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
@@ -390,6 +390,24 @@ class BillEnhancementListCreateView(PrivateEnhancementMixin, APIView):
         return Response(
             payload,
             status=status.HTTP_202_ACCEPTED if result.created else status.HTTP_200_OK,
+        )
+
+
+class PublicBillReaderView(APIView):
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def get(self, request, bill_id):
+        bill = get_object_or_404(Bill, pk=bill_id)
+        reader = (
+            _active_reader_payload(request.user, bill)
+            if llm_feature_available() and bill.jurisdiction == "federal"
+            else None
+        )
+        return (
+            Response(reader, headers={"Cache-Control": "no-store"})
+            if reader
+            else Response(status=status.HTTP_404_NOT_FOUND)
         )
 
 

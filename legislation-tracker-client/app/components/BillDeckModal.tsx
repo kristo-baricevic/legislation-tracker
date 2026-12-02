@@ -2,8 +2,9 @@
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import Link from "next/link";
 import React from "react";
-import { getBill, getBillEnhancement, type BillEnhancement, type BillListItem, type BillDetailSummary } from "@/lib/api";
+import { getBill, getPublicBillReader, type BillEnhancement, type BillListItem, type BillDetailSummary } from "@/lib/api";
 import { dateLabel, ordinal, readable, topicColor } from "@/lib/bill-format";
+import { enhancementSummary } from "@/lib/reader-enhancements";
 import { stageFor } from "@/lib/bill-stage";
 import styles from "./bill-deck.module.css";
 import StackDialog from "./ModalStack";
@@ -42,8 +43,8 @@ function BillModal({ bill, onClose, fallbackFocus, enhance, feedback }: BillModa
     if (!bill.enhancement_id || bill.enhancement_status !== "succeeded") return;
     let live = true;
     setEnhancementLoading(true); setEnhancementError(false);
-    void getBillEnhancement(bill.id, bill.enhancement_id).then(value => {
-      if (live) setEnhancement(value.active_reader !== undefined ? value.active_reader : value);
+    void getPublicBillReader(bill.id).then(value => {
+      if (live) setEnhancement(value);
     }).catch(() => { if (live) setEnhancementError(true); }).finally(() => { if (live) setEnhancementLoading(false); });
     return () => { live = false; };
   }, [bill.id, bill.enhancement_id, bill.enhancement_status, enhancementRetry]);
@@ -53,6 +54,8 @@ function BillModal({ bill, onClose, fallbackFocus, enhance, feedback }: BillModa
   const sameDocument = contractDocument?.id === source?.id;
   const synopsis = (sameDocument ? contract?.orientation?.purpose_clause?.trim() : "") || source?.reader_summary || (sameDocument ? contract?.plain_summary?.trim() : "") || "";
   const summary = detail?.summary_preview?.replace(/<[^>]*>/g, " ").trim() ?? "";
+  const readerSummary = expectsEnhancement ? enhancementSummary(enhancement) : bill.card_summary;
+  const waitingForSummary = expectsEnhancement && enhancementLoading;
   const status = detail?.status ?? bill.status;
   const stage = stageFor(status);
   return <StackDialog identity={`bill:${bill.id}`} titleId={titleId} className={`${styles.deck} ${styles.dialog}`} onClose={onClose} fallbackFocus={fallbackFocus}>
@@ -68,8 +71,8 @@ function BillModal({ bill, onClose, fallbackFocus, enhance, feedback }: BillModa
         <div><dt>Introduced</dt><dd>{dateLabel(detail.introduced_at)}</dd></div>
         <div className={styles.modalAction}><dt>Latest action</dt><dd><CardTooltip text={readable(status) || "Not recorded"}><button type="button" className={styles.actionInfo} aria-label="Latest action details">{dateLabel(detail.last_action_at)} <span aria-hidden="true">ⓘ</span></button></CardTooltip></dd></div>
       </dl>
-      <section className={styles.summary}><h3>Summary</h3><p>{bill.card_summary || summary || synopsis || "No bill summary is available yet."}</p>
-        {!bill.card_summary && (summary ? <p className={styles.note}>Source: {detail.summary_source || "Stored bill summary"}.{detail.summary_version_code ? ` Summary version: ${detail.summary_version_code}.` : ""}</p> : synopsis && source && <p className={styles.note}>Source: <Link href={`/documents/${source.id}`}>{source.version_label || "Bill text"}</Link>.</p>)}
+      <section className={styles.summary}><h3>Summary</h3>{!waitingForSummary && <p>{readerSummary || summary || synopsis || "No bill summary is available yet."}</p>}
+        {!waitingForSummary && !readerSummary && (summary ? <p className={styles.note}>Source: {detail.summary_source || "Stored bill summary"}.{detail.summary_version_code ? ` Summary version: ${detail.summary_version_code}.` : ""}</p> : synopsis && source && <p className={styles.note}>Source: <Link href={`/documents/${source.id}`}>{source.version_label || "Bill text"}</Link>.</p>)}
       </section>
       <LoadingSpinner active={enhancementLoading} label="Loading explanations…" />
       {enhancementLoading ? null : enhancementError ? <p role="alert" className="text-sm text-red-700">Couldn’t load explanations. <button onClick={() => setEnhancementRetry(value => value + 1)}>Retry explanations</button></p> : <BillModalDetails key={`${bill.id}:${contract?.id}`} billId={bill.id} contractId={sameDocument ? contract?.id : undefined} contractHash={contract?.contract_hash} enhancement={enhancement} document={source} paginationTarget={pagerId} />}

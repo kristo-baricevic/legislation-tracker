@@ -40,11 +40,27 @@ it("opens the enhancement estimate from the bill modal and returns to the bill o
 });
 
 it("waits for saved enhanced explanations instead of first rendering original items", async () => {
-  vi.stubGlobal("fetch", vi.fn((url: string) => url.includes("enhancements/") ? new Promise(() => {}) : Promise.resolve(Response.json(url.includes("/votes/") || url.includes("reader-items") ? { count: 0, next: null, previous: null, results: [], section_supplements: [] } : detail))));
+  vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/reader/") ? new Promise(() => {}) : Promise.resolve(Response.json(url.includes("/votes/") || url.includes("reader-items") ? { count: 0, next: null, previous: null, results: [], section_supplements: [] } : detail))));
   render(<ProfileProvider><BillDeckModal bill={{ ...bill, enhancement_id: 99, enhancement_status: "succeeded", card_summary: "Enhanced summary" }} onClose={() => {}} /></ProfileProvider>);
-  await screen.findByText("Enhanced summary");
+  await screen.findByRole("heading", { name: "Summary" });
+  expect(screen.queryByText("Enhanced summary")).toBeNull();
   expect(await screen.findByRole("status", { name: "Loading explanations" })).toBeVisible();
   expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("reader-items"))).toBe(false);
+});
+
+it("reads the repaired summary when the card still holds the malformed preview", async () => {
+  const repaired = "The agency would offer voluntary security assessments.";
+  const stale = "It would also establish voluntary help, information sharing, risk \u{4e7c3}";
+  const reader = { status: "succeeded", result: { schema_version: "1.4",
+    identity: { contract_id: 4729, contract_hash: "hash", document_id: 511 },
+    summary: [{ text: repaired }], explanations: [] } };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
+    url.endsWith("/reader/") ? reader :
+    url.includes("/votes/") || url.includes("reader-items") ? { results: [] } : detail
+  )));
+  render(<ProfileProvider><BillDeckModal bill={{ ...bill, enhancement_id: 100, enhancement_status: "succeeded", card_summary: stale }} onClose={() => {}} /></ProfileProvider>);
+  expect(await screen.findByText(repaired)).toBeVisible();
+  expect(selectedSection().queryByText(stale)).toBeNull();
 });
 
 it("shows the generated synopsis and source document when the official summary is absent", async () => {

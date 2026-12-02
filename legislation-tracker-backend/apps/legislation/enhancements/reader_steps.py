@@ -31,7 +31,11 @@ from .reader_cache import (
 )
 from .reader_citations import recover_reader_items, resolve_reader_citations
 from .reader_discovery import resolve_discovery
-from .reader_partial import PartialReviewReady, validated_components
+from .reader_partial import (
+    PartialReviewReady,
+    SplitFailedReaderBatch,
+    validated_components,
+)
 from .reader_targets import snapshot_targets
 
 
@@ -190,6 +194,24 @@ class DurableReaderProvider:
         ):
             return last.request_fingerprint
         return None
+
+    @cached_property
+    def _previous_server_failure(self):
+        if self.attempt.sequence <= 1:
+            return None
+        return (
+            BillEnhancementStep.objects.filter(
+                attempt__enhancement_id=self.attempt.enhancement_id,
+                attempt__sequence=self.attempt.sequence - 1,
+                attempt__status="failed",
+                attempt__failure_category="provider_unavailable",
+                attempt__failure_detail__stage="reader_batch",
+                stage="reader",
+            )
+            .order_by("-step_index")
+            .values("request_fingerprint", "status", "diagnostics")
+            .first()
+        )
 
     def progress(self):
         from django.db.models import Count, Q
@@ -468,6 +490,21 @@ class DurableReaderProvider:
                             cached.response_id,
                             cached.resolved_model,
                         )
+                if cached.status == "failed" and request.request_envelope.get(
+                    "source_review"
+                ):
+                    prior = self._previous_server_failure
+                    if (
+                        prior
+                        and prior["request_fingerprint"] == fingerprint
+                        and prior["status"] == "failed"
+                        and prior["diagnostics"].get("provider_http_status") == 500
+                    ):
+                        from .reader_sizing import split_reader_request
+
+                        children = split_reader_request(request)
+                        if children:
+                            raise SplitFailedReaderBatch(children)
                 confirmed_failure = (
                     cached.status == "failed" and fingerprint == self._confirmed_failure
                 )

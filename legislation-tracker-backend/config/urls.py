@@ -37,6 +37,7 @@ from apps.legislation.enhancements.views import (
     BillEnhancementDiagnosticView,
     BillEnhancementEstimateView,
     BillEnhancementLatestView,
+    PublicBillReaderView,
     BillEnhancementListCreateView,
     BillEnhancementRetryView,
 )
@@ -144,6 +145,11 @@ urlpatterns = [
         "api/bills/<int:bill_id>/enhancements/estimate/",
         BillEnhancementEstimateView.as_view(),
         name="bill-enhancement-estimate",
+    ),
+    path(
+        "api/bills/<int:bill_id>/reader/",
+        PublicBillReaderView.as_view(),
+        name="bill-public-reader",
     ),
     path(
         "api/bills/<int:bill_id>/enhancements/latest/",

@@ -337,20 +337,11 @@ def test_pinned_terms_survive_map_reconciliation_and_publication(
         primary_item = next(
             p for p in saved_review["policy_drafts"] if p["title"] == rules[0][2]
         )
-        if bill == "119s1071eah":
-            assert any(joint in p["text"] for p in review["policy_changes"])
-        else:
-            assert any(
-                all(rule[1] in p["text"] for rule in rules[:2])
-                for p in review["policy_changes"]
-            )
+        assert any(joint in p["text"] for p in review["policy_changes"])
         assert primary_item["text"] == joint
         assert all(
             any(rule[1] in q["quote"] for q in primary_item["source_quotes"])
             for rule in rules[:2]
         )
         public_summary = result["summary"][0]["text"]
-        if bill == "119s1071eah":
-            assert public_summary == joint
-        else:
-            assert all(rule[1] in public_summary for rule in rules[:2])
+        assert public_summary == joint

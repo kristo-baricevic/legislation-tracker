@@ -134,3 +134,10 @@ def validated_components(output, sources):
         else:
             valid.append((ids, subset))
     return valid, [i for i in owned if i in pending]
+
+
+class SplitFailedReaderBatch(Exception):
+    """Resume a confirmed retry with smaller, independently reserved calls."""
+
+    def __init__(self, children):
+        self.children = children

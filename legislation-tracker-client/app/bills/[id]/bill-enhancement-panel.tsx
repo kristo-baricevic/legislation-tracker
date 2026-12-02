@@ -14,6 +14,7 @@ import {
   getBillEnhancementEstimate,
   getBillEnhancements,
   getLatestBillEnhancement,
+  getPublicBillReader,
   getPublicCapabilities,
   getSession,
   retryBillEnhancement,
@@ -228,7 +229,7 @@ export default function BillEnhancementPanel({
     // Publish the chosen reader and release the placeholder together. Never
     // interpret an unresolved lookup as "no enhancement" on the initial paint.
     setAnalysisPending(signedIn === null || featureAvailable === null || loading);
-    if (!signedIn || !featureAvailable) publishGlossary(null);
+    if (signedIn === null || !featureAvailable) publishGlossary(null);
     else if (enhancement?.active_reader !== undefined) publishGlossary(enhancement.active_reader);
     else if (enhancement?.status === "succeeded" && (enhancement.source_compatible ?? !enhancement.stale)) publishGlossary(enhancement);
   }, [enhancement, signedIn, featureAvailable, loading, publishGlossary, setAnalysisPending]);
@@ -269,7 +270,7 @@ export default function BillEnhancementPanel({
         const capabilities = await getPublicCapabilities();
         if (!active) return;
         setFeatureAvailable(capabilities.llm_enhancements);
-        if (!capabilities.llm_enhancements || !isFederal || !authenticated) return;
+        if (!capabilities.llm_enhancements || !isFederal) return;
       } catch {
         if (active) setFeatureAvailable(false);
         return;
@@ -277,7 +278,7 @@ export default function BillEnhancementPanel({
 
       setLoading(true);
       try {
-        const latest = await getLatestBillEnhancement(billId);
+        const latest = authenticated ? await getLatestBillEnhancement(billId) : await getPublicBillReader(billId);
         if (!active) return;
         setEnhancement(latest);
       } catch (reason) {
@@ -466,9 +467,9 @@ export default function BillEnhancementPanel({
   if (!signedIn) {
     return (
       <ControlsSlot targetId={controlsTargetId}>
-        <Link href="/login" className="inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white dark:bg-green-500 dark:text-black">
+        {enhancement?.result ? <ReaderModeSwitch /> : !loading && <Link href="/login" className="inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white dark:bg-green-500 dark:text-black">
           Enhance
-        </Link>
+        </Link>}
       </ControlsSlot>
     );
   }

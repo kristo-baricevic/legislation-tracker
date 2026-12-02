@@ -12,6 +12,8 @@ import {
   validateLLMCredential,
 } from "../lib/api.ts";
 
+import { announceTrackingChange, beginSessionTransition, endSessionTransition } from "../lib/personalized-scope.ts";
+
 const originalApiUrl = process.env.NEXT_PUBLIC_API_URL;
 
 beforeEach(() => {
@@ -65,6 +67,22 @@ describe("LLM API helpers", () => {
     assert.equal(requests[2].url, "http://api.test/api/settings/llm/validate/");
     assert.equal(requests[2].init?.method, "POST");
     assert.equal(requests[3].init?.method, "DELETE");
+  });
+
+  it("keeps a pending estimate across a Follow action", async () => {
+    globalThis.fetch = async () => {
+      announceTrackingChange();
+      return Response.json({ can_enhance: true });
+    };
+    assert.equal((await getBillEnhancementEstimate(2)).can_enhance, true);
+  });
+
+  it("discards an estimate when the account changes", async () => {
+    globalThis.fetch = async () => {
+      endSessionTransition(null, beginSessionTransition());
+      return Response.json({ can_enhance: true });
+    };
+    await assert.rejects(getBillEnhancementEstimate(2), { name: "AbortError" });
   });
 
   it("sends the exact confirmed estimate identity when enhancing", async () => {

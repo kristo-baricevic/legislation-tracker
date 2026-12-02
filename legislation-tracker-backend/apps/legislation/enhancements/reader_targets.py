@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import re
+import unicodedata
 
 from jsonschema import Draft202012Validator
 
@@ -226,8 +227,15 @@ def validate_reader_explanations(output, targets, sources):
     if seen != set(by_id):
         raise output_error("reader_coverage_incomplete", ["explanations"])
     for index, item in enumerate(output["summary"]):
-        if not any(ch.isalpha() for ch in item["text"]) or re.search(
-            r"\b(?:src_\d{4,}|p\d{4,})\b|\[\[", item["text"]
+        text = item["text"]
+        if (
+            not any(ch.isalpha() for ch in text)
+            or any(
+                unicodedata.category(ch) in {"Cn", "Cs"} or ch == "\ufffd"
+                for ch in text
+            )
+            or not re.search(r"""[.!?]["'”’)}\]]*\s*$""", text)
+            or re.search(r"\b(?:src_\d{4,}|p\d{4,})\b|\[\[", text)
         ):
             raise output_error("reader_target_invalid", ["summary", index, "text"])
         _validate_quotes(item, source_map, ["summary", index])

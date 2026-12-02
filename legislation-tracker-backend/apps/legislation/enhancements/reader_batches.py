@@ -22,7 +22,7 @@ from .reader_citations import (
     citation_passages,
     resolve_reader_citations,
 )
-from .reader_partial import PartialReviewReady
+from .reader_partial import PartialReviewReady, SplitFailedReaderBatch
 from .reader_targets import (
     READER_VERSION,
     build_reader_targets,
@@ -1045,6 +1045,11 @@ def execute_reader_batches(preflight, provider, api_key, checkpoint):
             combined.output["summary"].extend(valid["summary"])
             combined.output["explanations"].extend(valid["explanations"])
             completed += 1
+        except SplitFailedReaderBatch as retry:
+            queue[0:0] = plan.expand(
+                node_key, index, retry.children, reason="provider_server_error"
+            )
+            continue
         except PartialReviewReady as partial:
             if plan is None:
                 raise ProviderError(

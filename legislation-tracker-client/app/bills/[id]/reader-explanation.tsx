@@ -67,9 +67,6 @@ export function ReaderSummary({ children }: { children: ReactNode }) {
   const identity = useContext(Identity);
   const legacy = useLegacyReader();
   const result = compatibleReader(enhancement, identity);
-  // Older saved prose may contain clipped sentences. Never present those as
-  // the brief while a corrected, source-bound analysis is being refreshed.
-  if (result?.summary.some(item => !/[.!?]$/.test(item.text.trim()))) return <>{children}</>;
   const sourceFirst = enhancement?.result?.schema_version === "2.0-source-first" ? enhancement.result : null;
   if (sourceFirst?.synopsis.status === "complete" && sourceFirst.synopsis.text)
     return <p>{sourceFirst.synopsis.text}</p>;

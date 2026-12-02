@@ -2,6 +2,7 @@
 export interface PersonalizedScope {
   sessionGeneration: number;
   interestGeneration: number;
+  sessionOnly?: true;
 }
 export interface PersonalizedChange {
   kind: "session" | "tracking" | "revalidate";
@@ -109,7 +110,7 @@ export function capturePersonalizedScope(): PersonalizedScope {
 
 export function isPersonalizedScopeCurrent(scope: PersonalizedScope): boolean {
   syncEpochs();
-  return !transition && scope.sessionGeneration === sessionGeneration && scope.interestGeneration === interestGeneration;
+  return !transition && scope.sessionGeneration === sessionGeneration && (scope.sessionOnly === true || scope.interestGeneration === interestGeneration);
 }
 
 export function assertPersonalizedScope(scope: PersonalizedScope, signal?: AbortSignal) {

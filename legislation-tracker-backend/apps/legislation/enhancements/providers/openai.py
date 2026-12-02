@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from typing import Any
 
 from apps.legislation.enhancements.citations import REPAIR_INSTRUCTIONS, REPAIR_SCHEMA
+from apps.legislation.enhancements.diagnostics import provider_request_metadata
 from apps.legislation.enhancements.schema import PROVIDER_OUTPUT_SCHEMA
 
 from . import harness
@@ -31,6 +33,31 @@ def _contains_refusal(response) -> bool:
 
 
 def _mapped_error(error: Exception) -> ProviderError:
+    body = getattr(error, "body", None)
+    error_code = getattr(error, "code", None)
+    if isinstance(body, dict):
+        error_code = body.get("code", error_code)
+        nested_error = body.get("error")
+        if isinstance(nested_error, dict):
+            error_code = nested_error.get("code", error_code)
+    error_code = error_code if isinstance(error_code, str) else None
+    mapped = _classify_error(error, error_code)
+    request_id = getattr(error, "request_id", None)
+    status = getattr(error, "status_code", None)
+    mapped.validation_detail.update(
+        provider_request_metadata(request_id, error_code, status)
+    )
+    if "provider_http_status" in mapped.validation_detail:
+        logging.getLogger(__name__).warning(
+            "OpenAI request failed: status=%s request_id=%s error_code=%s",
+            status,
+            mapped.validation_detail.get("provider_request_id"),
+            mapped.validation_detail.get("provider_error_code"),
+        )
+    return mapped
+
+
+def _classify_error(error, error_code):
     class_name = type(error).__name__.lower()
     if "timeout" in class_name or "connection" in class_name:
         return ProviderError(
@@ -43,13 +70,6 @@ def _mapped_error(error: Exception) -> ProviderError:
                 else "provider_connection_lost"
             ),
         )
-    body = getattr(error, "body", None)
-    error_code = getattr(error, "code", None)
-    if isinstance(body, dict):
-        error_code = body.get("code", error_code)
-        nested_error = body.get("error")
-        if isinstance(nested_error, dict):
-            error_code = nested_error.get("code", error_code)
     if error_code in {"insufficient_quota", "billing_hard_limit_reached"}:
         return ProviderError("quota_exhausted")
     if error_code in {"context_length_exceeded", "max_tokens_exceeded"}:
@@ -276,7 +296,7 @@ class OpenAIEnhancementProvider:
         # exception, including version-specific subclasses.
         except Exception as error:  # noqa: BLE001
             mapped = _mapped_error(error)
-            mapped.validation_detail = {"timeout_seconds": timeout_seconds}
+            mapped.validation_detail["timeout_seconds"] = timeout_seconds
             raise mapped from None
 
         usage = _usage(response)
@@ -292,6 +312,10 @@ class OpenAIEnhancementProvider:
         if _value(response, "status") != "completed":
             raise ProviderError(
                 "invalid_output",
+                validation_detail=provider_request_metadata(
+                    _value(response, "_request_id"),
+                    _value(_value(response, "error"), "code"),
+                ),
                 validation_code=(
                     "provider_output_limit"
                     if _value(_value(response, "incomplete_details"), "reason")
