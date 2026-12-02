@@ -385,7 +385,7 @@ describe("BillEnhancementPanel", () => {
     );
   });
 
-  it("shows token limits and the external-definition exception before expanding details", async () => {
+  it("shows token limits and the external-definition exception alongside the model", async () => {
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
     vi.mocked(getBillEnhancementEstimate).mockResolvedValue({
       ...estimate, estimated_input_tokens: 3082962,
@@ -399,7 +399,7 @@ describe("BillEnhancementPanel", () => {
     expect(dialog.getByText(/The bill refers to other laws for 6 definitions/)).toBeVisible();
     expect(dialog.getByText("3,082,962 estimated input tokens")).toBeVisible();
     expect(dialog.getByText("869,000 maximum output tokens")).toBeVisible();
-    expect(dialog.getByText("Estimate details").closest("details")).not.toHaveAttribute("open");
+    expect(dialog.getByText(/openai · gpt-5.6-luna/)).toBeVisible();
   });
 
   it("shows the full glossary coverage and aggregate budget before any paid request", async () => {
