@@ -369,7 +369,9 @@ describe("BillEnhancementPanel", () => {
     await user.click(await screen.findByRole("button", { name: "Enhance" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Confirm enhancement" });
-    expect(dialog).toHaveTextContent("600 estimated input tokens");
+    expect(within(dialog).getByText("600 estimated input tokens")).not.toBeVisible();
+    await user.click(within(dialog).getByText("Estimate details"));
+    expect(within(dialog).getByText("600 estimated input tokens")).toBeVisible();
     expect(dialog).toHaveTextContent("4,000 maximum output tokens");
     expect(dialog).toHaveTextContent(/provider may charge your account/i);
     expect(dialog).toHaveTextContent(/one additional citation-repair request/i);
@@ -431,7 +433,7 @@ describe("BillEnhancementPanel", () => {
     await user.click(screen.getByRole("button", { name: "Enhance" }));
     const refreshedDialog = await screen.findByRole("dialog", { name: "Confirm enhancement" });
     expect(refreshedDialog).toHaveTextContent("700 estimated input tokens");
-    expect(refreshedDialog).toHaveTextContent("Credential revision 3");
+    expect(refreshedDialog).not.toHaveTextContent("Credential revision");
   });
 
   it("renders server-owned citations as cited sources, never verified evidence", async () => {
