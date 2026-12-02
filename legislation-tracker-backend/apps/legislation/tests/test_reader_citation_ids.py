@@ -42,6 +42,32 @@ def test_summary_rejects_internal_citation_ids_in_reader_prose():
         resolve_reader_citations(output, [], [source])
 
 
+@pytest.mark.parametrize(
+    "ending",
+    [
+        " It would also establish voluntary help, information sharing, risk \U0004e7c3",
+        " It would also establish voluntary help, information sharing, risk",
+        " It would also establish voluntary \U0004e7c3 help.",
+    ],
+)
+def test_secure_it_act_rejects_malformed_summary(ending):
+    _, source, output = packet()
+    output["explanations"] = []
+    output["summary"] = [
+        {
+            "text": (
+                "The SECURE IT Act would make the Department of Homeland Security responsible "
+                "for coordinating efforts to protect the information technology sector, while "
+                "working with technology organizations and respecting who controls each system."
+                + ending
+            ),
+            "source_quotes": [{"source_ref": "src_0001", "quote_id": "p0001"}],
+        }
+    ]
+    with pytest.raises(ValidationError):
+        resolve_reader_citations(output, [], [source])
+
+
 def test_server_resolves_exact_quote_without_model_transcription():
     target, source, output = packet()
     output["explanations"][0]["source_quotes"] = [

@@ -162,7 +162,7 @@ def validation_key(saved):
 
     from .reader_cache import VALIDATOR_VERSION
 
-    identity = f"bill-validation:projection-19:{saved.source_fingerprint}:{saved.output_schema_version}:{VALIDATOR_VERSION}:{saved.validation_digest}"
+    identity = f"bill-validation:projection-20:{saved.source_fingerprint}:{saved.output_schema_version}:{VALIDATOR_VERSION}:{saved.validation_digest}"
     if saved.output_schema_version == "2.0-source-first":
         identity += f":{saved.result_completeness}"
     return hashlib.sha256(identity.encode()).hexdigest()
