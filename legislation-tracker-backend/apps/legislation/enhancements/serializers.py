@@ -7,7 +7,6 @@ from rest_framework import serializers
 from apps.legislation.models import BillEnhancement, BillEnhancementAttempt
 
 from .citations import citation_spans
-from .funding_publication import project_provisions, project_staged_item
 from .prompts import LEGAL_INFORMATION_DISCLAIMER, TRUNCATED_COVERAGE_NOTICE
 from .service import retry_allowed
 
@@ -54,7 +53,7 @@ def _expanded_result(enhancement: BillEnhancement, *, preview_only=False):
     else:
         result = copy.deepcopy(raw)
     if result.get("schema_version") == "2.0-source-first":
-        return project_provisions(result)
+        return result
     sources = {
         source["source_ref"]: source for source in enhancement.source_snapshot_json
     }
@@ -164,7 +163,6 @@ def _expanded_result(enhancement: BillEnhancement, *, preview_only=False):
                             ),
                         }
                     )
-                project_staged_item(item, category, sources)
                 continue
             item["cited_sources"] = [
                 {
@@ -178,7 +176,6 @@ def _expanded_result(enhancement: BillEnhancement, *, preview_only=False):
                 for source_ref in item.get("source_refs", [])
                 if source_ref in sources
             ]
-            project_staged_item(item, category, sources)
     return result
 
 

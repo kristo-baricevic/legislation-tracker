@@ -149,6 +149,11 @@ def _source_first_result_valid(saved, inputs):
         unresolved,
         {k: synopsis[k] for k in ("text", "explanation_ids")},
     )
+    # Publications predating per-provision digests still receive the original
+    # source, schema, and coverage checks above.
+    for rebuilt, saved_row in zip(projected["provisions"], result["provisions"]):
+        if "publication_digest" not in saved_row:
+            rebuilt.pop("publication_digest", None)
     return projected == result
 
 
@@ -157,7 +162,7 @@ def validation_key(saved):
 
     from .reader_cache import VALIDATOR_VERSION
 
-    identity = f"bill-validation:projection-18:{saved.source_fingerprint}:{saved.output_schema_version}:{VALIDATOR_VERSION}:{saved.validation_digest}"
+    identity = f"bill-validation:projection-19:{saved.source_fingerprint}:{saved.output_schema_version}:{VALIDATOR_VERSION}:{saved.validation_digest}"
     if saved.output_schema_version == "2.0-source-first":
         identity += f":{saved.result_completeness}"
     return hashlib.sha256(identity.encode()).hexdigest()
@@ -222,15 +227,7 @@ def _reader_result_valid(saved, *, source_first_inputs=None):
                 item["text"]
                 for item in public.get("summary", public.get("overview", []))
             )
-    if len(saved.public_preview) > 800:
-        from .funding_publication import funding_context
-
-        if funding_context([saved.public_preview]):
-            saved.public_preview = (
-                "Read the cited bill text for the full funding terms."
-            )
-        else:
-            saved.public_preview = saved.public_preview[:800]
+    saved.public_preview = saved.public_preview[:800]
     BillProcessingCache.objects.get_or_create(
         pk=fingerprint,
         defaults={
