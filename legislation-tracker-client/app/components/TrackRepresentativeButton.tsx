@@ -54,7 +54,7 @@ export default function TrackRepresentativeButton({ representativeId }: { repres
     }
   }
 
-  const buttonClass = "rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper disabled:opacity-50";
+  const buttonClass = `rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper disabled:opacity-50 ${state !== "tracked" && state !== "loading" && !saving ? "hover:bg-focus" : ""}`;
   if (state === "anonymous") return <Link href="/login" className={buttonClass}>Log in to track</Link>;
   if (state === "error") return <button className={buttonClass} onClick={() => setRevision(value => value + 1)}>Retry tracking</button>;
   return <div>

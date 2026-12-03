@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { getConnections, type Connections } from "@/lib/representative-research";
 import styles from "./representative-research.module.css";
 import { StableResults } from "./StableResults";
+import TopicPill from "./TopicPill";
 
 const money = (amount: string) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(amount));
 function Evidence({ url }: { url: string }) {
@@ -83,7 +84,7 @@ function MemberActivity({ member, period, close }: { member: { id: number; name:
       <small>{bill.relations.filter(label => !label.startsWith("Recorded vote")).join(" · ")}</small>
       <a href={`/bills/${bill.id}`}>{bill.number}: {bill.title}</a>
       {bill.votes.map(vote => <p key={vote.vote_id}>{vote.question || "Recorded roll-call vote"}: {vote.position.replaceAll("_", " ")} <a href={`/votes/${vote.vote_id}`}>View vote</a></p>)}
-      <div>{bill.topics.map(topic => <a key={topic.id} className={styles.pill} href={`/bills?topic_id=${topic.id}`}>{topic.name}</a>)}</div>
+      <div className={styles.topics}>{bill.topics.map(topic => <TopicPill key={topic.id} id={topic.id} name={topic.name} />)}</div>
     </li>)}</ul>{!data.bills.length && <p>No recorded activity in this period.</p>}
     </>}
     </StableResults>

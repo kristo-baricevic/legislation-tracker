@@ -6,6 +6,61 @@ from .test_product_claim_reader import OfflineModel, fixture
 from apps.legislation.enhancements.claim_execution import execute
 
 
+def test_unfinished_retry_uses_work_items_not_partial_label_or_old_disputes():
+    from apps.legislation.enhancements.service import has_unfinished_parts
+    from apps.legislation.enhancements.financial_claims import fingerprint
+
+    claim = {"text": "Schools must report.", "evidence": ["p"]}
+    key = fingerprint(claim)
+    saved = SimpleNamespace(result_completeness="partial", output_schema_version="1.4")
+
+    def check(**changes):
+        saved.result_json = {
+            "claim_contract": "claims-1",
+            "claim_inventory": {
+                "accepted": [claim],
+                "summary": [{"text": "Schools must report."}],
+                **changes,
+            },
+        }
+        return has_unfinished_parts(saved)
+
+    assert not check()
+    assert not check(copy_pending=["obsolete"], reference_feedback={key: "old dispute"})
+    assert not check(accepted=[], summary=[])
+    assert not check(copy_pending=[key], duplicate_of={key: "another"})
+    assert check(gaps=["p"])
+    assert check(summary=[])
+    assert check(summary_pending=True)
+    assert check(copy_pending=[key])
+    assert check(reference_pending=[key])
+    saved.result_completeness = "complete"
+    assert not check(gaps=["p"])
+
+
+def test_source_first_retry_requires_a_schedulable_unresolved_provision():
+    from apps.legislation.enhancements.service import has_unfinished_parts
+
+    rows = [
+        {"unit_id": "a", "status": "explained"},
+        {"unit_id": "b", "status": "unresolved", "unresolved_reason": "input_limit"},
+    ]
+    saved = SimpleNamespace(
+        result_completeness="partial",
+        output_schema_version="2.0-source-first",
+        result_json={"provisions": rows},
+    )
+    assert not has_unfinished_parts(saved)
+    rows.append(
+        {
+            "unit_id": "c",
+            "status": "unresolved",
+            "unresolved_reason": "combined_validation_failed",
+        }
+    )
+    assert has_unfinished_parts(saved)
+
+
 class CoverageModel(OfflineModel):
     def __init__(self):
         super().__init__(missing="src_0001:p0001.1")

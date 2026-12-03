@@ -118,6 +118,37 @@ def reader_reconciliation_required(attempt):
     )
 
 
+def has_unfinished_parts(saved) -> bool:
+    if saved.result_completeness != "partial" or not isinstance(
+        saved.result_json, dict
+    ):
+        return False
+    result = saved.result_json
+    if result.get("claim_contract") == "claims-1":
+        from .claim_schedule import unfinished_claim_work
+
+        inventory = result.get("claim_inventory")
+        if not isinstance(inventory, dict):
+            return False
+        gaps, summary, pending = unfinished_claim_work(inventory)
+        return bool(gaps or summary or any(pending.values()))
+    if saved.output_schema_version == "2.0-source-first":
+        return any(
+            row.get("status") == "unresolved"
+            and row.get("unit_id")
+            and row.get("unresolved_reason")
+            not in {
+                "source_context_unresolved",
+                "unexplained_source",
+                "input_limit",
+                "output_limit",
+            }
+            for row in result.get("provisions", [])
+            if isinstance(row, dict)
+        )
+    return False
+
+
 def retry_allowed(attempt: BillEnhancementAttempt | None) -> bool:
     if attempt is None:
         return False
@@ -126,11 +157,7 @@ def retry_allowed(attempt: BillEnhancementAttempt | None) -> bool:
 
         saved = attempt.enhancement
         return (
-            saved.result_completeness == "partial"
-            and (
-                saved.output_schema_version == "2.0-source-first"
-                or (saved.result_json or {}).get("claim_contract") == "claims-1"
-            )
+            has_unfinished_parts(saved)
             or saved.result_json is not None
             and not _reader_result_valid(saved)
         )

@@ -107,6 +107,59 @@ async function expectStableClick(page: Page, button: Locator, settled: () => Pro
 }
 
 for (const width of [390, 1280]) {
+  test(`dashboard rows retain their space and finish independently at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height: 800});
+    await fixtures(page);
+    const gates = Array.from({length: 3}, () => {
+      let release!: () => void;
+      const wait = new Promise<void>(resolve => { release = resolve; });
+      return {wait, release};
+    });
+    const rep = {id: 42, name: "Example Member", bioguide_id: "", state: "NY", chamber: "house", party: "D"};
+    const longBill = {...bill, title: "A bill to improve reporting on public health and support health departments in rural communities across the United States", card_summary: "Local health departments could apply for grants to improve reporting, hire staff and share information with other departments. The program would give priority to communities that do not have enough health workers."};
+    const card = {biography:{text:"This representative works on health care and on funding for schools and public services in rural communities."},top_topics:[{id:1,name:"Health"}],latest_bill:longBill};
+    await page.route("**/api/tracking/", async route => {
+      await gates[0].wait;
+      await route.fulfill({json:{bills:[{id:1,bill:longBill,created_at:"2025-01-01"}],topics:[],legislators:[{representative:rep,card}],is_staff:false}});
+    });
+    await page.route("**/api/tracking/recommendations/**", async route => {
+      await gates[1].wait;
+      await route.fulfill({json:{...recommendations,next_cursor:"next",results:[{...recommendations.results[0],bill:longBill},...recommendations.results.slice(1)]}});
+    });
+    await page.route("**/api/tracking/representative-recommendations/**", async route => {
+      await gates[2].wait;
+      await route.fulfill({json:{...recommendations,results:[{representative_id:42,name:rep.name,bioguide_id:"",reasons:[],card:{top_topics:[]},topic_activity_evidence:{representative:rep}}],has_more:false}});
+    });
+    try {
+      await page.goto("/");
+      const spins = ["followed bills","tracked legislators","recommended bills","recommended representatives"].map(label => page.getByRole("status",{name:"Loading "+label,exact:true}));
+      for (const spin of spins) await expect(spin).toBeVisible();
+      const headings = [/^Following/,/^Tracked legislators/,/^Bills to discover$/,/^Representatives to discover$/].map(name => page.getByRole("heading",{name}));
+      const positions = () => Promise.all(headings.map(h => h.evaluate(el => {
+        const row = el.closest("section")!.getBoundingClientRect();
+        return [row.top + scrollY, row.height];
+      })));
+      const before = await positions();
+      gates[0].release();
+      await expect(page.getByRole("region",{name:"Followed bills"}).getByText(longBill.title)).toBeVisible();
+      await expect(page.getByRole("region",{name:"Tracked legislators"}).getByText(rep.name)).toBeVisible();
+      await expect(spins[0]).toHaveCount(0);
+      await expect(spins[1]).toHaveCount(0);
+      await expect(spins[2]).toBeVisible();
+      await expect(spins[3]).toBeVisible();
+      expect(await positions()).toEqual(before);
+      gates[1].release();
+      await expect(page.getByRole("region",{name:"Recommended bills"}).getByText(second.title)).toBeVisible();
+      await expect(spins[3]).toBeVisible();
+      expect(await positions()).toEqual(before);
+      gates[2].release();
+      await expect(page.getByRole("region",{name:"Recommended representatives"}).getByText(rep.name)).toBeVisible();
+      expect(await positions()).toEqual(before);
+    } finally { gates.forEach(g => g.release()); }
+  });
+}
+
+for (const width of [390, 1280]) {
   for (const kind of ["bills", "representatives"] as const) {
     test(`dashboard scroll stays stable on more and dismiss for ${kind} at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 650 });

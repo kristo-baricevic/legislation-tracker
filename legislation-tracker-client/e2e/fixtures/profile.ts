@@ -7,6 +7,8 @@ const profile = { schema_version: "legislator-profile-v1", scope: { congress: 11
 const bio = { status: "available", text: "<script>unsafe()</script> A factual source excerpt.", reason: null, wikidata_id: "Q359442", page_id: 361176, observed_revision_id: 1378464460, observed_revision_at: "2026-10-04T16:55:30Z", page_url: "https://en.wikipedia.org/wiki/Bernie_Sanders", observed_revision_url: "https://en.wikipedia.org/w/index.php?oldid=1378464460", fetched_at: "2026-10-10T00:00:00Z", shortened: true, attribution: "Wikipedia contributors", license: "CC BY-SA 4.0", license_url: "https://creativecommons.org/licenses/by-sa/4.0/" };
 const vote = { id: 1, representative_id: 1, vote_id: 1, congress: 119, chamber: "house", session_number: 1, roll_number: 1, vote_date: "2025-01-09T19:00:00Z", question: "On passage", position: "not_voting", raw_position: "Not Voting", bill: second, source_url: "https://clerk.house.gov/Votes/20251", source_link_kind: "roll_call", source_updated_at: null };
 
+export const votingPage = { count: 1, next: null, previous: null, results: [vote], coverage, pagination_mode: "live_pages", page_read_at: "2026-10-10T00:00:00Z" };
+
 export async function fixtures(page: Page) {
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url()), path = url.pathname;
@@ -24,7 +26,7 @@ export async function fixtures(page: Page) {
     else if (path.endsWith("/vote-summary/")) value = {scope:{congress:119,chamber:url.searchParams.get("chamber")},totals:{yes:1,no:0,present:0,not_voting:1,other:0},topics:[{id:1,name:"Health",yes:1,no:0}]};
     else if (path.endsWith("/biography/")) value = bio;
     else if (path.endsWith("/sponsored-bills/")) value = { count: 2, previous: url.searchParams.get("page") === "2" ? "?page=1" : null, next: url.searchParams.get("page") === "2" ? null : "https://untrusted.invalid/?page=2", results: [url.searchParams.get("page") === "2" ? bill : second] };
-    else if (path.endsWith("/voting-record/")) value = { count: 1, next: null, previous: null, results: [vote], coverage, pagination_mode: "live_pages", page_read_at: "2026-10-10T00:00:00Z" };
+    else if (path.endsWith("/voting-record/")) value = votingPage;
     if (path.endsWith("/topic-activity/")) { await route.fulfill({status: 503, json: {detail: "fixture activity unavailable"}}); return; }
     await route.fulfill({ json: value });
   });

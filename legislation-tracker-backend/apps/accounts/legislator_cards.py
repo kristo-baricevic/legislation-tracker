@@ -1,6 +1,6 @@
 """Batch-load saved profile facts, without starting research or fetching donors."""
 
-from django.db.models import Exists, OuterRef, Prefetch
+from django.db.models import Exists, OuterRef
 from django.db.models.functions import JSONObject
 from django.utils import timezone
 
@@ -34,6 +34,11 @@ def with_card_facts(queryset):
         OuterRef("source__license"),
         OuterRef("source__attribution"),
     )
+    year = timezone.now().year
+    latest_run = ResearchRun.objects.filter(
+        representative_id=OuterRef("pk"),
+        period=year + year % 2,
+    ).order_by("-created_at", "-pk")
     return (
         queryset.only("pk")
         .annotate(
@@ -57,23 +62,22 @@ def with_card_facts(queryset):
                 )
             )[:1],
         )
-        .prefetch_related(
-            Prefetch(
-                "researchrun_set",
-                queryset=ResearchRun.objects.filter(
-                    period=timezone.now().year + timezone.now().year % 2
+        .annotate(
+            card_run=latest_run.values(
+                data=JSONObject(
+                    status="status",
+                    period="period",
+                    work_status="work_item__status",
+                    phase="work_item__payload_json__finance_phase",
                 )
-                .select_related("work_item")
-                .order_by("-created_at", "-pk")[:1],
-                to_attr="card_runs",
-            )
+            )[:1]
         )
     )
 
 
 def card_facts(rep):
     photo = getattr(rep, "card_photo", None)
-    run = next(iter(getattr(rep, "card_runs", [])), None)
+    run = getattr(rep, "card_run", None)
     return {
         "biography": getattr(rep, "card_bio", None),
         "portrait": (
@@ -90,15 +94,13 @@ def card_facts(rep):
         ),
         "latest_bill": getattr(rep, "card_bill", None),
         "research": {
-            "status": run.effective_status if run else "not_started",
+            "status": ResearchRun.display_status(run["status"], run["work_status"])
+            if run
+            else "not_started",
             "period": (
-                run.period if run else timezone.now().year + timezone.now().year % 2
+                run["period"] if run else timezone.now().year + timezone.now().year % 2
             ),
-            "overview_ready": bool(
-                run
-                and run.work_item
-                and run.work_item.payload_json.get("finance_phase") == "receipts"
-            ),
+            "overview_ready": bool(run and run["phase"] == "receipts"),
         },
     }
 
@@ -106,7 +108,10 @@ def card_facts(rep):
 def cards_for_representatives(ids, activities=None):
     """One batch of profile queries and one activity catalog for the whole row."""
     from apps.congress.models import Representative
-    from apps.congress.topic_activity import representative_activity_catalog
+    from apps.congress.topic_activity import (
+        card_topics,
+        representative_activity_catalog,
+    )
 
     from .recommendation_support import RecommendationError
 
@@ -116,35 +121,24 @@ def cards_for_representatives(ids, activities=None):
     if activities is None:
         try:
             catalog = representative_activity_catalog(
-                representative_ids=ids, wait_for_build=True
+                representative_ids=ids, card_topics_only=True, wait_for_build=True
             )
-            activities = {
-                int(key): item["activity"]
-                for key, item in catalog["representatives"].items()
+            topics_by_rep = {
+                int(key): value for key, value in catalog["representatives"].items()
             }
         except RecommendationError:
-            activities = {}
+            topics_by_rep = {}
+    else:
+        topics_by_rep = {
+            pk: card_topics(activities[pk])
+            for pk in ids
+            if activities.get(pk) is not None
+        }
     cards = {}
     for rep in with_card_facts(Representative.objects.filter(pk__in=ids)):
-        activity = activities.get(rep.pk)
-        topics = {}
-        for channel in ("sponsor", "active_cosponsor"):
-            for metric in (
-                (activity or {}).get("channels", {}).get(channel, {}).get("topics", [])
-            ):
-                count = metric["grouped"]["topic_observation_count"]
-                if count > 0:
-                    topic = metric["topic"]
-                    entry = topics.setdefault(
-                        topic["id"],
-                        {"id": topic["id"], "name": topic["name"], "count": 0},
-                    )
-                    entry["count"] += count
         cards[rep.pk] = {
             **card_facts(rep),
-            "top_topics": sorted(
-                topics.values(), key=lambda item: (-item["count"], item["id"])
-            )[:3],
-            "topics_available": activity is not None,
+            "top_topics": topics_by_rep.get(rep.pk, []),
+            "topics_available": rep.pk in topics_by_rep,
         }
     return cards

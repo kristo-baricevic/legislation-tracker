@@ -1,10 +1,11 @@
+import ActionButton from "./ActionButton";
 import Link from "next/link";
 import type { RecommendationEmptyReason } from "@/lib/recommendations";
 import styles from "./recommendations.module.css";
 
 export function RecommendationState({ loading, error, signedIn, empty, retry, kind = "bills" }: { loading: boolean; error: string; signedIn: boolean; empty?: RecommendationEmptyReason | null; retry: () => void; kind?: "bills" | "representatives" }) {
   if (loading) return null;
-  if (error) return <div role="alert" className={styles.empty}>{error} <button className={styles.action} onClick={retry}>Retry recommendations</button></div>;
+  if (error) return <div role="alert" className={styles.empty}>{error} <ActionButton className={styles.action} onClick={retry}>Retry recommendations</ActionButton></div>;
   if (!signedIn) return <p className={styles.empty}><Link href="/login">Log in</Link> to discover legislation from your followed interests.</p>;
   const message = empty === "no_follows" ? "Follow a topic or representative to start discovering related legislation."
     : empty === "unsupported_follows_only" ? "Your current follows do not provide supported topics for these recommendations."

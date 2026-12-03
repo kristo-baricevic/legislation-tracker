@@ -1,7 +1,7 @@
 "use client";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 
-import Link from "next/link";
+import TopicPill from "@/app/components/TopicPill";
 import { StableResults } from "@/app/components/StableResults";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -377,9 +377,7 @@ function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSumm
       {bill.topics.length > 0 && <div className="rounded-b-lg border-t border-slate-300 bg-slate-50/70 px-4 py-3 dark:border-green-900 dark:bg-black/20 sm:px-5">
         <div aria-label="Topics" className="flex flex-wrap gap-2">
           {bill.topics.map((topic) => (
-            <Link key={topic.topic_id} href={`/bills?topic_id=${topic.topic_id}`} className="inline-flex max-w-full items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-900 transition-colors hover:border-blue-400 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-green-800 dark:bg-green-950/20 dark:text-green-300 dark:hover:border-green-600 dark:hover:bg-green-950/40 dark:focus-visible:outline-green-500">
-              {topic.name}
-            </Link>
+            <TopicPill key={topic.topic_id} id={topic.topic_id} name={topic.name} />
           ))}
         </div>
       </div>}

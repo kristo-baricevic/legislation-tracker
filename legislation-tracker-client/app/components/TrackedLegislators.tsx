@@ -1,4 +1,5 @@
 "use client";
+import ActionButton from "./ActionButton";
 import AvatarPortrait from "./AvatarPortrait";
 import React from "react";
 import { dashboardValue, useDashboardRepVersion } from "@/lib/dashboard-cache";
@@ -8,8 +9,9 @@ import { getRepresentativeTopicActivity, type RepresentativeTopicActivity } from
 import { topRepresentativeTopics } from "@/lib/representative-card";
 import LegislatorName from "./LegislatorName";
 import RepresentativeCardResearch from "./RepresentativeCardResearch";
-import { useDashboardCardLoading } from "./DashboardLoading";
+import DashboardRowBody from "./DashboardRowBody";
 import CardTooltip from "./CardTooltip";
+import TopicPill from "./TopicPill";
 import styles from "./tracked-legislators.module.css";
 
 export function LegislatorCard({ representative: rep, facts, congress = null, renderName, children, activity, actions, headerAction }: {
@@ -36,8 +38,6 @@ export function LegislatorCard({ representative: rep, facts, congress = null, re
   }, [rep.id, facts, activity, retry, version]);
   React.useEffect(() => { setLoadedFacts(undefined); }, [rep.id, facts]);
   const cardFacts = loadedFacts ?? facts;
-  const rowId = React.useId();
-  useDashboardCardLoading(rowId, !loadError && (!cardFacts || (!activity && !facts?.top_topics && !loadedActivity)));
   const topics = cardFacts?.top_topics ?? topRepresentativeTopics(activity ?? loadedActivity);
   const plainName = rep.name.replace(/^(Rep\.|Sen\.|Del\.|Resident Commissioner)\s*/i, "").replace(/\s*\[[^\]]*\]\s*$/, "");
   const name = rep.first_name && rep.last_name ? `${rep.first_name} ${rep.last_name}` : plainName.includes(",") ? plainName.split(",").slice(1).join(",").trim() + " " + plainName.split(",")[0].trim() : plainName;
@@ -58,12 +58,13 @@ export function LegislatorCard({ representative: rep, facts, congress = null, re
     </header>
     {cardFacts?.biography?.text && <p className={styles.bio}>{cardFacts.biography.text}</p>}
     <div className={styles.cardBottom}>
-    {topics.length > 0 && <div className={styles.topics} aria-label="Top topics">{topics.map(topic => <CardTooltip key={topic.id} text="Recorded sponsorship and cosponsorship activity"><Link className={styles.pill} href={`/bills?topic_id=${topic.id}`}>{topic.name}</Link></CardTooltip>)}</div>}
+    {topics.length > 0 && <div className={styles.topics} aria-label="Top topics">{topics.map(topic =>
+      <TopicPill key={topic.id} id={topic.id} name={topic.name} />)}</div>}
     {(bill || children) && <div className={styles.contextRow}>
       {bill && <CardTooltip text={`Latest bill introduced: ${bill.title}`}><Link className={`${styles.pill} ${styles.latestBill}`} href={`/bills/${bill.id}`} aria-description={`Latest sponsored bill: ${bill.title}`}>{bill.bill_number}</Link></CardTooltip>}
       {children}
     </div>}
-    {loadError && <button className={styles.retry} onClick={() => setRetry(value => value + 1)}>Retry card details</button>}
+    {loadError && <ActionButton className={styles.retry} onClick={() => setRetry(value => value + 1)}>Retry card details</ActionButton>}
     <footer className={styles.cardFooter}>
       {actions && <div className={styles.cardActions}>{actions}</div>}
       <RepresentativeCardResearch id={rep.id} name={name} card={cardFacts} onCard={setLoadedFacts} />
@@ -72,8 +73,10 @@ export function LegislatorCard({ representative: rep, facts, congress = null, re
   </article>;
 }
 
-export default function TrackedLegislators({ items, congress }: { items: TrackedLegislatorItem[]; congress: number | null }) {
-  return <section className={styles.section}><div className={styles.heading}><h2>Tracked legislators <small>{items.length}</small></h2><Link href="/representatives">Find representatives</Link></div>
-    {items.length ? <div className={styles.row} role="region" aria-label="Tracked legislators" tabIndex={0}>{items.map(item => <LegislatorCard key={item.representative.id} representative={item.representative} facts={item.card} congress={congress} />)}</div> : <p>Track a representative to see them here.</p>}
+export default function TrackedLegislators({ items, congress, loading = false }: { items: TrackedLegislatorItem[]; congress: number | null; loading?: boolean }) {
+  return <section className={styles.section}><div className={styles.heading}><h2>Tracked legislators {!loading && <small>{items.length}</small>}</h2><Link href="/representatives">Find representatives</Link></div>
+    <DashboardRowBody kind="legislator" loading={loading} label="Loading tracked legislators">
+      {items.length ? <div className={styles.row} role="region" aria-label="Tracked legislators" tabIndex={0}>{items.map(item => <LegislatorCard key={item.representative.id} representative={item.representative} facts={item.card} congress={congress} />)}</div> : <p>Track a representative to see them here.</p>}
+    </DashboardRowBody>
   </section>;
 }

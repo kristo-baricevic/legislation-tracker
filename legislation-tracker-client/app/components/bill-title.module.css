@@ -1,0 +1,24 @@
+.control {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.control {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+}
+.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  width: fit-content;
+  max-width: 100%;
+}
+@media (hover: hover) {
+  .control:hover { color: var(--topic-8); }
+}

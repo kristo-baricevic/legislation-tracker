@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 from fractions import Fraction
 
+from django.db import connection, transaction
 from django.db.models import (
     Case,
     Exists,
@@ -286,6 +287,22 @@ def reasons_for(bill, profile, cosponsors):
     return reasons
 
 
+def _load_candidate_rows(query):
+    if connection.vendor != "postgresql":
+        return list(query)
+    # This query's repeated CASE expressions trigger costly JIT compilation.
+    # SET LOCAL plus the savepoint restores the caller's value even on error.
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SHOW jit")
+        previous = cursor.fetchone()[0]
+        if previous == "off":
+            return list(query)
+        cursor.execute("SET LOCAL jit = off")
+        rows = list(query)
+        cursor.execute("SELECT set_config('jit', %s, true)", [previous])
+        return rows
+
+
 def build_ranking(profile, filters=None):
     from .recommendation_filters import filter_bills, sort_results
 
@@ -310,7 +327,7 @@ def build_ranking(profile, filters=None):
             )
         )
         return result
-    rows = list(
+    rows = _load_candidate_rows(
         filter_bills(candidate_query(profile), filters or {}).select_related("sponsor")[
             : POOL_LIMIT + 1
         ]

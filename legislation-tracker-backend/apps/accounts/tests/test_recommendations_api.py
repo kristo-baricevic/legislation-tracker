@@ -228,6 +228,75 @@ def test_expired_foreign_cursor_is_uniform_invalid():
     assert api.get(PATH, {"cursor": owned}).status_code == 410
 
 
+def test_ranking_candidate_query_alone_runs_without_postgres_jit():
+    if connection.vendor != "postgresql":
+        pytest.skip("PostgreSQL query setting")
+    from django.db import transaction
+
+    from apps.accounts.recommendations import build_ranking, load_profile
+
+    _, user = client()
+    tag = topic()
+    bill(99, topics=[tag])
+    TrackedTopic.objects.create(user=user, topic=tag)
+    observed = []
+
+    def observe(execute, sql, params, many, context):
+        if sql.startswith("SELECT") and (
+            'AS "recommendation_n"' in sql or 'FROM "legislation_billtopic"' in sql
+        ):
+            with connection.connection.cursor() as cursor:
+                cursor.execute("SHOW jit")
+                observed.append(
+                    (
+                        "candidate" if 'AS "recommendation_n"' in sql else "topics",
+                        cursor.fetchone()[0],
+                    )
+                )
+        return execute(sql, params, many, context)
+
+    profile = load_profile(user.pk)
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL jit = on")
+        with connection.execute_wrapper(observe):
+            assert len(build_ranking(profile)["results"]) == 1
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW jit")
+            assert cursor.fetchone()[0] == "on"
+    assert ("candidate", "off") in observed
+    assert ("topics", "on") in observed
+
+
+def test_verified_enhanced_card_does_not_fetch_unused_original(monkeypatch):
+    from types import SimpleNamespace
+
+    from apps.accounts import dashboard_bill_cards as cards
+    from apps.legislation.models import BillContract, BillEnhancement
+
+    b = bill(999)
+    b.latest_contract = BillContract.objects.create(
+        bill=b, schema_version="2.1-legal-nlp", contract_hash="abc", contract_json={}
+    )
+    b.save(update_fields=["latest_contract"])
+    saved = BillEnhancement.objects.create(bill=b, status="succeeded")
+    monkeypatch.setattr(
+        cards,
+        "_enhanced_cards",
+        lambda bills: {
+            b.pk: SimpleNamespace(
+                pk=saved.pk,
+                status="succeeded",
+                public_preview="Saved enhanced summary.",
+            )
+        },
+    )
+    with CaptureQueriesContext(connection) as queries:
+        result = cards.add_card_summaries([{"bill": {"id": b.pk}}])
+    assert result[0]["bill"]["card_summary"] == "Saved enhanced summary."
+    assert not any('"reader_copy"' in q["sql"] for q in queries)
+
+
 def test_anonymous_cannot_request_recommendations_under_dev_defaults():
     response = APIClient().get(PATH)
     assert response.status_code in (401, 403)

@@ -1,6 +1,8 @@
 "use client";
+import ActionButton from "./ActionButton";
 import { Dropdown, SearchInput } from "@/app/components/FilterControls";
-import DashboardLoading from "./DashboardLoading";
+import DashboardRowBody from "./DashboardRowBody";
+import { FollowedTopicsProvider } from "./FollowedTopics";
 
 import Link from "next/link";
 import React from "react";
@@ -35,6 +37,7 @@ export default function BillDeck() {
   const closeBill = React.useCallback(() => setSelected(null), []);
   const controls = useDashboardBillTracking({ onSessionChange: closeBill });
   const { tracking, signedIn, ready, error, followError, currentCongress, isSuperuser } = controls;
+  const followedTopicIds = React.useMemo(() => tracking?.topics.map(item => item.topic.id) ?? [], [tracking?.topics]);
   const recommendationOwnsBill = React.useRef(false);
   const dismissRecommendedBill = React.useCallback(() => {
     if (recommendationOwnsBill.current) { recommendationOwnsBill.current = false; setSelected(null); }
@@ -71,23 +74,24 @@ export default function BillDeck() {
       <label>Status<Dropdown aria-label="Status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{stageOptions.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}{statuses.map(value => <option key={value} value={`raw:${value}`}>{readable(value)}</option>)}</Dropdown></label>
       <label>Sort bills<Dropdown value={sort} onChange={event => setSort(event.target.value)}><option value="recent">Latest action first</option><option value="oldest">Oldest action first</option><option value="title">Title A–Z</option><option value="number">Bill number</option></Dropdown></label>
     </div>
-    <div className="min-h-6 text-sm text-red-700" aria-live="polite">{error && <span role="alert">{error} <button onClick={controls.retry}>Retry</button></span>}</div>
+    <div className="min-h-6 text-sm text-red-700" aria-live="polite">{error && <span role="alert">{error} <ActionButton onClick={controls.retry}>Retry</ActionButton></span>}</div>
     {followError && <p role="alert">{followError}</p>}
-    <DashboardLoading loading={!ready}>
+    <FollowedTopicsProvider ids={followedTopicIds}>
     {ready && !signedIn && !error && <div className={styles.empty}><h2>Start your collection</h2><p><Link href="/login">Log in</Link> to follow bills, or browse the <Link href="/bills">Bills page</Link>.</p></div>}
-    {ready && !error && signedIn && !visible.length && <div className={styles.empty}><h2>{source.length ? "No bills match these filters" : "Your collection starts with a bill"}</h2><p>{source.length ? "Clear a filter to see more legislation." : <>Browse the <Link href="/bills">Bills page</Link> and follow a bill to keep it here.</>}</p>{!tracking?.topics.length && <p>Follow topics to organize your collection around your interests.</p>}</div>}
-    {visible.length > 0 && <section className={styles.topicSection}>
-      <h2>Following<small>{visible.length}</small></h2>
-      <div role="region" aria-label="Followed bills" tabIndex={0} className={styles.followedRow}>{visible.map(bill => <DashboardBillCard key={bill.id} bill={bill} controls={controls}
+    {(!ready || tracking) && <section className={styles.topicSection}>
+      <h2>Following{ready && <small>{visible.length}</small>}</h2>
+      <DashboardRowBody kind="bill" loading={!ready} label="Loading followed bills">
+      {visible.length ? <div role="region" aria-label="Followed bills" tabIndex={0} className={styles.followedRow}>{visible.map(bill => <DashboardBillCard key={bill.id} bill={bill} controls={controls}
         accentTopicId={bill.topics.find(item => tracking?.topics.some(follow => follow.topic.id === item.topic_id))?.topic_id}
         sponsorState={stateBySponsor.get(bill.sponsor_id ?? -1)}
         onOpen={currentBill => { recommendationOwnsBill.current = false; setSelectedFromRecommendations(false); setSelected(currentBill); }}
-      />)}</div>
+      />)}</div> : <div className={styles.empty}><h2>{source.length ? "No bills match these filters" : "Your collection starts with a bill"}</h2><p>{source.length ? "Clear a filter to see more legislation." : <>Browse the <Link href="/bills">Bills page</Link> and follow a bill to keep it here.</>}</p>{!tracking?.topics.length && <p>Follow topics to organize your collection around your interests.</p>}</div>}
+      </DashboardRowBody>
     </section>}
-    {tracking && <TrackedLegislators items={tracking.legislators} congress={currentCongress} />}
+    {(!ready || tracking) && <TrackedLegislators loading={!ready} items={tracking?.legislators ?? []} congress={currentCongress} />}
     <RecommendationsPreview filters={{q: recommendationQuery, topic_id: topic, sponsor, state, status, sort}} renderName={currentCongress === null ? undefined : ({ id, name, chamber }) => <LegislatorName id={id} name={name} congress={currentCongress} chamber={chamber === "house" || chamber === "senate" ? chamber : undefined} />} onOpenBill={bill => { recommendationOwnsBill.current = true; setSelectedFromRecommendations(true); setSelected(bill); return true; }} onDismissBill={dismissRecommendedBill} />
     {ready && signedIn && isSuperuser && <IngestionTelemetryLive />}
-    </DashboardLoading>
+    </FollowedTopicsProvider>
     {selected && <BillDeckModal {...(selectedFromRecommendations ? { fallbackFocus: focusRecommendationFallback } : {})} bill={selected} onClose={() => { recommendationOwnsBill.current = false; setSelected(null); }} />}
   </div>;
 }

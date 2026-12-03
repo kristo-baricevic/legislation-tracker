@@ -4,6 +4,7 @@ import { Dropdown } from "@/app/components/FilterControls";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 
 import Link from "next/link";
+import TopicPill from "@/app/components/TopicPill";
 import BillCard from "../../components/BillCard";
 import BillDeckModal from "../../components/BillDeckModal";
 import CardTooltip from "../../components/CardTooltip";
@@ -36,7 +37,6 @@ import {
 
 function BillRows({ bills }: { bills: BillListItem[] }) {
   const [selected, setSelected] = useState<BillListItem | null>(null);
-  if (!bills.length) return <p className={styles.note}>No bills available.</p>;
   return <><div className={deck.followedRow} role="region" aria-label="Bill cards" tabIndex={0}>{bills.map(bill => <BillCard key={bill.id} bill={bill} onOpen={() => setSelected(bill)} footer={null} />)}</div>{selected && <BillDeckModal bill={selected} onClose={() => setSelected(null)} />}</>;
 }
 
@@ -54,16 +54,27 @@ function FullVotes({ scope }: { scope: ProfileScope }) {
     return () => { active = false; };
   }, [topicsRetry]);
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<VotesPage | null>(null);
+  const [shown, setShown] = useState<{ page: number; data: VotesPage } | null>(null);
+  const data = shown?.data;
+  const shownPage = shown?.page ?? 1;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError(false);
-    void getRecordedVotes(scope, page, controller.signal, { position: position || undefined, topicId: topic ? Number(topic) : undefined }).then(value => { if (!controller.signal.aborted) { setData(value); if (resultsViewport.current) resultsViewport.current.scrollTop = 0; } }).catch(() => { if (!controller.signal.aborted) setError(true); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    void getRecordedVotes(scope, page, controller.signal, { position: position || undefined, topicId: topic ? Number(topic) : undefined }).then(value => {
+      if (controller.signal.aborted) return;
+      setShown({ page, data: value });
+      if (resultsViewport.current) resultsViewport.current.scrollTop = 0;
+    }).catch(() => { if (!controller.signal.aborted) setError(true); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [scope, page, retry, position, topic]);
+  function changePage(next: number) {
+    if (loading || error) return;
+    setLoading(true);
+    setPage(next);
+  }
   return <section className={styles.records}><h2>Voting record</h2>
     <div className={styles.voteFilters}>
       <label>Vote<Dropdown value={position} onChange={event => { setPosition(event.target.value as typeof position); setPage(1); setLoading(true); }}><option value="">All votes</option><option value="yes">Yes</option><option value="no">No</option><option value="no_vote">No vote</option></Dropdown></label>
@@ -71,18 +82,22 @@ function FullVotes({ scope }: { scope: ProfileScope }) {
       {topicsError && <button onClick={() => setTopicsRetry(value => value + 1)}>Retry topics</button>}
     </div>
     <div className={styles.voteStatus}>
-      <LoadingSpinner active={loading} label="Loading votes…" />
+      <LoadingSpinner active={loading && !shown} label="Loading votes…" />
       {error && <span role="alert">Could not load votes. <button onClick={() => setRetry(value => value + 1)}>Retry votes</button></span>}
     </div>
     <div ref={resultsViewport} className={styles.voteViewport} role="region" aria-label="Voting results" tabIndex={0}>
-    <ul aria-label="Vote results" aria-busy={loading} className={loading || error ? styles.pendingVotes : undefined}>{data?.results.map(record => <li key={record.id}>
+    <ul aria-label="Vote results" aria-busy={loading}>{data?.results.map(record => <li key={record.id}>
       <span className={styles.position} data-position={record.position}>{({yes:"Yes",no:"No",present:"Present",not_voting:"Not voting",other:record.raw_position || "Other"})[record.position]}</span>
       <div>{record.bill ? <Link href={`/bills/${record.bill.id}`}>{record.bill.bill_number} · {record.bill.title}</Link> : <strong>{record.question || "Roll call"}</strong>}{record.bill && record.question && <p>{record.question}</p>}<small>{new Date(record.vote_date).toLocaleDateString("en-US", { timeZone: "UTC" })} · {record.chamber === "senate" ? "Senate" : "House"}</small></div>
       {safeSourceUrl(record.source_url) && <CardTooltip text={record.source_link_kind === "session_list" ? "Official session vote list" : "Official roll-call record"}><a href={record.source_url!} target="_blank" rel="noreferrer" aria-label="Vote source">↗</a></CardTooltip>}
     </li>)}</ul>
-    {data && !data.results.length && !loading && <p className={styles.note}>No voting records available.</p>}
+    {data && !data.results.length && <p className={styles.note}>No voting records available.</p>}
     </div>
-    <nav className={styles.pagination} aria-label="Vote pages"><button disabled={loading || error || page === 1} onClick={() => setPage(value => value - 1)}>Prev</button><span>Page {page}</span><button disabled={loading || error || !data?.next} onClick={() => setPage(value => value + 1)}>Next</button></nav>
+    <nav className={styles.pagination} aria-label="Vote pages">
+      <button disabled={shownPage === 1} aria-disabled={shownPage === 1 || loading || error} onClick={() => changePage(shownPage - 1)}>Prev</button>
+      <span>Page {shownPage}</span>
+      <button disabled={!data?.next} aria-disabled={!data?.next || loading || error} onClick={() => changePage(shownPage + 1)}>Next</button>
+    </nav>
   </section>;
 }
 
@@ -280,9 +295,12 @@ function RepresentativeDetailContent() {
   }
 
   const activeCosponsoredBills = useMemo(
-    () => cosponsored.filter((item) => item.withdrawn_at === null),
+    () => cosponsored.filter((item) => item.withdrawn_at === null).map(item => item.bill),
     [cosponsored],
   );
+  const billsByKind = { sponsored, cosponsored: activeCosponsoredBills };
+  const visibleBillSections = (["sponsored", "cosponsored"] as const).filter(kind =>
+    billsByKind[kind].length || selectedTopics[kind] || historyHasMore[kind] || historyLoading[kind] || billErrors[kind]);
 
   const name = (representative?.name ?? "").replace(/^(Rep\.|Sen\.)\s*/, "").replace(/\s*\[.*\]$/, "").replace(/^([^,]+),\s*(.+)$/, "$2 $1");
   const portrait = research?.portrait?.url || representative?.image_url;
@@ -299,19 +317,20 @@ function RepresentativeDetailContent() {
         </div>
       </header>
       {research?.biography && <p className={styles.bio}>{research.biography.text}</p>}
-      <div className={styles.topics}>{topRepresentativeTopics(activity).map(topic => <Link key={topic.id} href={`/bills?topic_id=${topic.id}`}>{topic.name}</Link>)}</div>
+      <div className={styles.topics}>{topRepresentativeTopics(activity).map(topic => <TopicPill key={topic.id} id={topic.id} name={topic.name} />)}</div>
       <div className={styles.tabBar}><div role="tablist" aria-label="Representative information">{tabs.map((name,index) => <button key={name} id={`representative-tab-${index}`} role="tab" aria-selected={tab === name} aria-controls={`representative-panel-${index}`} tabIndex={tab === name ? 0 : -1} onClick={() => chooseTab(name)} onKeyDown={event => {
         const next = event.key === "ArrowRight" ? (index+1)%tabs.length : event.key === "ArrowLeft" ? (index+tabs.length-1)%tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length-1 : null;
         if (next !== null) { event.preventDefault(); chooseTab(tabs[next]); document.getElementById(`representative-tab-${next}`)?.focus(); }
       }}>{name}</button>)}</div><span>Congress {congress}</span></div>
-      {tabs.map((name,index) => (opened.includes(name) || tab === name) && <div key={name} id={`representative-panel-${index}`} role="tabpanel" aria-labelledby={`representative-tab-${index}`} hidden={tab !== name} className={styles.panel}>
+      {tabs.map((name,index) => (opened.includes(name) || tab === name) && <div key={name} id={`representative-panel-${index}`} role="tabpanel" aria-labelledby={`representative-tab-${index}`} hidden={tab !== name} className={name === "Bills" ? `${styles.panel} ${styles.billsPanel}` : styles.panel}>
         {name === "Bills" && <>
-          {billTopicError && <button onClick={() => setBillTopicRetry(value => value + 1)}>Retry topics</button>}
-          {(["sponsored", "cosponsored"] as const).map(kind => {
+          {visibleBillSections.length > 0 && billTopicError && <button onClick={() => setBillTopicRetry(value => value + 1)}>Retry topics</button>}
+          {visibleBillSections.map(kind => {
             const title = kind === "sponsored" ? "Bills introduced" : "Bills cosponsored";
             return <section key={kind}>
               <div className={styles.billHistoryToolbar}><h2>{title}</h2><Dropdown aria-label={`${title} topic`} value={selectedTopics[kind]} onChange={event => void filterBills(kind, event.target.value)}><option value="">All topics</option>{billTopics.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</Dropdown></div>
-              <div className={styles.billHistoryResults} aria-busy={historyLoading[kind]} style={{ opacity: historyLoading[kind] || billErrors[kind] ? 0.55 : 1 }}><BillRows bills={kind === "sponsored" ? sponsored : activeCosponsoredBills.map(item => item.bill)} /></div>
+              {billsByKind[kind].length > 0 ? <div className={styles.billHistoryResults} aria-busy={historyLoading[kind]} style={{ opacity: historyLoading[kind] || billErrors[kind] ? 0.55 : 1 }}><BillRows bills={billsByKind[kind]} /></div>
+                : selectedTopics[kind] && !historyHasMore[kind] && !historyLoading[kind] && !billErrors[kind] && <p className={styles.note}>No bills match this topic.</p>}
               {billErrors[kind] && <p role="alert">Could not load bills. <button onClick={() => void filterBills(kind, selectedTopics[kind])}>Retry</button></p>}
               {historyHasMore[kind] && <div className={styles.pagination}><button disabled={historyLoading[kind] || billErrors[kind]} onClick={() => void loadMoreHistory(kind)}>Load more {kind} bills</button></div>}
             </section>;

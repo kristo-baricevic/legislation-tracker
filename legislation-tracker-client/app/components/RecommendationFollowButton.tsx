@@ -1,5 +1,6 @@
 "use client";
 
+import ActionButton from "./ActionButton";
 import { useRef, useState } from "react";
 import styles from "./recommendations.module.css";
 
@@ -24,7 +25,7 @@ export default function RecommendationFollowButton({ label, followed, children, 
     }
   }
   return <>
-    <button className={styles.action} aria-label={label} aria-pressed={followed} aria-disabled={pending} onClick={() => void toggle()}>{children}</button>
+    <ActionButton className={styles.action} aria-label={label} aria-pressed={followed} aria-disabled={pending} onClick={() => void toggle()}>{children}</ActionButton>
     {failed && <span role="alert">Your follow was not saved. Try again.</span>}
   </>;
 }

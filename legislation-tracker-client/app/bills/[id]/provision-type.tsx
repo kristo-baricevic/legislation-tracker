@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FinancialAction } from "@/lib/contracts";
 import { financialGlossary } from "@/lib/financial-glossary";
@@ -10,17 +10,10 @@ export function ProvisionType({ action }: { action: FinancialAction }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
-  function show() { clearTimeout(timer.current); setOpen(true); }
-  function leave() {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      if (document.activeElement !== button.current) setOpen(false);
-    }, 120);
-  }
-  useEffect(() => () => clearTimeout(timer.current), []);
+  function show() { setOpen(true); }
+  function leave() { setOpen(false); }
   useLayoutEffect(() => {
     if (!open || !button.current || !tooltip.current) return;
     const anchor = button.current.getBoundingClientRect();
@@ -39,11 +32,13 @@ export function ProvisionType({ action }: { action: FinancialAction }) {
     document.addEventListener("keydown", key);
     window.addEventListener("resize", dismiss);
     window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("wheel", dismiss, { capture: true, passive: true });
     return () => {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", key);
       window.removeEventListener("resize", dismiss);
       window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("wheel", dismiss, true);
     };
   }, [open]);
   return <div className="flex items-center gap-1">
@@ -53,9 +48,9 @@ export function ProvisionType({ action }: { action: FinancialAction }) {
       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-green-500 dark:hover:text-green-200">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><circle cx="12" cy="7.5" r=".7" fill="currentColor" stroke="none" /></svg>
     </button>
-    {open && createPortal(<div ref={tooltip} id={id} role="tooltip" onMouseEnter={show} onMouseLeave={leave}
+    {open && createPortal(<div ref={tooltip} id={id} role="tooltip"
       style={{ ...position, width: "min(288px, calc(100vw - 16px))" }}
-      className="fixed z-[110] rounded-lg border border-slate-300 bg-white p-3 text-sm leading-5 text-slate-800 shadow-md dark:border-green-800 dark:bg-slate-950 dark:text-green-200">
+      className="pointer-events-none fixed z-[110] rounded-lg border border-slate-300 bg-white p-3 text-sm leading-5 text-slate-800 shadow-md dark:border-green-800 dark:bg-slate-950 dark:text-green-200">
       {definition}
     </div>, document.body)}
   </div>;

@@ -9,31 +9,31 @@
     "vote_records": 40000
   },
   "cold_routing_and_initial_bills": {
-    "milliseconds": 1410.83,
+    "milliseconds": 307.02,
     "data_queries": 10,
     "control_queries": 3
   },
   "initial_bills": {
-    "milliseconds": 20.08,
+    "milliseconds": 13.16,
     "data_queries": 8,
     "control_queries": 3
   },
   "continuation_bills": {
-    "milliseconds": 17.01,
+    "milliseconds": 13.2,
     "data_queries": 7,
     "control_queries": 3
   },
   "cold_activity": {
-    "milliseconds": 1609.0,
+    "milliseconds": 1657.29,
     "data_queries": 9,
     "control_queries": 11
   },
   "cached_representatives": {
-    "milliseconds": 180.98,
+    "milliseconds": 171.84,
     "data_queries": 4,
     "control_queries": 3
   },
-  "catalog_json_bytes": 15136125,
-  "catalog_peak_python_bytes": 123070905,
-  "database": 160006
+  "catalog_json_bytes": 15151573,
+  "catalog_peak_python_bytes": 123168894,
+  "database": 160013
 }

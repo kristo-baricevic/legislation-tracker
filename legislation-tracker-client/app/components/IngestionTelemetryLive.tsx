@@ -1,4 +1,5 @@
 "use client";
+import ActionButton from "./ActionButton";
 import LoadingSpinner from "./LoadingSpinner";
 import { SearchInput } from "./FilterControls";
 import React from "react";
@@ -134,15 +135,15 @@ export default function IngestionTelemetryLive() {
     return <section aria-labelledby="live-telemetry-title" className={dashboard.dashboard}>
       <div className={dashboard.header}>
         <h2 id="live-telemetry-title">Legislation ingestion</h2>
-        <button type="button" className={dashboard.secondary} aria-expanded={expanded} aria-controls={contentId} aria-label={expanded ? "Collapse legislation ingestion" : "Expand legislation ingestion"} onClick={toggleExpanded}>{expanded ? "Collapse ▴" : "Expand ▾"}</button>
+        <ActionButton type="button" className={dashboard.secondary} aria-expanded={expanded} aria-controls={contentId} aria-label={expanded ? "Collapse legislation ingestion" : "Expand legislation ingestion"} onClick={toggleExpanded}>{expanded ? "Collapse ▴" : "Expand ▾"}</ActionButton>
       </div>
       <div id={contentId} hidden={!expanded}>
       <div className={dashboard.header}>
         <p>Bring bills from Congress.gov into the tracker.</p>
         <div className={dashboard.actions}>
           <label>Congress <SearchInput type="number" min="1" max="200" step="1" value={scope} disabled={busy} onChange={event => { epoch.current++; setScope(event.target.value); setTelemetry(null); setReadiness(null); setRequestKey(null); setAcceptedRunId(null); setNotice(""); }}/></label>
-          <button type="button" className={dashboard.secondary} disabled={busy || !validScope} aria-busy={busy} onClick={() => void refresh()}>Refresh telemetry</button>
-          <button className={dashboard.primary} disabled={busy || !validScope} onClick={() => void start()}>Start discovery and ingestion</button>
+          <ActionButton type="button" className={dashboard.secondary} disabled={busy || !validScope} aria-busy={busy} onClick={() => void refresh()}>Refresh telemetry</ActionButton>
+          <ActionButton className={dashboard.primary} disabled={busy || !validScope} onClick={() => void start()}>Start discovery and ingestion</ActionButton>
         </div>
       </div>
       {error && <p role="alert" className={dashboard.alert}>{error}</p>}
@@ -180,7 +181,7 @@ export default function IngestionTelemetryLive() {
         <p>Source snapshot: {sourceAge != null ? `${Math.round(sourceAge)} seconds old; ${readiness?.complete ? "complete observed inventory" : "incomplete"}` : "Unavailable"}. {sourceAge != null && sourceAge > 300 ? "Stale — readiness is unavailable." : readiness?.reason}</p>
         <p>Discovery basis: cursor {readiness?.discovery_basis?.cursor_at ?? "none / unavailable"}; fromDateTime {readiness?.discovery_basis?.from_date_time ?? "full discovery / unavailable"}; observed {readiness?.discovery_checked_completed_at ?? "Unavailable"}.</p>
         <p>Refresh reads stored status; it does not scan Congress.gov or enqueue work. Retrying Start uses the same request key to avoid duplicate discovery.</p>
-        <button className={dashboard.secondary} disabled={busy || !requestKey || !acceptedRunId || telemetry?.discovery_run?.id !== acceptedRunId || !["succeeded", "failed", "unknown"].includes(telemetry.discovery_run.status)} onClick={() => { setRequestKey(null); setAcceptedRunId(null); setNotice("New request prepared. Start explicitly when ready."); }}>Prepare a new discovery request</button>
+        <ActionButton className={dashboard.secondary} disabled={busy || !requestKey || !acceptedRunId || telemetry?.discovery_run?.id !== acceptedRunId || !["succeeded", "failed", "unknown"].includes(telemetry.discovery_run.status)} onClick={() => { setRequestKey(null); setAcceptedRunId(null); setNotice("New request prepared. Start explicitly when ready."); }}>Prepare a new discovery request</ActionButton>
       </details>
       </>}
       </div>

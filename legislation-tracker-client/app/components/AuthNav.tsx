@@ -6,13 +6,16 @@ import { useEffect, useState } from "react";
 import { getSession, logout } from "../../lib/api";
 import { dashboardSession } from "@/lib/dashboard-cache";
 
+const navItemClass = (active: boolean) =>
+  `cursor-pointer border-b-2 py-1 ${active ? "border-current font-semibold" : "border-transparent hover:border-control"}`;
+
 export default function AuthNav() {
   const router = useRouter();
   const pathname = usePathname();
   const [hasSession, setHasSession] = useState<boolean | null>(null);
   const linkState = (href: string) => {
     const active = href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
-    return { "aria-current": active ? "page" as const : undefined, className: `cursor-pointer border-b-2 py-1 hover:text-ink ${active ? "border-current font-semibold" : "border-transparent"}` };
+    return { "aria-current": active ? "page" as const : undefined, className: navItemClass(active) };
   };
 
   useEffect(() => {
@@ -72,7 +75,8 @@ export default function AuthNav() {
           <button
             type="button"
             onClick={handleLogout}
-            className="cursor-pointer hover:text-ink hover:underline"
+            data-nav-action
+            className={navItemClass(false)}
           >
             Log out
           </button>

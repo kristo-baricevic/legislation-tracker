@@ -1,4 +1,5 @@
 "use client";
+import ActionButton from "./ActionButton";
 import { usePendingCards } from "./usePendingCards";
 import Link from "next/link";
 import React from "react";
@@ -97,6 +98,6 @@ export default function DashboardBillCard({ bill, controls, onOpen, accentTopicI
   return <DashboardBillReader bill={bill}>{(summary, enhance, feedback, currentBill) =>
     <BillCard bill={currentBill} summary={summary} feedback={feedback} accentTopicId={accentTopicId}
       sponsorState={sponsorState} onOpen={onOpen && (() => onOpen(currentBill))}
-      footer={signedIn && hasTracking ? <div className="bill-card-actions"><button aria-disabled={pending.has(currentBill.id)} aria-pressed={followed.has(currentBill.id)} onClick={() => void toggleFollow(currentBill)}>{followed.has(currentBill.id) ? "Unfollow" : "Follow"}</button>{enhance}</div> : error ? <span>Following unavailable</span> : !ready ? <button disabled aria-busy="true" aria-label="Loading follow status">Follow</button> : <Link href="/login">Log in to follow</Link>} />}
+      footer={signedIn && hasTracking ? <div className="bill-card-actions"><ActionButton aria-disabled={pending.has(currentBill.id)} aria-pressed={followed.has(currentBill.id)} onClick={() => void toggleFollow(currentBill)}>{followed.has(currentBill.id) ? "Unfollow" : "Follow"}</ActionButton>{enhance}</div> : error ? <span>Following unavailable</span> : !ready ? <ActionButton disabled aria-busy="true" aria-label="Loading follow status">Follow</ActionButton> : <Link href="/login">Log in to follow</Link>} />}
   </DashboardBillReader>;
 }

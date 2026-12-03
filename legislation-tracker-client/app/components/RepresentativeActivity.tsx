@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { getRepresentativeTopicActivity, type RepresentativeTopicActivity, type ActivityChannel } from "@/lib/recommendations";
 import styles from "./recommendations.module.css";
+import ActionButton from "./ActionButton";
 
 export interface RepresentativeActivityProps {
   scope: { representativeId: number; congress: number; chamber?: "house" | "senate" };
@@ -39,7 +40,7 @@ export default function RepresentativeActivity({ scope }: RepresentativeActivity
   const data = state?.id === scope.representativeId ? state.data : null;
   const error = state?.id === scope.representativeId ? state.error : "";
   function renderContent() {
-    if (error) return <div role="alert" className={styles.activity}>{error} <button className={styles.action} onClick={retry}>Retry activity</button></div>;
+    if (error) return <div role="alert" className={styles.activity}>{error} <ActionButton className={styles.action} onClick={retry}>Retry activity</ActionButton></div>;
     if (!data) return null;
     return <section className={styles.activity} aria-label="Recorded topic activity">
       <h2>Recorded topic activity</h2>

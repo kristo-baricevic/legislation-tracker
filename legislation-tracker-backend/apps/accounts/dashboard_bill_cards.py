@@ -1,6 +1,6 @@
 """Compact reader previews for both dashboard rows; never start a job here."""
 
-from django.db.models import Exists, F, OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils.html import strip_tags
 
@@ -116,14 +116,16 @@ def _enhanced_cards(bills):
         )
         .values_list("id", "doc_id")
     )
-    documents = BillDocument.objects.defer("raw_text", "extracted_text").in_bulk(
-        {pk for pk in identities.values() if pk}
-    )
-    contracts = (
-        BillContract.objects.only("document_id", "contract_hash", "schema_version")
-        .annotate(json_version=F("contract_json__schema_version"))
-        .in_bulk({b.latest_contract_id for b in bills.values() if b.latest_contract_id})
-    )
+    documents = BillDocument.objects.only(
+        "version_label",
+        "reader_text_hash",
+        "content_hash",
+        "object_storage_key",
+        "content_type",
+    ).in_bulk({pk for pk in identities.values() if pk})
+    contracts = BillContract.objects.only(
+        "document_id", "contract_hash", "schema_version"
+    ).in_bulk({b.latest_contract_id for b in bills.values() if b.latest_contract_id})
     documents_by_bill = {
         bill_id: documents.get(pk) for bill_id, pk in identities.items()
     }
@@ -135,6 +137,23 @@ def _enhanced_cards(bills):
         for rows in _card_candidate_batches(
             remaining, status, chosen, documents_by_bill
         ):
+            # Contract-bound enhancements only compare IDs and hashes. Read the
+            # embedded version in bulk only for readers without a contract ID.
+            unchecked = {
+                bills[row.bill_id].latest_contract_id
+                for row in rows
+                if row.output_schema_version == "1.4"
+                and row.source_manifest_json.get("contract_id") is None
+            }
+            unchecked = [
+                pk
+                for pk in unchecked
+                if pk in contracts and not hasattr(contracts[pk], "json_version")
+            ]
+            for pk, version in BillContract.objects.filter(
+                pk__in=unchecked
+            ).values_list("pk", "contract_json__schema_version"):
+                contracts[pk].json_version = version
             validity = dict(
                 BillProcessingCache.objects.filter(
                     pk__in=[
@@ -190,21 +209,28 @@ def add_card_summaries(rows):
         .annotate(has_candidate=Exists(candidates))
         .only("id", "summary", "latest_contract_id")
     )
+    enhanced = _enhanced_cards({bill.pk: bill for bill in bills if bill.has_candidate})
+    needs_original = {
+        bill.latest_contract_id
+        for bill in bills
+        if bill.latest_contract_id
+        and not (
+            (saved := enhanced.get(bill.pk))
+            and saved.status == "succeeded"
+            and saved.public_preview
+        )
+    }
     originals = {}
+    fallback = []
     for contract in BillContract.objects.filter(
-        pk__in=[b.latest_contract_id for b in bills if b.latest_contract_id]
+        pk__in=needs_original, schema_version="2.1-legal-nlp"
     ).values(
         "id",
-        "schema_version",
         "contract_hash",
         "reader_copy__version",
         "reader_copy__contract_hash",
         "reader_copy__brief__summary",
-        "contract_json__orientation",
-        "document__source_purpose",
     ):
-        if contract["schema_version"] != "2.1-legal-nlp":
-            continue
         summary = (
             contract["reader_copy__brief__summary"]
             if (
@@ -213,13 +239,17 @@ def add_card_summaries(rows):
             )
             else None
         )
-        if not summary:
-            summary = bill_brief(
-                {"orientation": contract["contract_json__orientation"]},
-                contract["document__source_purpose"] or "",
-            )["summary"]
-        originals[contract["id"]] = summary
-    enhanced = _enhanced_cards({bill.pk: bill for bill in bills if bill.has_candidate})
+        if summary:
+            originals[contract["id"]] = summary
+        else:
+            fallback.append(contract["id"])
+    for contract in BillContract.objects.filter(pk__in=fallback).values(
+        "id", "contract_json__orientation", "document__source_purpose"
+    ):
+        originals[contract["id"]] = bill_brief(
+            {"orientation": contract["contract_json__orientation"]},
+            contract["document__source_purpose"] or "",
+        )["summary"]
     for bill in bills:
         card = targets[bill.pk]
         summary = originals.get(bill.latest_contract_id) or strip_tags(

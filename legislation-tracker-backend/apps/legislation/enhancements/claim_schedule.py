@@ -17,27 +17,46 @@ def owns_any(batch, passage_ids):
     )
 
 
+def unfinished_claim_work(inventory):
+    from .financial_claims import fingerprint
+
+    gaps = set(inventory.get("gaps", []))
+    fields = ("copy_pending", "reference_pending")
+    needs_summary = not inventory.get("summary") or inventory.get("summary_pending")
+    if not any(inventory.get(field) for field in fields) and not (
+        needs_summary and inventory.get("duplicate_of")
+    ):
+        return (
+            gaps,
+            bool(needs_summary and inventory.get("accepted")),
+            {field: [] for field in fields},
+        )
+    accepted = {fingerprint(c): c for c in inventory.get("accepted", [])}
+    for duplicate in inventory.get("duplicate_of", {}):
+        accepted.pop(duplicate, None)
+    summary = bool(accepted and needs_summary)
+    pending = {
+        field: [accepted[k] for k in inventory.get(field, []) if k in accepted]
+        for field in fields
+    }
+    return gaps, summary, pending
+
+
 def unfinished_budget(plan, inventory):
     budget = plan.source_manifest["budget"]
-    parents = set(inventory.get("gaps", []))
+    parents, summary_pending, pending = unfinished_claim_work(inventory)
     n = sum(owns_any(b, parents) for b in plan.reader_batches)
-    needs_summary = bool(
-        n or not inventory.get("summary") or inventory.get("summary_pending")
-    )
+    needs_summary = bool(n or summary_pending)
     summary = (2 + budget.get("summary_call_reserve", 0)) if needs_summary else 0
     from .claim_execution import inventory as evidence_inventory
-    from .financial_claims import VERSION, fingerprint
+    from .financial_claims import VERSION
 
     evidence = evidence_inventory(
         [s for s in plan.source_snapshot if s.get("claim_contract") == VERSION]
     )
-    accepted = {fingerprint(c): c for c in inventory.get("accepted", [])}
     groups = {}
     for field, size_limit in (("copy_pending", 32000), ("reference_pending", 64000)):
-        for key in inventory.get(field, []):
-            c = accepted.get(key)
-            if not c:
-                continue
+        for c in pending[field]:
             group = groups.setdefault((field, bool(c.get("money"))), [0, 0, set(), 0])
             refs = set(c["evidence"])
             text = len(c["text"].encode())

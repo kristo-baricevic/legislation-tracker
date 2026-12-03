@@ -59,7 +59,7 @@ export function ModalStackProvider({ children }: { children: React.ReactNode }) 
 
 export function useModalStack() { return React.useContext(Context); }
 
-function ManagedDialog({ children, identity, titleId, className, onClose, fallbackFocus, size = "reader" }: { children: React.ReactNode; identity: string; titleId: string; className: string; onClose: () => void; fallbackFocus?: () => void; size?: "reader" | "confirmation" }) {
+function ManagedDialog({ children, identity, titleId, className = "", onClose, fallbackFocus, size = "reader" }: { children: React.ReactNode; identity: string; titleId: string; className?: string; onClose: () => void; fallbackFocus?: () => void; size?: "reader" | "confirmation" }) {
   const stack = React.useContext(Context)!;
   const dialog = React.useRef<HTMLDialogElement>(null);
   const opener = React.useRef<HTMLElement | null>(null);

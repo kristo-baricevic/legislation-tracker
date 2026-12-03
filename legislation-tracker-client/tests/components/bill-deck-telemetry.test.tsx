@@ -4,13 +4,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import BillDeck from "@/app/components/BillDeck";
 import Home from "@/app/page";
 import { authGet, authPost, getBill, getMyTracking, getSession, getBillFilterOptions, getAllCurrentRepresentatives } from "@/lib/api";
-import { useDashboardLoading } from "@/app/components/DashboardLoading";
 
 const recommendationRow = vi.hoisted(() => ({ loading: false }));
 vi.mock("@/app/components/RecommendationsPreview", () => ({
   default: function RecommendationsPreview() {
-    useDashboardLoading("recommendations", recommendationRow.loading);
-    return <h2>Recommendation section</h2>;
+    return recommendationRow.loading ? <span role="status">Pending recommendations</span> : <h2>Recommendation section</h2>;
   },
 }));
 
@@ -117,12 +115,12 @@ it("hides ingestion while session is loading and when signed out", async () => {
   expect(screen.queryByRole("heading", { name: "Legislation ingestion" })).not.toBeInTheDocument();
 });
 
-it("reveals ingestion with the last recommendation row even when the admin session is ready", async () => {
+it("shows authorized ingestion independently of recommendation loading", async () => {
   vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "admin@example.com", is_superuser: true } });
   recommendationRow.loading = true;
   const { rerender } = render(<BillDeck />);
   const ingestion = await screen.findByText("Legislation ingestion");
-  expect(ingestion).not.toBeVisible();
+  expect(ingestion).toBeVisible();
   recommendationRow.loading = false;
   rerender(<BillDeck />);
   expect(screen.getByRole("heading", { name: "Recommendation section" })).toBeVisible();
@@ -154,9 +152,10 @@ it("delays dashboard loading feedback and lets ready content appear immediately"
   let finish!: (value: Awaited<ReturnType<typeof getMyTracking>>) => void;
   vi.mocked(getMyTracking).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   render(<BillDeck />);
-  expect(screen.queryByRole("status", { name: "Loading dashboard" })).not.toBeInTheDocument();
-  expect(await screen.findByRole("status", { name: "Loading dashboard" })).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Loading followed bills" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("status", { name: "Loading followed bills" })).toBeVisible();
+  expect(await screen.findByRole("status", { name: "Loading tracked legislators" })).toBeVisible();
   await act(async () => finish({ bills: [], topics: [], legislators: [], is_staff: false }));
   expect(screen.getByText("Your collection starts with a bill")).toBeVisible();
-  expect(screen.queryByRole("status", { name: "Loading dashboard" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("status", { name: "Loading followed bills" })).not.toBeInTheDocument();
 });

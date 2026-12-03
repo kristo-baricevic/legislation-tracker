@@ -1,6 +1,7 @@
 "use client";
 import { useId, useState } from "react";
 import { confirmCandidate, type ResearchRun } from "@/lib/representative-research";
+import { ModalHeader, ModalTitle, ModalActions, ModalButton } from "./ModalControls";
 import StackDialog from "./ModalStack";
 import styles from "./representative-research.module.css";
 
@@ -26,8 +27,8 @@ export default function CandidateReview({ representativeId, period, run, initial
   }
   return <>
     <button type="button" className={styles.researchButton} onClick={() => { setSelected(""); setError(""); setOpen(true); }}>Review FEC match</button>
-    {open && <StackDialog titleId={title} identity={title} size="confirmation" className="rounded-xl border bg-white p-6 shadow-xl" onClose={() => { if (!saving) setOpen(false); }}>
-      <h2 id={title}>Confirm FEC candidate</h2>
+    {open && <StackDialog titleId={title} identity={title} size="confirmation" onClose={() => { if (!saving) setOpen(false); }}>
+      <ModalHeader><ModalTitle id={title}>Confirm FEC candidate</ModalTitle></ModalHeader>
       <fieldset disabled={saving} className="my-4 space-y-3"><legend>Which record belongs to {finance.representative_name} for the {period} cycle?</legend>
         {finance.candidates?.map(row => <div key={row.candidate_id}>
           <label><input type="radio" name={title} checked={selected === row.candidate_id} onChange={() => setSelected(row.candidate_id)} /> {row.name}</label>
@@ -35,8 +36,8 @@ export default function CandidateReview({ representativeId, period, run, initial
         </div>)}
       </fieldset>
       {error && <p role="alert">{error}</p>}
-      <div className={styles.controls}><button type="button" disabled={saving} onClick={() => setOpen(false)}>Cancel</button>
-        <button type="button" className={styles.primary} disabled={!selected || saving} onClick={() => void confirm()}>{saving ? "Confirming…" : "Confirm and collect records"}</button></div>
+      <ModalActions><ModalButton type="button" disabled={saving} onClick={() => setOpen(false)}>Cancel</ModalButton>
+        <ModalButton type="button" variant="primary" disabled={!selected || saving} onClick={() => void confirm()}>{saving ? "Confirming…" : "Confirm and collect records"}</ModalButton></ModalActions>
     </StackDialog>}
   </>;
 }

@@ -42,7 +42,7 @@
 .web h4 { font-weight: 650; margin-bottom: .75rem; }
 @media (max-width: 640px) { .web { grid-template-columns: 1fr; } }
 .connections li { border-left: 2px solid currentColor; margin-block: 1rem; padding-left: 1rem; display: grid; gap: .5rem; }
-.pill { display: inline-block; border: 1px solid currentColor; border-radius: 2rem; padding: .15rem .6rem; margin: .2rem; font-size: .85rem; }
+.topics { display: flex; flex-wrap: wrap; gap: .4rem; }
 @media (max-width: 480px) { .bio { flex-direction: column; } }
 .cardControls { text-align: right; }
 .cardControls button.researchButton { cursor: pointer; border: 1px solid #536b60; border-radius: 999px; padding: .4rem .85rem; background: #273b36; color: #f5f7f4; font-size: .8rem; font-weight: 600; }
@@ -110,6 +110,10 @@
 .recordTabs { display: flex; gap: .25rem; padding: .3rem 0; }
 .recordTabs button { padding: .35rem .65rem; border: 0; border-radius: .35rem; background: transparent; color: inherit; cursor: pointer; font-size: .8rem; }
 .recordTabs button[aria-pressed="true"] { background: var(--ink, #293e38); color: var(--background, #fff); }
+@media (hover: hover) {
+  .recordTabs button[aria-pressed="false"]:enabled:hover { background-color: var(--wash); }
+  .funding .kindSwitch button[aria-pressed="false"]:enabled:hover { background-color: var(--paper); }
+}
 .outsideSpending { min-height: 0; }
 .outsideActions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .75rem; margin-left: auto; }
 .outsideSpending .contributorToolbar { margin-bottom: 1rem; }

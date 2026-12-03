@@ -1549,6 +1549,7 @@ export interface BillEnhancement {
   result?: EnhancementResult | SourceFirstResult | ReaderEnhancementResult | null;
   published_attempt_id?: number | null;
   result_completeness?: "complete" | "partial" | "none";
+  has_unfinished_parts?: boolean;
   attempts?: EnhancementAttempt[];
   poll_after_seconds?: number | null;
   stale?: boolean;

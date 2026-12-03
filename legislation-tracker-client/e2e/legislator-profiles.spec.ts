@@ -1,6 +1,44 @@
 import { expect, test } from "@playwright/test";
 
-import {fixtures} from "./fixtures/profile";
+import {fixtures, votingPage} from "./fixtures/profile";
+
+test("vote pagination keeps the displayed votes and page label stable until the response arrives", async ({page}) => {
+  await fixtures(page);
+  await page.route("**/api/representatives/1/", route => route.fulfill({json: {id:1,name:"Example member",state:"VT",party:"I",chamber:"senate"}}));
+  await page.route(/\/representatives\/1\/(committees|cosponsored-bills)\//, route => route.fulfill({json:{count:0,next:null,previous:null,results:[]}}));
+  let release: (() => void) | undefined;
+  let delay = false;
+  await page.route("**/voting-record/**", async route => {
+    const number = Number(new URL(route.request().url()).searchParams.get("page"));
+    if (delay) await new Promise<void>(resolve => { release = resolve; });
+    await route.fulfill({json:{...votingPage,count:2,next:number===1?"?page=2":null,previous:number===2?"?page=1":null,
+      results:[{...votingPage.results[0],id:number,question:`Roll call on page ${number}`}]}});
+  });
+  await page.clock.install();
+  await page.goto("/representatives/1?congress=119&tab=votes");
+  const list = page.getByRole("list",{name:"Vote results"}), pager = page.getByRole("navigation",{name:"Vote pages"});
+  await expect(list).toContainText("Roll call on page 1");
+  delay = true;
+  for (const [from,to,action] of [[1,2,"Next"],[2,1,"Prev"]] as const) {
+    const button = pager.getByRole("button",{name:action});
+    await button.scrollIntoViewIfNeeded();
+    const before = await pager.boundingBox();
+    await button.click();
+    await expect.poll(() => typeof release).toBe("function");
+    try {
+      await expect(list).toHaveAttribute("aria-busy","true");
+      await page.clock.fastForward(350);
+      await expect(page.getByRole("status",{name:"Loading votes"})).toHaveCount(0);
+      await expect(list).toHaveCSS("opacity","1", {timeout:1000});
+      await expect(list).toContainText(`Roll call on page ${from}`);
+      await expect(pager).toContainText(`Page ${from}`);
+      expect(await pager.boundingBox()).toEqual(before);
+    } finally { release!(); release = undefined; }
+    await expect(list).toContainText(`Roll call on page ${to}`);
+    await expect(pager).toContainText(`Page ${to}`);
+    expect(await pager.boundingBox()).toEqual(before);
+  }
+});
 
 test("real native bill→profile→bill nesting, focus, Escape, Tab and rollback", async ({ page }) => {
   await fixtures(page); await page.goto("/");
