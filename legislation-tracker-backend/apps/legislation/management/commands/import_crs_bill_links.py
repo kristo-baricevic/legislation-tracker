@@ -9,7 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.legislation.crs_matches import parse_evidence
-from apps.legislation.models import CRSBillLink
+from apps.legislation.models import CRSBillLink, CRSBillReporter
 
 
 class Command(BaseCommand):
@@ -67,15 +67,24 @@ class Command(BaseCommand):
                 if len(reporters) == start:
                     raise CommandError(f"No bill records in {path}")
         with transaction.atomic():
+            CRSBillReporter.objects.bulk_create(
+                [CRSBillReporter(session=congress, reporter=r) for r in sorted(reporters)],
+                ignore_conflicts=True, batch_size=500,
+            )
+            snapshots = CRSBillReporter.objects.filter(session=congress, reporter__in=reporters)
+            known = {
+                r for r, recorded in snapshots.select_for_update().order_by("reporter")
+                .values_list("reporter", "recorded") if recorded
+            }
             saved = {
                 (r, t): k
-                for r, t, k in CRSBillLink.objects.filter(session=congress).values_list(
+                for r, t, k in CRSBillLink.objects.filter(session=congress, reporter__in=reporters).values_list(
                     "reporter", "counterpart", "kind"
                 )
             }
+            known.update(r for r, _ in saved)
             if (
-                saved
-                and any(saved.get(pair) != v for pair, v in expected.items())
+                any(r in known and saved.get((r, t)) != v for (r, t), v in expected.items())
                 or any(pair[0] in reporters and pair not in expected for pair in saved)
             ):
                 raise CommandError(
@@ -87,6 +96,7 @@ class Command(BaseCommand):
                 if (r, t) not in saved
             ]
             CRSBillLink.objects.bulk_create(rows, batch_size=500)
+            snapshots.filter(recorded=False).update(recorded=True)
         self.stdout.write(
             f"{len(reporters)} reporting bills; {len(expected)} directed evidence records; {len(rows)} inserted."
         )

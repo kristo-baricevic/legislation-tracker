@@ -790,6 +790,11 @@ def execute(
     baseline = summary_from["claim_inventory"] if summary_from else {}
     progress_dirty = False
 
+    def summary_facts():
+        if first_summary:
+            return first_facts
+        return {fingerprint(c) for c in baseline.get("accepted", ())}
+
     def publish_checked():
         missing = gaps | (full_evidence.keys() - checked)
         progress(
@@ -802,7 +807,11 @@ def execute(
                 unresolved_money,
                 baseline.get("duplicate_of"),
                 baseline.get("reader_copy"),
-                baseline.get("summary_pending", False),
+                baseline.get("summary_pending", False)
+                or bool(
+                    (first_summary or baseline.get("summary"))
+                    and {fingerprint(c) for c in good} != summary_facts()
+                ),
                 baseline.get("money_kinds"),
                 baseline.get("reference_edits", {}),
                 baseline.get("reference_feedback"),

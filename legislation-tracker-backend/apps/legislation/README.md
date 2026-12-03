@@ -77,3 +77,5 @@ Key contract files:
 ## Who should read this
 
 Anyone changing **bill storage**, **documents**, **contracts**, or the **public bill API**.
+
+Apply migration `0047_crs_reporter_snapshots` before running the updated relationship sync or archive importer. It records which bills have been checked, including bills whose latest snapshot contains no CRS links. Run `refresh_provision_matches --congress <number>` after upgrading to rebuild the provision index with same-line sections.

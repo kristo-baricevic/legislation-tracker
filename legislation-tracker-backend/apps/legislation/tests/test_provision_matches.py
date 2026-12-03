@@ -70,3 +70,18 @@ def test_specific_uncited_rule_can_match_but_heading_and_toc_cannot():
     results = build_scores([(1, a), (2, b), (3, c), (4, d)])
     assert [row[0] for row in results[1]] == [2]
     assert [row[0] for row in results[2]] == [1]
+
+
+def test_single_line_duty_matches_without_promoting_heading_only_sections():
+    from apps.legislation.provision_scoring import build_scores
+
+    duty = "Hospitals must provide interpreters during discharge and translate medication instructions for deaf patients."
+    heading = "Translation of discharge paperwork and medication instructions for deaf patients"
+    scores = build_scores([
+        (1, "SEC. 2. " + duty),
+        (2, "SEC. 3. Patient access\n" + duty),
+        (3, "SEC. 4. " + heading),
+        (4, "SEC. 5. " + heading),
+    ])
+    assert [row[0] for row in scores.get(1, [])] == [2]
+    assert not scores.get(3) and not scores.get(4)

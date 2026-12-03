@@ -334,3 +334,38 @@ def test_editorial_only_retry_plans_a_draft_and_audit():
     assert budget["first_read_batches"] == 0
     assert budget["planned_calls"] == 2
     assert budget["maximum_calls"] == 4
+
+
+def test_interrupted_repair_rechecks_summary_against_recovered_claims():
+    import pytest
+    from apps.legislation.enhancements.claim_execution import improves_publication
+
+    plan = fixture(3)
+    original = execute(plan, CoverageModel(), None, lambda *_: None).output
+
+    class Interrupted(CoverageModel):
+        def enhance_bill(self, *, request, **kwargs):
+            if request.request_envelope["claim_stage"] == "summary":
+                raise RuntimeError("stopped before synthesis")
+            return super().enhance_bill(request=request, **kwargs)
+
+    repair = Interrupted()
+    repair.missing = None
+    repair.attempt.sequence = 2
+    checkpoints = []
+    repair.publish_progress = checkpoints.append
+    with pytest.raises(RuntimeError, match="stopped before synthesis"):
+        execute(plan, repair, None, lambda *_: None, summary_from=original, recover_gaps=True)
+    saved = checkpoints[-1]
+    assert improves_publication(original, saved)
+    assert not saved["coverage_gaps"]
+    assert saved["summary"] == original["summary"]
+    assert saved["claim_inventory"]["summary_pending"]
+
+    resume = CoverageModel()
+    resume.attempt.sequence = 3
+    result = execute(plan, resume, None, lambda *_: None, summary_from=saved, recover_gaps=True).output
+    assert ("summary", []) in resume.events
+    assert not resume.extracted
+    assert len(result["summary"][0]["source_quotes"]) == 3
+    assert not result["claim_inventory"].get("summary_pending")

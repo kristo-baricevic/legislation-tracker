@@ -325,6 +325,10 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
         capabilities = resolve_capabilities(
             preflight.provider, preflight.requested_model
         )
+        claim_reader = (
+            preflight.source_manifest.get("execution_settings", {}).get("claim_contract")
+            == "claims-1"
+        )
         return Response(
             {
                 **base,
@@ -361,7 +365,11 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                 ),
                 "aggregate_budget": preflight.source_manifest.get("budget"),
                 "glossary_coverage": preflight.source_manifest.get("glossary"),
-                "reader_coverage": preflight.source_manifest.get("reader"),
+                "reader_coverage": None if claim_reader else preflight.source_manifest.get("reader"),
+                "claim_review_batches": (
+                    preflight.source_manifest.get("budget", {}).get("first_read_batches", len(preflight.reader_batches))
+                    if claim_reader else None
+                ),
                 "source_coverage": preflight.source_manifest.get("coverage"),
                 "unresolved_unit_ids": preflight.source_manifest.get(
                     "unresolved_unit_ids", []

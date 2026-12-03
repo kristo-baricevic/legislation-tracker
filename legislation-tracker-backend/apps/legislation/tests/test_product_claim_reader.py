@@ -25,7 +25,7 @@ from apps.legislation.tests.test_large_bill_planning_regression import (
 
 @pytest.mark.django_db
 def test_normal_bill_with_text_does_not_require_an_nlp_contract(
-    source_bill, enhancement_settings, settings
+    source_bill, enhancement_settings, enhancement_owner, settings
 ):
     from apps.legislation.enhancements.source_packet import build_enhancement_preflight
 
@@ -34,6 +34,14 @@ def test_normal_bill_with_text_does_not_require_an_nlp_contract(
         p = build_enhancement_preflight(source_bill)
         assert p.source_manifest["execution_settings"]["claim_contract"] == "claims-1"
         assert p.reader_batches and p.source_manifest["coverage"]["complete_document"]
+        from rest_framework.test import APIClient
+        _valid_credential(enhancement_owner)
+        client = APIClient()
+        client.force_authenticate(enhancement_owner)
+        estimate = client.get(f"/api/bills/{source_bill.pk}/enhancements/estimate/").data
+        assert estimate["can_enhance"]
+        assert estimate["claim_review_batches"] == len(p.reader_batches)
+        assert estimate["reader_coverage"] is None
 
 
 def fixture(n):

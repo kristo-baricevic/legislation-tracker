@@ -15,13 +15,13 @@ def test_archive_bootstrap_is_idempotent_and_keeps_provenance_without_local_bill
 
     from apps.legislation.models import CRSBillLink
 
-    def archive(congress):
+    def archive(congress, number=3):
         path = tmp_path / "hr.zip"
         with ZipFile(path, "w") as z:
             z.writestr(
-                "BILLSTATUS-119hr3.xml",
+                f"BILLSTATUS-119hr{number}.xml",
                 f"""<billStatus><bill>
-              <congress>{congress}</congress><type>HR</type><number>3</number>
+              <congress>{congress}</congress><type>HR</type><number>{number}</number>
               <relatedBills><item><congress>119</congress><type>S</type><number>4</number>
               <relationshipDetails><item><type>Identical bill</type><identifiedBy>CRS</identifiedBy>
               </item></relationshipDetails></item></relatedBills></bill></billStatus>""",
@@ -35,6 +35,13 @@ def test_archive_bootstrap_is_idempotent_and_keeps_provenance_without_local_bill
     assert list(
         CRSBillLink.objects.values_list("session", "reporter", "counterpart", "kind")
     ) == [(119, "HR 3", "S 4", "identical")]
+    call_command("import_crs_bill_links", archive(119, 7), congress=119)
+    assert CRSBillLink.objects.filter(session=119, reporter="HR 7").exists()
+    from apps.legislation.crs_matches import replace_evidence
+    replace_evidence(119, "HR 3", {})
+    with pytest.raises(CommandError, match="Existing evidence differs"):
+        call_command("import_crs_bill_links", archive(119), congress=119)
+    assert not CRSBillLink.objects.filter(session=119, reporter="HR 3").exists()
 
 
 def test_crs_precedence_never_bypasses_the_floor_or_limit():

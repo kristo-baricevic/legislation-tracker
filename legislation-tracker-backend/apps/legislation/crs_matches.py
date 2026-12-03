@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from .match_policy import MATCH_LIMIT, ORDINARY_FLOOR, feature_score, shortlist
-from .models import Bill, BillContract, BillMatch, BillSimilarityState, CRSBillLink
+from .models import Bill, BillContract, BillMatch, BillSimilarityState, CRSBillLink, CRSBillReporter
 
 
 def parse_evidence(session, reporter, records):
@@ -31,6 +31,12 @@ def parse_evidence(session, reporter, records):
 @transaction.atomic
 def replace_evidence(session, reporter, evidence):
     """Replace only this reporter's claims; another reporter can still corroborate."""
+    snapshot, _ = CRSBillReporter.objects.select_for_update().get_or_create(
+        session=session, reporter=reporter, defaults={"recorded": True}
+    )
+    if not snapshot.recorded:
+        snapshot.recorded = True
+        snapshot.save(update_fields=["recorded"])
     old = {
         r.counterpart: r
         for r in CRSBillLink.objects.filter(session=session, reporter=reporter)

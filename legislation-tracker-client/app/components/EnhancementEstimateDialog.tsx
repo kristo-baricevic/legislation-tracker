@@ -32,6 +32,7 @@ export function EnhancementEstimateDialog({ estimate, title, unknownOutcome, unf
       </header>
       <div className="grid gap-2 leading-5 [&>p]:m-0">
         {unfinishedOnly && <p>Approved explanations stay published. Only unfinished work is retried.</p>}
+        {!unfinishedOnly && !!estimate.claim_review_batches && <p>Review the bill text in {estimate.claim_review_batches} {estimate.claim_review_batches === 1 ? "batch" : "batches"}.</p>}
         {coverage && <p>Enhance {coverage.selected_count.toLocaleString()} of {coverage.total_count.toLocaleString()} items.{externalDefinitionsOnly ? ` The bill refers to other laws for ${coverage.unavailable_count === 1 ? "1 definition" : `${coverage.unavailable_count} definitions`}.` : coverage.unavailable_count > 0 && ` ${coverage.unavailable_count} will keep their original wording.`}</p>}
         {estimate.coverage_notice && <p>{estimate.coverage_notice}</p>}
         {estimate.glossary_coverage && <p>All {estimate.glossary_coverage.eligible_definitions} eligible definitions in {estimate.glossary_coverage.batch_count} glossary batches</p>}

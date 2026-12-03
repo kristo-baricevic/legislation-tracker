@@ -402,6 +402,18 @@ describe("BillEnhancementPanel", () => {
     );
   });
 
+  it("describes full-text analysis when there are no pre-indexed items", async () => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({
+      ...estimate, claim_review_batches: 2, reader_coverage: null,
+    });
+    render(<BillEnhancementPanel billId={460} jurisdiction="federal" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Enhance" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm enhancement" });
+    expect(dialog).toHaveTextContent("Review the bill text in 2 batches.");
+    expect(dialog).not.toHaveTextContent("0 of 0");
+  });
+
   it("shows token limits and the external-definition exception alongside the model", async () => {
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
     vi.mocked(getBillEnhancementEstimate).mockResolvedValue({

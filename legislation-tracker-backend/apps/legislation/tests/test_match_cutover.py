@@ -18,10 +18,14 @@ def test_populated_shortlist_cannot_be_rolled_back_to_a_fake_empty_pair_table():
     BillMatch.objects.create(
         source=a, target=b, rank=1, method="m", similarity_score=0.3
     )
-    with pytest.raises(IrreversibleError, match="populated"):
-        MigrationExecutor(connection).migrate(
-            [("legislation", "0043_backfill_bill_matches")]
-        )
+    executor = MigrationExecutor(connection)
+    current = executor.loader.graph.leaf_nodes()
+    try:
+        with pytest.raises(IrreversibleError, match="populated"):
+            executor.migrate([("legislation", "0043_backfill_bill_matches")])
+    finally:
+        # Later migrations commit their reversals before the cutover guard runs.
+        MigrationExecutor(connection).migrate(current)
     assert BillMatch.objects.filter(source=a, target=b).exists()
 
 

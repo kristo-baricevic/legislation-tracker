@@ -1560,6 +1560,7 @@ export interface BillEnhancementEstimate {
   rerun_after?: number;
   cost_status?: "free" | "unknown";
   estimator?: string;
+  claim_review_batches?: number | null;
   reader_coverage?: { total_count: number; selected_count: number; unavailable_count: number; batch_count: number; unavailable: { target_id: string; reason: string }[] } | null;
   feature_available: boolean;
   can_enhance: boolean;

@@ -646,6 +646,20 @@ class ProvisionIndexRevision(models.Model):
     fingerprint = models.CharField(max_length=64,default="")
 
 
+class CRSBillReporter(models.Model):
+    """A recorded snapshot can have zero links after a correction."""
+
+    recorded = models.BooleanField(default=False)
+
+    session = models.IntegerField()
+    reporter = models.CharField(max_length=50)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["session", "reporter"], name="unique_crs_reporter")
+        ]
+
+
 class CRSBillLink(models.Model):
     """One reporting bill's evidence. The other bill may not be ingested yet."""
 

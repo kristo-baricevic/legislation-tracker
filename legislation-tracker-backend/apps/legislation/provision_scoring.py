@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 
 from .match_policy import CRS_FLOOR, MATCH_LIMIT, ORDINARY_FLOOR
 
-VERSION = "provision-windows-1"
+VERSION = "provision-windows-2"
 SECTION = re.compile(r"(?im)^\s*(?:SEC\.|SECTION)\s+([0-9]+[A-Za-z]?)\s*[.:]\s*")
 CITE = re.compile(
     r"\b(\d+)\s+U\.?\s*S\.?\s*C\.?\s*§?\s*(\d+[a-z]?(?:[-–]\d+[a-z]?)*)", re.I
@@ -45,12 +45,15 @@ def windows(text, vocab):
     ] or [(0, 0, len(text))]
     for start, body, end in spans:
         section = text[body:end].strip()
-        head, sep, rest = section.partition("\n")
+        head, _, rest = section.partition("\n")
         if not section or head.lower().startswith(
             ("short title", "table of contents", "findings")
         ):
             continue
-        if bounds and (not sep or not rest.strip()):  # heading/TOC entry only
+        # A section number can introduce an operative sentence on the same line.
+        if bounds and not rest.strip() and not re.search(
+            r"\b(?:shall|must|may|is|are|requires?|prohibits?|establishes)\b", head, re.I
+        ):
             continue
         section = ACT_REFERENCE.sub(" ", section)
         # Citation tokens refer only to this local window, never to the rest of an omnibus.
