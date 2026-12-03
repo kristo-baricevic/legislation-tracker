@@ -79,8 +79,10 @@ test("a visitor can audit every financial item without a computed total", async 
   await page.getByRole("tab", { name: "Money", exact: true }).click();
   const money = page.getByRole("region", { name: "Money in this bill" });
   await expect(money.getByText("25 of 101 provisions shown")).toBeVisible();
+  const table = money.getByRole("table", { name: "Money provisions" });
+  const rows = table.locator("tbody").getByRole("row");
   for (const action of ["Appropriation", "Authorization", "Transfer", "Rescission"]) {
-    await expect(money.locator("ol").getByText(action, { exact: true }).first()).toBeVisible();
+    await expect(table.getByText(action, { exact: true }).first()).toBeVisible();
   }
   await expect(money.getByText(/combined total/i)).toHaveCount(0);
 
@@ -91,9 +93,9 @@ test("a visitor can audit every financial item without a computed total", async 
       `financial-items/?page=${targetPage}`,
     );
   }
-  await expect(money.locator("ol > li")).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
   await expect(money.getByText("1 of 101 provisions shown")).toBeVisible();
-  const finalItem = money.locator("ol > li").last();
+  const finalItem = rows.last();
   await expect(finalItem.getByText("$101,000", { exact: true })).toBeVisible();
   await expect(finalItem.getByText("Rural health program 101", { exact: true })).toBeVisible();
 
@@ -104,8 +106,8 @@ test("a visitor can audit every financial item without a computed total", async 
     "financial_action=transfer",
   );
   await expect(money.getByText("25 of 25 matching provisions shown")).toBeVisible();
-  await expect(money.locator("ol > li")).toHaveCount(25);
-  await expect(money.locator("ol").getByText("Appropriation", { exact: true })).toHaveCount(0);
+  await expect(rows).toHaveCount(25);
+  await expect(table.getByText("Appropriation", { exact: true })).toHaveCount(0);
 });
 
 test("a visitor can reconstruct and paginate exact evidence and open document links", async ({
