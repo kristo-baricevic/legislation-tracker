@@ -16,8 +16,8 @@ from apps.ingestion.congress_client import (
     bill_cosponsors,
     bill_crs_relationships,
 )
-from apps.legislation.crs_matches import parse_evidence, replace_evidence
 from apps.ingestion.work_queue import enqueue_ingestion_work
+from apps.legislation.crs_matches import parse_evidence, replace_evidence
 from apps.legislation.models import Bill
 
 

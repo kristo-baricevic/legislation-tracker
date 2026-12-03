@@ -9,8 +9,8 @@ from apps.legislation.enhancements.citations import REPAIR_INSTRUCTIONS, REPAIR_
 from apps.legislation.enhancements.diagnostics import provider_request_metadata
 from apps.legislation.enhancements.schema import PROVIDER_OUTPUT_SCHEMA
 
-from . import harness
 from ..provider_errors import attach_error
+from . import harness
 from .base import (
     CredentialCheck,
     ProviderCapabilities,

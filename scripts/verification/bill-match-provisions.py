@@ -4,9 +4,9 @@ import csv
 import gc
 import gzip
 import json
-from pathlib import Path
 import runpy
 import sys
+from pathlib import Path
 
 base = runpy.run_path(str(Path(__file__).with_name("bill-match-direct.py")))
 from apps.legislation.match_policy import shortlist

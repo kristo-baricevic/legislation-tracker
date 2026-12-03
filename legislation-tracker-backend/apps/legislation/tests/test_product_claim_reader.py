@@ -525,6 +525,7 @@ def test_worker_keeps_confirmed_reader_mode_after_flag_change(
         assert _worker_preflight(attempt, cached_preflight=plan)[2] is None
 
         from rest_framework.test import APIClient
+
         from apps.legislation.tests.test_large_bill_staged_flow import _confirmation
 
         attempt.status = "paused"

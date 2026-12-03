@@ -6,7 +6,6 @@ The scratch folder holds the local evaluation snapshot, not application state.
 import csv
 import gzip
 import hashlib
-import io
 import json
 import re
 import subprocess
@@ -127,11 +126,11 @@ for p in sorted(truth,key=lambda p:digest("official-blind",*sorted(docs[i][0] fo
 packet=[]
 for (i,j),groups in cases.items():
     token=digest("blind",docs[i][0],docs[j][0])[:8]
-    packet.append(dict(token=token,source=docs[i],target=docs[j],groups=groups,
-                       rank=lo[i].index(j)+1 if j in lo[i] else None,
-                       found20=j in base[i] or i in base[j],
-                       guarded=j in guarded[i] or i in guarded[j],
-                       found70=j in lo[i] or i in lo[j],found75=j in hi[i] or i in hi[j]))
+    packet.append({"token": token, "source": docs[i], "target": docs[j], "groups": groups,
+                   "rank": lo[i].index(j)+1 if j in lo[i] else None,
+                   "found20": j in base[i] or i in base[j],
+                   "guarded": j in guarded[i] or i in guarded[j],
+                   "found70": j in lo[i] or i in lo[j], "found75": j in hi[i] or i in hi[j]})
 assert len({p["token"] for p in packet})==len(packet)
 packet.sort(key=lambda p:p["token"])
 (scratch/"packet.json").write_text(json.dumps(packet))

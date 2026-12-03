@@ -9,8 +9,8 @@ from django.utils import timezone
 
 from apps.ingestion.models import IngestionWorkItem
 
-from .models import Bill, BillContract, BillMatch, BillSimilarityState
 from .match_policy import MATCH_LIMIT, feature_score
+from .models import Bill, BillContract, BillMatch, BillSimilarityState
 
 
 def fingerprint(bill):

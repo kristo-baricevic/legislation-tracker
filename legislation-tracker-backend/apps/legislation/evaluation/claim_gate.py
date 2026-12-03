@@ -1,7 +1,7 @@
 """Paired human adjudication on pinned whole bills; never infer correctness from keywords."""
 
-import re
 import math
+import re
 from collections import Counter
 from hashlib import sha256
 

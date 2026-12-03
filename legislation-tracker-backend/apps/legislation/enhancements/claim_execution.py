@@ -1,12 +1,12 @@
 """Optional claim contract on the durable reader transport. No direct provider HTTP."""
 
 import re
-from .claim_coverage import reviewed_sources
 from dataclasses import replace
 
 from django.conf import settings
 from jsonschema import ValidationError
 
+from .claim_coverage import reviewed_sources
 from .claim_reader import _can_represent, assess_batch, consolidate, standalone_marker
 from .diagnostics import output_error
 from .financial_claims import (
@@ -19,9 +19,9 @@ from .financial_claims import (
     validate_intermediate,
 )
 from .providers.base import ProviderError, ProviderResult, ProviderUsage
-from .reader_targets import valid_summary_prose
 from .reader_capacity import fits
 from .reader_citations import citation_passages
+from .reader_targets import valid_summary_prose
 from .reference_copy import needs_reference, verified_reference_copy
 from .source_packet import canonical_json_bytes
 
@@ -829,7 +829,7 @@ def execute(
             batch, full_evidence, full_may_fit=full_may_fit
         )
 
-        def send(stage, packet, *, batch=batch, limited=limited, wire=wire):
+        def send(stage, packet, *, batch=batch, limited=limited, wire=wire, index=index, phase=phase):
             nonlocal result, calls, refused_batch, last_refusal
             send.outcome = None
             local_stage = stage in {

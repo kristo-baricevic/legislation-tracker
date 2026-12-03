@@ -128,7 +128,7 @@ def test_amendment_introduction_requires_verified_children():
             src,
             [],
             {"s:1"},
-            lambda *_: {
+            lambda *_, role=role: {
                 "decisions": [{"owner": "s:1", "role": role, "implemented_by": []}]
             },
         )

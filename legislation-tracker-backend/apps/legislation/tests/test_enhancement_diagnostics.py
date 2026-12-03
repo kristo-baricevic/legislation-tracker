@@ -38,8 +38,9 @@ def test_schema_failure_does_not_persist_untrusted_error_messages():
 @pytest.mark.parametrize("shape", ["flat", "nested", "google"])
 def test_default_provider_reason_ignores_echoed_payload_and_credentials(shape):
     from types import SimpleNamespace
-    from apps.legislation.enhancements.providers.base import ProviderError
+
     from apps.legislation.enhancements.provider_errors import attach_error
+    from apps.legislation.enhancements.providers.base import ProviderError
 
     body = {"message": "Unsupported mode. supplied-credential Request body: private-input",
             "param": "text.format", "code": "invalid_prompt"}

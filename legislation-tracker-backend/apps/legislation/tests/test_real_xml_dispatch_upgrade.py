@@ -223,7 +223,9 @@ def test_worker_respects_real_xml_orphan(
                 else envelope.get("dependency_review")
             )
             if selected:
-                from apps.legislation.enhancements.reader_cache import prior_summary_request
+                from apps.legislation.enhancements.reader_cache import (
+                    prior_summary_request,
+                )
                 before = prior_summary_request(request)
                 historic.append(hashlib.sha256(canonical_json_bytes(before.request_envelope if before else envelope)).hexdigest())
                 observed.append(

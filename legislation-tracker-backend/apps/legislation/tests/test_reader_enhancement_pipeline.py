@@ -23,11 +23,14 @@ def test_provider_rejection_keeps_private_reason_with_capture_off(
     source_bill, enhancement_owner, enhancement_settings, monkeypatch, settings,
 ):
     import json
+
     import httpx
     from openai import BadRequestError
-    from .test_enhancement_openai_provider import FakeClientFactory, FakeResponses
+
     from apps.legislation.enhancements.providers.openai import OpenAIEnhancementProvider
     from apps.legislation.models import BillEnhancementDiagnostic
+
+    from .test_enhancement_openai_provider import FakeClientFactory, FakeResponses
 
     settings.LLM_CLAIM_READER_ENABLED = True
     settings.LLM_DIAGNOSTIC_RETENTION_DAYS = 0
@@ -75,9 +78,10 @@ def test_partial_claim_reader_publishes_only_supported_money(
     partial,
     delivery_limit,
 ):
-    from apps.legislation.enhancements.shared import shared_enhancement
-    from apps.accounts.dashboard_bill_cards import add_card_summaries
     from django.contrib.auth.models import AnonymousUser
+
+    from apps.accounts.dashboard_bill_cards import add_card_summaries
+    from apps.legislation.enhancements.shared import shared_enhancement
 
     settings.LLM_CLAIM_READER_ENABLED = True
     settings.LLM_READER_CALLS_PER_DELIVERY = delivery_limit
@@ -116,7 +120,9 @@ def test_partial_claim_reader_publishes_only_supported_money(
                 )
             if stage == "section_copy":
                 if partial == "refused_copy":
-                    from apps.legislation.enhancements.providers.base import ProviderError
+                    from apps.legislation.enhancements.providers.base import (
+                        ProviderError,
+                    )
                     error = ProviderError("provider_request_rejected")
                     error.operator_error = {"code": "invalid_prompt", "stage": stage}
                     raise error

@@ -3,8 +3,10 @@
 import json
 from collections import Counter
 from copy import deepcopy
+
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+
 from apps.legislation.enhancements.claim_coverage import (
     legacy_for_attempt,
     reviewed_sources,
@@ -13,8 +15,8 @@ from apps.legislation.enhancements.claim_execution import validate_saved
 from apps.legislation.enhancements.shared import source_compatible
 from apps.legislation.models import (
     Bill,
-    BillEnhancement,
     BillDocument,
+    BillEnhancement,
 )
 
 

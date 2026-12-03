@@ -2,13 +2,14 @@
 
 from types import SimpleNamespace
 
-from .test_product_claim_reader import OfflineModel, fixture
 from apps.legislation.enhancements.claim_execution import execute
+
+from .test_product_claim_reader import OfflineModel, fixture
 
 
 def test_unfinished_retry_uses_work_items_not_partial_label_or_old_disputes():
-    from apps.legislation.enhancements.service import has_unfinished_parts
     from apps.legislation.enhancements.financial_claims import fingerprint
+    from apps.legislation.enhancements.service import has_unfinished_parts
 
     claim = {"text": "Schools must report.", "evidence": ["p"]}
     key = fingerprint(claim)
@@ -178,6 +179,7 @@ def test_legacy_conflicting_receipt_is_not_accepted_as_coverage():
 def test_bill8_saved_receipts_do_not_close_unresolved_rules_or_mark_section_204_read():
     import json
     from pathlib import Path
+
     from apps.legislation.enhancements.claim_coverage import reconcile_legacy
 
     data = json.loads(
@@ -206,8 +208,9 @@ def test_bill8_saved_receipts_do_not_close_unresolved_rules_or_mark_section_204_
 
 
 def test_unfinished_estimate_and_first_read_reserve_skip_unchanged_batches():
-    from apps.legislation.enhancements.claim_schedule import unfinished_budget
     from dataclasses import replace
+
+    from apps.legislation.enhancements.claim_schedule import unfinished_budget
 
     p = fixture(70)
     p = replace(
@@ -342,8 +345,9 @@ def test_confirmed_missing_rule_goes_to_repair_not_another_first_read():
 
 
 def test_polishing_cannot_take_slots_needed_for_a_substantive_scoped_repair():
-    from apps.legislation.enhancements.claim_schedule import unfinished_budget
     from dataclasses import replace
+
+    from apps.legislation.enhancements.claim_schedule import unfinished_budget
 
     p = replace(
         fixture(3),
@@ -398,6 +402,7 @@ def test_editorial_only_retry_plans_a_draft_and_audit():
 
 def test_interrupted_repair_rechecks_summary_against_recovered_claims():
     import pytest
+
     from apps.legislation.enhancements.claim_execution import improves_publication
 
     plan = fixture(3)

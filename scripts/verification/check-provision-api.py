@@ -1,15 +1,15 @@
 """Verify the benchmark through the running API, including both directions of each pair."""
-from functools import lru_cache
 import json
-from pathlib import Path
 import sys
+from functools import cache
+from pathlib import Path
 from urllib.request import urlopen
 
 fixture = json.loads(Path(sys.argv[1]).read_text())
 base = sys.argv[2].rstrip("/")
 
 
-@lru_cache(maxsize=None)
+@cache
 def results(bill):
     with urlopen(f"{base}/api/bills/{bill}/related/?limit=50", timeout=30) as response:
         rows = json.load(response)["results"]

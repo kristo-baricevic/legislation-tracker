@@ -151,7 +151,7 @@ def _source_first_result_valid(saved, inputs):
     )
     # Publications predating per-provision digests still receive the original
     # source, schema, and coverage checks above.
-    for rebuilt, saved_row in zip(projected["provisions"], result["provisions"]):
+    for rebuilt, saved_row in zip(projected["provisions"], result["provisions"], strict=False):
         if "publication_digest" not in saved_row:
             rebuilt.pop("publication_digest", None)
     return projected == result
@@ -349,6 +349,7 @@ def shared_enhancement(bill, *, include_active=True):
 def preferred_publications(selected):
     """Prefer a verified readability upgrade over an older complete claim reader."""
     from django.db.models import Q
+
     from .claim_execution import improves_publication
 
     eligible = Q()

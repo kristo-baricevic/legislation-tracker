@@ -2,8 +2,8 @@
 
 from collections import defaultdict
 
-from .financial_claims import fingerprint, mechanically_supported
 from .claim_reader import display, standalone_marker
+from .financial_claims import fingerprint, mechanically_supported
 
 
 def state(status, *, claims=(), rules=(), disputes=(), tries=0):

@@ -8,10 +8,9 @@ This is an ordering check, not a legal accuracy evaluation.
 import json
 import os
 from collections import Counter
-from types import SimpleNamespace
 from time import monotonic
+from types import SimpleNamespace
 
-from apps.legislation.models import BillEnhancement
 from apps.legislation.enhancements.claim_coverage import legacy_for_attempt
 from apps.legislation.enhancements.claim_execution import execute, inventory
 from apps.legislation.enhancements.claim_reader import standalone_marker
@@ -21,6 +20,7 @@ from apps.legislation.enhancements.model_selection import (
 )
 from apps.legislation.enhancements.providers.base import ProviderResult, ProviderUsage
 from apps.legislation.enhancements.source_packet import build_enhancement_preflight
+from apps.legislation.models import BillEnhancement
 
 
 class EndOfFirstPass(Exception):

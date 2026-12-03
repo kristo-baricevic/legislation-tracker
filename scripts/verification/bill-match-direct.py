@@ -3,8 +3,8 @@
 Same archive and scratch arguments as bill-match-middle.py. The scratch file
 must be the original comparison snapshot when reproducing before/after metrics.
 """
-import json
 import csv
+import json
 import runpy
 import subprocess
 import sys
@@ -13,7 +13,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(root/"legislation-tracker-backend"))
-from apps.legislation.match_policy import feature_score,shortlist
+from apps.legislation.match_policy import feature_score, shortlist
 
 d=runpy.run_path(str(Path(__file__).with_name("bill-match-middle.py")))
 features={}

@@ -16,6 +16,8 @@ from apps.legislation.enhancements.schema import validate_enhancement_output
 from apps.legislation.models import (
     Bill,
     BillEnhancement,
+)
+from apps.legislation.models import (
     BillEnhancementAttempt as Attempt,
 )
 from apps.legislation.tasks import _finish_enhancement_attempt, _worker_preflight

@@ -4,7 +4,14 @@ from django.db import transaction
 from django.db.models import Q
 
 from .match_policy import MATCH_LIMIT, ORDINARY_FLOOR, feature_score, shortlist
-from .models import Bill, BillContract, BillMatch, BillSimilarityState, CRSBillLink, CRSBillReporter
+from .models import (
+    Bill,
+    BillContract,
+    BillMatch,
+    BillSimilarityState,
+    CRSBillLink,
+    CRSBillReporter,
+)
 
 
 def parse_evidence(session, reporter, records):

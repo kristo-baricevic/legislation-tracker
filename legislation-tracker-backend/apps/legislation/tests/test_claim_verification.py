@@ -132,7 +132,7 @@ def test_standalone_list_labels_are_not_missing_provisions():
 
 def test_partial_paid_leave_summary_cites_only_the_supporting_clause():
     from apps.legislation.enhancements.claim_execution import project, validate_saved
-    from apps.legislation.enhancements.financial_claims import fingerprint, VERSION
+    from apps.legislation.enhancements.financial_claims import VERSION, fingerprint
 
     text = "An employee earns paid leave.\n(A) Pay continues during leave.\n(B) Employers must keep records."
     sources = [
@@ -299,6 +299,7 @@ def test_summary_length_does_not_preempt_evidence_review():
 
 def test_reader_request_schema_accepts_the_bill_one_summary():
     from jsonschema import validate
+
     from apps.legislation.enhancements.reader_citations import bounded_reader_schema
 
     schema = bounded_reader_schema([], [], {})
