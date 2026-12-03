@@ -110,11 +110,12 @@ def test_punctuated_section_captions_alone_do_not_establish_a_match():
     assert not any(build_scores([(1, "SEC. 2. " + caption), (2, "SEC. 3. " + caption)]).values())
 
 
-def test_single_line_protection_matches_at_the_actual_section_offsets():
+@pytest.mark.parametrize("entry", ["Sec. 2. Patient protections.\n", ""])
+def test_single_line_protection_matches_at_the_actual_section_offsets(entry):
     from apps.legislation.provision_scoring import build_scores
 
     rule = "Nothing in this Act limits existing protections for deaf patients receiving emergency care in rural hospitals."
-    contents = "SEC. 1. Table of contents.\nSec. 2. Patient protections.\n"
+    contents = "SEC. 1. Table of contents.\n" + entry
     left = contents + "SEC. 2. " + rule
     right = "SEC. 3. Patient protections\n" + rule
     scores = build_scores([(1, left), (2, right)])

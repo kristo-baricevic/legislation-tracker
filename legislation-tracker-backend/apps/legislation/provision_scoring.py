@@ -61,9 +61,7 @@ def windows(text, vocab):
         if contents_entries is not None:
             # The contents list uses the same numbered markers as the body.
             # An entry can wrap across lines before the actual section appears.
-            if number not in contents_entries and (
-                remaining[number] or not rest.strip()
-            ):
+            if number not in contents_entries and remaining[number]:
                 contents_entries.add(number)
                 continue
             contents_entries = None

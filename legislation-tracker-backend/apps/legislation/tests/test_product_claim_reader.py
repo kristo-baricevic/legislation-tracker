@@ -489,6 +489,36 @@ def test_malformed_claim_summary_revised_and_saved_copy_rejected(bad):
         ce.validate_saved(result, plan.source_snapshot)
 
 
+@pytest.mark.django_db
+def test_saved_reader_rechecks_summary_approved_before_punctuation_fix():
+    from hashlib import sha256
+
+    from apps.legislation.enhancements.schema import validate_enhancement_output
+    from apps.legislation.enhancements.shared import _reader_result_valid
+    from apps.legislation.models import BillProcessingCache
+
+    plan = fixture(1)
+    result = run(plan, OfflineModel())
+    for source in plan.source_snapshot:
+        source["text_sha256"] = sha256(source["quoted_text"].encode()).hexdigest()
+    validate_enhancement_output(result, plan.source_snapshot, expected_version="1.4")
+    broken = "The agencies must report their findings,."
+    result["summary"][0]["text"] = broken
+    result["claim_inventory"]["summary"][0]["text"] = broken
+    saved = SimpleNamespace(
+        source_fingerprint="source", output_schema_version="1.4",
+        validation_digest="old-digest", result_json=result,
+        source_snapshot_json=plan.source_snapshot,
+    )
+    old_key = sha256(b"bill-validation:projection-21:source:1.4:2:old-digest").hexdigest()
+    BillProcessingCache.objects.create(
+        pk=old_key, kind="reader-validation",
+        result_json={"valid": True, "preview": broken},
+    )
+    assert not _reader_result_valid(saved)
+    assert saved.public_preview == ""
+
+
 def test_split_repair_audit_preserves_verified_owner():
     from apps.legislation.enhancements.claim_coverage import review_batch
 
