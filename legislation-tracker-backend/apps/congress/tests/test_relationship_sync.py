@@ -49,7 +49,41 @@ def test_relationship_sync_replaces_complete_collections_and_records_activity(
         ],
     )
 
+    monkeypatch.setattr(
+        "apps.congress.relationship_sync.bill_crs_relationships",
+        lambda *_: [
+            {
+                "congress": 119,
+                "number": 12,
+                "type": "S",
+                "relationshipDetails": [
+                    {"identifiedBy": "CRS", "type": "Related bill"}
+                ],
+            },
+            {
+                "congress": 119,
+                "number": 13,
+                "type": "S",
+                "relationshipDetails": [
+                    {"identifiedBy": "House", "type": "Related bill"}
+                ],
+            },
+            {
+                "congress": 118,
+                "number": 14,
+                "type": "S",
+                "relationshipDetails": [
+                    {"identifiedBy": "CRS", "type": "Identical bill"}
+                ],
+            },
+        ],
+    )
     result = sync_bill_relationships(bill_id=bill.id)
+    from apps.legislation.models import CRSBillLink
+
+    assert list(CRSBillLink.objects.values_list("reporter", "counterpart", "kind")) == [
+        ("HR 1", "S 12", "related")
+    ]
 
     assert result.changed is True
     assert BillCosponsor.objects.get().representative == representative

@@ -66,12 +66,14 @@ from apps.legislation.topic_taxonomy import (
     TOPICS,
 )
 
+from .match_policy import ORDINARY_FLOOR, feature_score
+
 logger = logging.getLogger(__name__)
 
 CONTRACT_SCHEMA_VERSION = LEGACY_SCHEMA_VERSION
 STUB_SCHEMA_VERSION = CONTRACT_SCHEMA_VERSION
 SIMILARITY_METHOD = "deterministic-v1"
-SIMILARITY_MIN_SCORE = 0.2
+SIMILARITY_MIN_SCORE = ORDINARY_FLOOR
 SIMILARITY_DELIVERY_SECONDS = 10
 
 WORK_KIND_DOCUMENT_CONTRACT = "document_contract"
@@ -362,9 +364,7 @@ def _jaccard(left, right):
 def compute_bill_similarity_score(left_bill, right_bill):
     left = _bill_similarity_features(left_bill)
     right = _bill_similarity_features(right_bill)
-    topic_score = _jaccard(left["topics"], right["topics"])
-    token_score = _jaccard(left["tokens"], right["tokens"])
-    return round((topic_score * 0.6) + (token_score * 0.4), 6)
+    return feature_score(left, right)
 
 
 def _ordered_bill_pair(left_id, right_id):
@@ -1129,6 +1129,9 @@ def recompute_similarity_batch(session=None, batch_size=None):
     result = {"enqueued": enqueued, "session": session}
     if batch_size is not None:
         result["batch_size"] = batch_size
+    else:
+        from .provision_index import refresh
+        refresh(int(session))
     return result
 
 

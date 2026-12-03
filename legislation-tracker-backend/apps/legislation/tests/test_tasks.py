@@ -22,7 +22,7 @@ from apps.legislation.models import (
     Bill,
     BillContract,
     BillDocument,
-    BillSimilarity,
+    BillMatch,
     BillTopic,
     EvidenceSpan,
     ProcessingStatus,
@@ -1574,7 +1574,7 @@ def test_schedule_similarity_for_bill_recomputes_related_pairs():
         session=119,
         bill_number="S 71",
         title="Rural Hospital Grant Program",
-        summary="Authorizes grants for rural hospitals and telehealth equipment.",
+        summary="Creates grants for rural hospitals and public health programs.",
         status="Introduced",
     )
     unrelated = Bill.objects.create(
@@ -1593,15 +1593,14 @@ def test_schedule_similarity_for_bill_recomputes_related_pairs():
 
     assert result["bill_id"] == source.id
     assert result["computed"] == 1
-    similarity = BillSimilarity.objects.get()
+    similarity = BillMatch.objects.get(source=source)
     assert similarity.method == tasks.SIMILARITY_METHOD
-    assert similarity.bill_a_id == min(source.id, related.id)
-    assert similarity.bill_b_id == max(source.id, related.id)
-    assert similarity.similarity_score > 0.2
+    assert similarity.target_id == related.id
+    assert similarity.similarity_score >= 0.75
 
-    unrelated_pair_exists = BillSimilarity.objects.filter(
-        bill_a_id=min(source.id, unrelated.id),
-        bill_b_id=max(source.id, unrelated.id),
+    unrelated_pair_exists = BillMatch.objects.filter(
+        source=source,
+        target=unrelated,
     ).exists()
     assert unrelated_pair_exists is False
 

@@ -14,7 +14,8 @@ from rest_framework.response import Response
 from apps.congress.current import current_congress
 from config.api import StrictQuerySerializer
 
-from .models import Bill, BillContract, BillDocument, BillSimilarity, BillTopic, Topic
+from .crs_matches import ranked_candidates
+from .models import Bill, BillContract, BillDocument, BillTopic, Topic
 from .reader_api import (
     ReaderContractUnavailable,
     contract_evidence_page,
@@ -674,22 +675,21 @@ class BillViewSet(viewsets.ReadOnlyModelViewSet):
         query.is_valid(raise_exception=True)
         bill = self.get_object()
         limit = query.validated_data.get("limit", 10)
-        rows = (
-            BillSimilarity.objects.filter(Q(bill_a=bill) | Q(bill_b=bill))
-            .select_related("bill_a", "bill_a__sponsor", "bill_b", "bill_b__sponsor")
-            .prefetch_related(
-                "bill_a__bill_topics__topic", "bill_b__bill_topics__topic"
-            )
-            .order_by("-similarity_score", "id")[:limit]
+        rows = ranked_candidates(bill, limit)
+        targets = (
+            Bill.objects.select_related("sponsor")
+            .prefetch_related("bill_topics__topic")
+            .in_bulk([r[0] for r in rows])
         )
         results = []
-        for row in rows:
-            related_bill = row.bill_b if row.bill_a_id == bill.id else row.bill_a
+        for target, score, method in rows:
+            if target not in targets:
+                continue
             results.append(
                 {
-                    "bill": BillListSerializer(related_bill).data,
-                    "similarity_score": row.similarity_score,
-                    "method": row.method,
+                    "bill": BillListSerializer(targets[target]).data,
+                    "similarity_score": score,
+                    "method": method,
                 }
             )
         return Response({"results": results})

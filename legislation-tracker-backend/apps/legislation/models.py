@@ -632,39 +632,72 @@ class BillSimilarityState(models.Model):
     features = models.JSONField(default=dict)
     cursor = models.BigIntegerField(default=0)
     completed_fingerprint = models.CharField(max_length=64, default="")
+    pending_matches = models.JSONField(default=list)
 
 
-class BillSimilarity(models.Model):
-    """Precomputed similarity between two bills. Enforce bill_a_id < bill_b_id in app logic."""
+class BillProvisionMatches(models.Model):
+    document = models.OneToOneField(BillDocument,on_delete=models.CASCADE,primary_key=True)
+    source_hash = models.CharField(max_length=64)
+    matches = models.JSONField(default=list)
 
-    bill_a = models.ForeignKey(
-        Bill,
-        on_delete=models.CASCADE,
-        related_name="similarity_as_a",
+
+class ProvisionIndexRevision(models.Model):
+    session = models.IntegerField(primary_key=True)
+    fingerprint = models.CharField(max_length=64,default="")
+
+
+class CRSBillLink(models.Model):
+    """One reporting bill's evidence. The other bill may not be ingested yet."""
+
+    session = models.IntegerField()
+    reporter = models.CharField(max_length=50)
+    counterpart = models.CharField(max_length=50)
+    kind = models.CharField(
+        max_length=10, choices=[("identical", "Identical"), ("related", "Related")]
     )
-    bill_b = models.ForeignKey(
-        Bill,
-        on_delete=models.CASCADE,
-        related_name="similarity_as_b",
-    )
-    similarity_score = models.FloatField()
-    method = models.CharField(max_length=50)  # embedding, title, etc.
-    computed_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = "legislation_billsimilarity"
         constraints = [
             models.UniqueConstraint(
-                fields=["bill_a", "bill_b", "method"],
-                name="legislation_billsimilarity_uniq",
-            ),
-            models.CheckConstraint(
-                check=models.Q(bill_a_id__lt=models.F("bill_b_id")),
-                name="legislation_billsimilarity_ordered",
-            ),
+                fields=["session", "reporter", "counterpart"],
+                name="unique_crs_bill_report",
+            )
         ]
         indexes = [
-            models.Index(fields=["bill_a"]),
-            models.Index(fields=["bill_b"]),
-            models.Index(fields=["-similarity_score"]),
+            models.Index(
+                fields=["session", "counterpart"], name="crs_counterpart_lookup"
+            )
+        ]
+
+
+class BillMatch(models.Model):
+    """One bill's independently ranked shortlist. Slots enforce the storage cap."""
+
+    source = models.ForeignKey(
+        Bill, on_delete=models.CASCADE, related_name="ranked_matches", db_index=False
+    )
+    target = models.ForeignKey(
+        Bill, on_delete=models.CASCADE, related_name="matched_by"
+    )
+    rank = models.PositiveSmallIntegerField()
+    similarity_score = models.FloatField()
+    method = models.CharField(max_length=50)
+    # A NULL key is a post-cutover match: sort after historical ties, then by target.
+    legacy_id = models.BigIntegerField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "rank"], name="unique_bill_match_rank"
+            ),
+            models.UniqueConstraint(
+                fields=["source", "target", "method"], name="unique_bill_match_target"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(rank__range=(1, 50)), name="bounded_bill_match_rank"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(source=models.F("target")),
+                name="distinct_bill_match_target",
+            ),
         ]

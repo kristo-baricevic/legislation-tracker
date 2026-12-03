@@ -1,0 +1,72 @@
+import pytest
+from rest_framework.test import APIClient
+
+from apps.legislation.models import Bill, BillDocument
+
+
+@pytest.mark.django_db
+def test_hr7567_finds_rule_in_standalone_bill_without_crs_or_topic_signal():
+    from django.core.management import call_command
+
+    def add(number, title, body):
+        b = Bill.objects.create(
+            session=119, jurisdiction="federal", bill_number=number, title=title
+        )
+        d = BillDocument.objects.create(
+            bill=b,
+            version_label="Introduced",
+            is_active_version=True,
+            extracted_text=body,
+        )
+        return b, d
+
+    # Active bill text: H.R. 7567 §7105 and H.R. 1952 §2 address the same
+    # fellowship authorization but propose different dates and amounts.
+    statute = "of the National Agricultural Research, Extension, and Teaching Policy Act of 1977"
+    omnibus, _ = add(
+        "HR 7567",
+        "Farm, Food, and National Security Act",
+        f"SEC. 7105. Grants and fellowships for food and agriculture sciences education\nSection 1417(m)(2) {statute} (7 U.S.C. 3152(m)(2)) is amended by striking 2023 and inserting 2031.\n"
+        "SEC. 7106. Research centers\nThe Secretary shall establish regional research centers.",
+    )
+    standalone, d = add(
+        "HR 1952",
+        "Future FARMER Act",
+        f"SEC. 2. Extension of grants and fellowships for food and agricultural sciences education\nSection 1417(m) {statute} (7 U.S.C. 3152(m)) is amended—\n"
+        "(3) by adding at the end the following: $40,000,000 for each of fiscal years 2025 through 2029.",
+    )
+    add(
+        "HR 22",
+        "Different policy",
+        f"SEC. 2. Veterinary data collection\nSection 1419A(e) {statute} (7 U.S.C. 3155(e)) is amended by striking 2023 and inserting 2031.",
+    )
+
+    def matches(b):
+        return APIClient().get(f"/api/bills/{b.pk}/related/?limit=50").json()["results"]
+
+    call_command("refresh_provision_matches", congress=119)
+    assert [r["bill"]["id"] for r in matches(omnibus)] == [standalone.pk]
+    assert matches(standalone)[0]["method"] == "shared-provision"
+    BillDocument.objects.filter(pk=d.pk).update(
+        extracted_text="A replacement text about wildlife."
+    )
+    assert matches(omnibus) == []  # never show evidence for superseded text
+    call_command("refresh_provision_matches", congress=119)
+    assert matches(standalone) == []
+
+
+def test_specific_uncited_rule_can_match_but_heading_and_toc_cannot():
+    from apps.legislation.provision_scoring import build_scores
+
+    provision = "Hospitals must provide interpreters during discharge and translate medication instructions for deaf patients."
+    a = "SEC. 11. Hospital access\n" + provision
+    b = (
+        "SEC. 2. Patient rights\n"
+        + provision
+        + "\nSEC. 3. Parking\nParking rates will rise."
+    )
+    c = "SEC. 1. Table of contents\n" + provision
+    d = "SEC. 2. Hospital access"
+    results = build_scores([(1, a), (2, b), (3, c), (4, d)])
+    assert [row[0] for row in results[1]] == [2]
+    assert [row[0] for row in results[2]] == [1]

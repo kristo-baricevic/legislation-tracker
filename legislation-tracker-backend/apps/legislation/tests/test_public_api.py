@@ -14,8 +14,8 @@ from apps.legislation.models import (
     Bill,
     BillContract,
     BillDocument,
+    BillMatch,
     BillSearchChunk,
-    BillSimilarity,
     BillTopic,
     EvidenceSpan,
     Topic,
@@ -414,15 +414,17 @@ def test_related_bills_endpoint_returns_similarity_ranked_public_results():
         title="Public health workforce",
         status="introduced",
     )
-    BillSimilarity.objects.create(
-        bill_a=first,
-        bill_b=second,
+    BillMatch.objects.create(
+        source=first,
+        target=second,
+        rank=1,
         method="deterministic-v1",
         similarity_score=0.91,
     )
-    BillSimilarity.objects.create(
-        bill_a=first,
-        bill_b=third,
+    BillMatch.objects.create(
+        source=first,
+        target=third,
+        rank=2,
         method="deterministic-v1",
         similarity_score=0.42,
     )
@@ -432,11 +434,9 @@ def test_related_bills_endpoint_returns_similarity_ranked_public_results():
     assert response.status_code == 200
     assert [item["bill"]["id"] for item in response.json()["results"]] == [
         second.id,
-        third.id,
     ]
     assert [item["similarity_score"] for item in response.json()["results"]] == [
         0.91,
-        0.42,
     ]
     assert all(
         item["method"] == "deterministic-v1" for item in response.json()["results"]
