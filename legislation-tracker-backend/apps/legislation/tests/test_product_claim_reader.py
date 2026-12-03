@@ -459,7 +459,12 @@ def test_confirm_partial_retry_and_read_shared_publication(
 
 
 @pytest.mark.parametrize(
-    "bad", ["The bill reduces risk \U0004e7c3.", "The bill reduces risk by"]
+    "bad", [
+        "The bill reduces risk \U0004e7c3.",
+        "The bill reduces risk by",
+        "The guidance explains the risks. It is advice,.",
+        "The guidance is advice,. Agencies must publish it.",
+    ]
 )
 def test_malformed_claim_summary_revised_and_saved_copy_rejected(bad):
     from jsonschema import ValidationError

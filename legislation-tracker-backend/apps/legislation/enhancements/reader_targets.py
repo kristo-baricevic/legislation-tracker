@@ -200,6 +200,7 @@ def valid_summary_prose(text):
             unicodedata.category(ch) in {"Cn", "Cs"} or ch == "\ufffd" for ch in text
         )
         and re.search(r"""[.!?]["'”’)}\]]*\s*$""", text) is not None
+        and not re.search(r"[,;:]\s*\.(?![.\d])", text)
         and not re.search(r"\b(?:src_\d{4,}|p\d{4,})\b|\[\[", text)
     )
 

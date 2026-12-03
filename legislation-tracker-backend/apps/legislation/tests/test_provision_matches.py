@@ -85,3 +85,38 @@ def test_single_line_duty_matches_without_promoting_heading_only_sections():
     ])
     assert [row[0] for row in scores.get(1, [])] == [2]
     assert not scores.get(3) and not scores.get(4)
+
+
+@pytest.mark.parametrize("separator", [" ", "\n"])
+def test_numbered_contents_entries_are_not_provision_evidence(separator):
+    from apps.legislation.provision_scoring import build_scores
+
+    contents = (
+        "SEC. 1. Table of contents.\n"
+        f"Sec. 2. Emergency interpreter services for patients who are deaf{separator}"
+        "during hospital discharge and medication counseling.\n"
+    )
+    bills = [
+        (1, contents + "SEC. 2. Ports\nThe harbor master shall dredge navigable shipping channels."),
+        (2, contents + "SEC. 2. Crops\nThe agriculture board shall inspect apple orchards."),
+    ]
+    assert not any(build_scores(bills).values())
+
+
+def test_punctuated_section_captions_alone_do_not_establish_a_match():
+    from apps.legislation.provision_scoring import build_scores
+
+    caption = "Translation of discharge paperwork and medication instructions for deaf patients."
+    assert not any(build_scores([(1, "SEC. 2. " + caption), (2, "SEC. 3. " + caption)]).values())
+
+
+def test_single_line_protection_matches_at_the_actual_section_offsets():
+    from apps.legislation.provision_scoring import build_scores
+
+    rule = "Nothing in this Act limits existing protections for deaf patients receiving emergency care in rural hospitals."
+    contents = "SEC. 1. Table of contents.\nSec. 2. Patient protections.\n"
+    left = contents + "SEC. 2. " + rule
+    right = "SEC. 3. Patient protections\n" + rule
+    scores = build_scores([(1, left), (2, right)])
+    [(target, _, source_offset, target_offset)] = scores[1]
+    assert (target, left[source_offset:].lstrip(), target_offset) == (2, "SEC. 2. " + rule, 0)

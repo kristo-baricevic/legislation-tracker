@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 
 from .match_policy import CRS_FLOOR, MATCH_LIMIT, ORDINARY_FLOOR
 
-VERSION = "provision-windows-2"
+VERSION = "provision-windows-3"
 SECTION = re.compile(r"(?im)^\s*(?:SEC\.|SECTION)\s+([0-9]+[A-Za-z]?)\s*[.:]\s*")
 CITE = re.compile(
     r"\b(\d+)\s+U\.?\s*S\.?\s*C\.?\s*§?\s*(\d+[a-z]?(?:[-–]\d+[a-z]?)*)", re.I
@@ -43,17 +43,43 @@ def windows(text, vocab):
         )
         for n, m in enumerate(bounds)
     ] or [(0, 0, len(text))]
-    for start, body, end in spans:
+    contents_entries = None
+    remaining = Counter(match[1].lower() for match in bounds)
+    for index, (start, body, end) in enumerate(spans):
         section = text[body:end].strip()
         head, _, rest = section.partition("\n")
+        if bounds:
+            number = bounds[index][1].lower()
+            remaining[number] -= 1
+        if (
+            bounds
+            and "table of contents" in head.lower()
+            and head.lower().startswith(("short title", "table of contents"))
+        ):
+            contents_entries = set()
+            continue
+        if contents_entries is not None:
+            # The contents list uses the same numbered markers as the body.
+            # An entry can wrap across lines before the actual section appears.
+            if number not in contents_entries and (
+                remaining[number] or not rest.strip()
+            ):
+                contents_entries.add(number)
+                continue
+            contents_entries = None
         if not section or head.lower().startswith(
             ("short title", "table of contents", "findings")
         ):
             continue
         # A section number can introduce an operative sentence on the same line.
-        if bounds and not rest.strip() and not re.search(
-            r"\b(?:shall|must|may|is|are|requires?|prohibits?|establishes)\b", head, re.I
-        ):
+        ambiguous = bool(
+            bounds
+            and not rest.strip()
+            and not re.search(
+                r"\b(?:shall|must|may|requires?|prohibits?|establishes)\b", head, re.I
+            )
+        )
+        if ambiguous and not head.endswith("."):
             continue
         section = ACT_REFERENCE.sub(" ", section)
         # Citation tokens refer only to this local window, never to the rest of an omnibus.
@@ -74,7 +100,7 @@ def windows(text, vocab):
         for offset in range(0, len(tokens), 32):
             seq = tokens[offset : offset + 56]
             if len(set(seq)) >= 6:
-                yield start, seq
+                yield start, seq, ambiguous
             if offset + 56 >= len(tokens):
                 break
 
@@ -90,10 +116,11 @@ def build_scores(documents, official=()):
     owners = array("q")
     offsets = array("I")
     sequences = []
+    ambiguous_sections = bytearray()
     seeds = []
     groups = defaultdict(list)
     for bill, text in documents:
-        for offset, seq in windows(text, vocab):
+        for offset, seq, ambiguous in windows(text, vocab):
             i = len(owners)
             gram = {
                 hash((a, b, c)) & 0x7FFFFFFFFFFFFFFF
@@ -104,6 +131,7 @@ def build_scores(documents, official=()):
             groups[bill].append(i)
             owners.append(bill)
             offsets.append(offset)
+            ambiguous_sections.append(ambiguous)
             seeds.append(keys)
             sequences.append(array("i", seq))
             for h in keys:
@@ -132,6 +160,10 @@ def build_scores(documents, official=()):
             for j in counts.keys() | citations:
                 target = owners[j]
                 if target == bill or (counts[j] < 2 and j not in citations):
+                    continue
+                # Two bare captions cannot corroborate one another. A compact
+                # sentence can still match a provision with a separate body.
+                if ambiguous_sections[i] and ambiguous_sections[j]:
                     continue
                 if left is None:
                     left = {x for x in sequences[i] if x > 0}
