@@ -248,6 +248,13 @@ def validate_enhancement_output(
     if expected_version and value.get("schema_version") != expected_version:
         raise output_error("schema_version_mismatch", ["schema_version"])
     if value.get("schema_version") == "1.4":
+        if any(s.get("claim_contract") == "claims-1" for s in source_snapshot):
+            from .claim_execution import validate_saved
+
+            _validate_snapshot(source_snapshot)
+            return validate_saved(value, source_snapshot)
+        if "claim_contract" in value:
+            raise output_error("source_snapshot_invalid")
         from .reader_targets import snapshot_targets, validate_reader_explanations
 
         return validate_reader_explanations(

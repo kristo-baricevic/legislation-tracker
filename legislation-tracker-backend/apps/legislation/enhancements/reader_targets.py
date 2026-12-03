@@ -39,7 +39,7 @@ READER_SCHEMA = {
                 "additionalProperties": False,
                 "required": ["text", "source_quotes"],
                 "properties": {
-                    "text": {"type": "string", "minLength": 1, "maxLength": 600},
+                    "text": {"type": "string", "minLength": 1},
                     "source_quotes": QUOTES,
                 },
             },

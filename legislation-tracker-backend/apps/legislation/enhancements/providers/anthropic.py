@@ -8,6 +8,7 @@ from apps.legislation.enhancements.citations import REPAIR_INSTRUCTIONS, REPAIR_
 from apps.legislation.enhancements.schema import PROVIDER_OUTPUT_SCHEMA
 
 from . import harness
+from ..provider_errors import attach_error
 from .base import (
     CredentialCheck,
     ProviderCapabilities,
@@ -278,6 +279,7 @@ class AnthropicEnhancementProvider:
         except Exception as error:  # noqa: BLE001
             mapped = _mapped_error(error, timeout_seconds=timeout_seconds)
             mapped.validation_detail = mapped.validation_detail or {}
+            attach_error(mapped, error, key=api_key, stage=request.request_envelope.get("claim_stage") or schema_name)
             mapped.validation_detail.setdefault("timeout_seconds", timeout_seconds)
             raise mapped from None
 

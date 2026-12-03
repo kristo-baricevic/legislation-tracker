@@ -215,22 +215,29 @@ def replay_items(case, row, *, resolution_audit=None, resolved_output=None):
         ):
             raise ValueError("AI replay source is not an exact span of the pinned text")
     saved_usage = row.get("usage") or {}
-    result = resolve_citations(
-        ProviderResult(
-            row["output"],
-            ProviderUsage(
-                **{
-                    key: saved_usage.get(key)
-                    for key in ("input_tokens", "output_tokens", "total_tokens")
-                }
-            ),
-            row.get("response_id", ""),
-            row.get("resolved_model", ""),
+    # Modern local publications already contain server-owned quotes and
+    # offsets. Do not send them through the legacy free-text repair adapter.
+    receipt = ProviderResult(
+        row["output"],
+        ProviderUsage(
+            **{
+                key: saved_usage.get(key)
+                for key in ("input_tokens", "output_tokens", "total_tokens")
+            }
         ),
-        sources,
+        row.get("response_id", ""),
+        row.get("resolved_model", ""),
+    )
+    result = (
+        receipt
+        if row["output"].get("schema_version") == "1.4"
+        else resolve_citations(
+            receipt,
+            sources,
+        )
     )
     if resolution_audit is not None:
-        resolution_audit.update(result.citation_resolution)
+        resolution_audit.update(result.citation_resolution or {})
     output = validate_enhancement_output(result.output, sources)
     if resolved_output is not None:
         resolved_output.update(output)

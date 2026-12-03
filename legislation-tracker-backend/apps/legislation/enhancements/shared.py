@@ -302,18 +302,27 @@ def source_compatible(enhancement, bill, *, identity=None):
 
 def shared_enhancement(bill, *, include_active=True):
     # Prefer an already validated result over another user's newer attempt.
-    statuses = [BillEnhancement.Status.SUCCEEDED]
+    statuses = [BillEnhancement.Status.SUCCEEDED, "claim_partial"]
     if include_active:
         statuses += [BillEnhancement.Status.RUNNING, BillEnhancement.Status.PENDING]
     identity = _source_identity(bill)
     for status in statuses:
         rows = (
-            BillEnhancement.objects.filter(bill=bill, status=status)
+            BillEnhancement.objects.filter(bill=bill)
             .defer("result_json", "source_snapshot_json")
             .order_by("-created_at", "-id")
         )
+        if status != "claim_partial":
+            rows = rows.filter(status=status)
         if status == BillEnhancement.Status.SUCCEEDED:
             rows = rows.exclude(result_json=None).exclude(result_completeness="partial")
+        elif status == "claim_partial":
+            rows = rows.filter(
+                published_attempt__isnull=False,
+                result_completeness="partial",
+                source_manifest_json__execution_settings__claim_contract="claims-1",
+                result_json__isnull=False,
+            )
         for saved in rows:
             inputs = None
             if saved.output_schema_version == "2.0-source-first":
@@ -322,9 +331,46 @@ def shared_enhancement(bill, *, include_active=True):
                     continue
             elif not source_compatible(saved, bill, identity=identity):
                 continue
-            if status == BillEnhancement.Status.SUCCEEDED and not _reader_result_valid(
-                saved, source_first_inputs=inputs
-            ):
+            if status in (
+                BillEnhancement.Status.SUCCEEDED,
+                "claim_partial",
+            ) and not _reader_result_valid(saved, source_first_inputs=inputs):
                 continue
+            if status == "claim_partial":
+                saved.status = (
+                    BillEnhancement.Status.SUCCEEDED
+                )  # Publication view; do not write attempt state.
+            elif (
+                status == BillEnhancement.Status.SUCCEEDED
+                and saved.source_manifest_json.get("execution_settings", {}).get(
+                    "claim_contract"
+                )
+                == "claims-1"
+            ):
+                # Older publications counted unedited legal addresses as complete.
+                # Prefer a verified readability upgrade only when no substantive
+                # coverage, source identity or existing verified work is lost.
+                from .claim_execution import improves_publication
+
+                upgrades = BillEnhancement.objects.filter(
+                    bill=bill,
+                    pk__gt=saved.pk,
+                    status=BillEnhancement.Status.SUCCEEDED,
+                    published_attempt__isnull=False,
+                    result_completeness="partial",
+                    source_fingerprint=saved.source_fingerprint,
+                    result_json__claim_inventory__reference_pending__0__isnull=False,
+                ).order_by("-pk")
+                for newer in upgrades:
+                    candidate = newer.result_json
+                    if (
+                        candidate.get("claim_contract") == "claims-1"
+                        and not candidate.get("coverage_gaps")
+                        and candidate.get("summary")
+                        and not candidate["claim_inventory"].get("summary_pending")
+                        and _reader_result_valid(newer)
+                        and improves_publication(saved.result_json, candidate)
+                    ):
+                        return newer
             return saved
     return None

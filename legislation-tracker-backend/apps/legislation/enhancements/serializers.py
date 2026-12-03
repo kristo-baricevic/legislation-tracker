@@ -32,7 +32,9 @@ def _attempt_payload(attempt: BillEnhancementAttempt) -> dict:
         },
         "resolved_model": attempt.resolved_model or None,
         "failure_category": attempt.failure_category or None,
-        "failure_detail": attempt.failure_detail or None,
+        "failure_detail": {
+            k: v for k, v in (attempt.failure_detail or {}).items() if k != "operator_error"
+        } or None,
         "retry_allowed": retry_allowed(attempt),
         "started_at": attempt.started_at,
         "completed_at": attempt.completed_at,
@@ -100,6 +102,8 @@ def _expanded_result(enhancement: BillEnhancement, *, preview_only=False):
         "explanations",
     )
     rows = [(category, result.get(category, [])) for category in categories]
+    result.pop("claim_inventory", None)
+    rows.append(("coverage_gaps", result.get("coverage_gaps", [])))
     if result.get("source_review"):
         # Typed maps and reconciliation receipts are durable validation state,
         # not reader copy. Keep them in the saved result without multiplying
@@ -145,7 +149,19 @@ def _expanded_result(enhancement: BillEnhancement, *, preview_only=False):
                     source = sources.get(quote["source_ref"])
                     if not source:
                         continue
-                    matches = citation_spans(source["quoted_text"], quote["quote"])
+                    if raw.get("claim_contract") == "claims-1" and isinstance(
+                        quote.get("local_start"), int
+                    ):
+                        left = quote["local_start"]
+                        right = left + len(quote["quote"])
+                        matches = (
+                            [(left, right)]
+                            if left >= 0
+                            and source["quoted_text"][left:right] == quote["quote"]
+                            else []
+                        )
+                    else:
+                        matches = citation_spans(source["quoted_text"], quote["quote"])
                     if len(matches) != 1:
                         continue
                     local_start, local_end = matches[0]
@@ -163,6 +179,21 @@ def _expanded_result(enhancement: BillEnhancement, *, preview_only=False):
                             ),
                         }
                     )
+                    if (
+                        category == "policy_changes"
+                        and raw.get("claim_contract") == "claims-1"
+                    ):
+                        from .usc_headings import official_references
+
+                        related = official_references(quote["quote"])
+                        if related:
+                            item["cited_sources"][-1]["referenced_laws"] = list(
+                                related.values()
+                            )
+                if category == "summary" and raw.get("claim_contract") == "claims-1":
+                    item["cited_sources"] = summary_ranges(
+                        item["cited_sources"], sources
+                    )
                 continue
             item["cited_sources"] = [
                 {
@@ -177,6 +208,36 @@ def _expanded_result(enhancement: BillEnhancement, *, preview_only=False):
                 if source_ref in sources
             ]
     return result
+
+
+def summary_ranges(passages, sources):
+    """Rejoin adjoining cited fragments, never span a word the audit did not cite."""
+    groups = {}
+    for row in passages:
+        groups.setdefault(row["source_ref"], []).append(row)
+    out = []
+    for ref, rows in groups.items():
+        source = sources[ref]
+        offset = source.get("start_char")
+        if offset is None:
+            out.extend(rows)
+            continue
+        for row in sorted(rows, key=lambda r: r["start_char"]):
+            prev = out[-1] if out and out[-1]["source_ref"] == ref else None
+            if prev and prev["end_char"] <= row["start_char"]:
+                text = source["quoted_text"]
+                between = text[prev["end_char"] - offset : row["start_char"] - offset]
+                if not between.strip():
+                    out[-1] = {
+                        **prev,
+                        "end_char": row["end_char"],
+                        "quoted_text": text[
+                            prev["start_char"] - offset : row["end_char"] - offset
+                        ],
+                    }
+                    continue
+            out.append(row)
+    return out
 
 
 def enhancement_payload(

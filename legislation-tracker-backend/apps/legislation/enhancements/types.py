@@ -66,6 +66,8 @@ class EnhancementPreflight:
     historical_page_sources: Callable[[str], Iterable[list[dict[str, Any]]]] | None = (
         None
     )
+    # Scheduler-only; never part of the wire request or provider cache identity.
+    protected_first_read_calls: int = 0
 
     @cached_property
     def historical_reader_sources(self):

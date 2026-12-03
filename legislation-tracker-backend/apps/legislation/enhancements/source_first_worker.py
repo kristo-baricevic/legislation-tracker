@@ -83,6 +83,7 @@ def execute_source_first(attempt, run_token, preflight, provider, worker_preflig
                             "category": response.category,
                             "code": response.validation_code,
                             "detail": response.validation_detail,
+                            **({"operator_error": response.operator_error} if response.operator_error else {}),
                         }
                         if isinstance(response, ProviderError)
                         else {}

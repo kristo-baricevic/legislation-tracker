@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from django.conf import settings
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
@@ -106,7 +106,14 @@ def resumable_rerun(user, bill):
     latest = BillEnhancement.objects.filter(bill=bill).order_by("-pk").first()
     if (
         latest
-        and latest.rerun_after
+        and (
+            latest.rerun_after
+            or (
+                latest.status == "succeeded"
+                and latest.result_completeness == "partial"
+                and (latest.result_json or {}).get("claim_contract") == "claims-1"
+            )
+        )
         and latest.user_id == user.pk
         and latest.status not in {"pending", "running"}
         and retry_allowed(latest.attempts.order_by("-sequence").first())
@@ -151,9 +158,9 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                     }
                 )
             base["rerun_after"] = latest_row.pk
-        elif continuation:
+        elif continuation and continuation.rerun_after:
             base["rerun_after"] = continuation.rerun_after
-        elif shared is not None:
+        elif shared is not None and not continuation:
             return Response(
                 {
                     **base,
@@ -251,7 +258,7 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                 base["rerun_after"] = continuation.pk
                 rerun = True
             else:
-                base.pop("rerun_after")
+                base.pop("rerun_after", None)
                 try:
                     with planning_for(pair):
                         preflight = build_enhancement_preflight(bill)
@@ -295,6 +302,18 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
         if reused and not rerun:
             with planning_for(credential_target(credential)):
                 preflight = build_enhancement_preflight(bill, reuse_result=reused)
+        if (
+            not rerun
+            and matching
+            and matching.result_completeness == "partial"
+            and (matching.result_json or {}).get("claim_contract") == "claims-1"
+        ):
+            from .claim_schedule import apply_budget, unfinished_budget
+
+            preflight = apply_budget(
+                preflight,
+                unfinished_budget(preflight, matching.result_json["claim_inventory"]),
+            )
         from .model_capabilities import resolve_capabilities
         from .openrouter_catalog import zero_price
 
@@ -417,7 +436,10 @@ class BillEnhancementLatestView(PrivateEnhancementMixin, APIView):
         shared = shared_enhancement(bill)
         active_rerun = (
             BillEnhancement.objects.filter(
-                bill=bill, rerun_after__isnull=False, status__in=["pending", "running"]
+                Q(rerun_after__isnull=False)
+                | Q(user=request.user, published_attempt__isnull=False),
+                bill=bill,
+                status__in=["pending", "running"],
             )
             .order_by("-pk")
             .first()
@@ -494,7 +516,7 @@ class BillEnhancementRetryView(PrivateEnhancementMixin, APIView):
         payload = enhancement_payload(
             result.enhancement, detail=True, viewer=request.user
         )
-        if result.enhancement.rerun_after:
+        if result.enhancement.rerun_after or result.enhancement.published_attempt_id:
             payload["active_reader"] = _active_reader_payload(request.user, bill)
         return Response(
             payload,

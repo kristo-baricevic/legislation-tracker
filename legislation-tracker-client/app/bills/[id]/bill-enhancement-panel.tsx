@@ -297,7 +297,7 @@ export default function BillEnhancementPanel({
     };
   }, [billId, isFederal, sessionRevision]);
 
-  async function prepareEnhancement(rerun = false) {
+  async function prepareEnhancement(rerun = false, unfinishedOnly = false) {
     if (preparing || confirming || submitting) return;
     const owner = generation.current;
     setPreparing(true);
@@ -306,6 +306,11 @@ export default function BillEnhancementPanel({
     try {
       const nextEstimate = rerun ? await getBillEnhancementEstimate(billId, true) : await getBillEnhancementEstimate(billId);
       if (owner !== generation.current) return;
+      if (unfinishedOnly && (!nextEstimate.matching_enhancement?.latest_attempt?.retry_allowed
+        || nextEstimate.matching_enhancement.id !== enhancement?.id)) {
+        setError("This partial result can’t be retried with the current settings.");
+        return;
+      }
       setEstimate(nextEstimate);
       if (nextEstimate.unavailable_reason === "shared_enhancement_available" && nextEstimate.matching_enhancement) {
         const shared = await getBillEnhancement(billId, nextEstimate.matching_enhancement.id);
@@ -486,6 +491,7 @@ export default function BillEnhancementPanel({
   const activeReader = enhancement?.active_reader !== undefined ? enhancement.active_reader
     : enhancement?.status === "succeeded" && (enhancement.source_compatible ?? !enhancement.stale) ? enhancement : null;
   const hasSavedReader = Boolean(activeReader?.result);
+  const partialRetry = hasSavedReader && enhancement?.result_completeness === "partial" && retryable && !canStartNewIdentity && !isActive;
   const canRerun = hasSavedReader && enhancement?.status === "succeeded" && !retryable && !canStartNewIdentity;
   const failed = Boolean(enhancement && ["failed", "refused", "outcome_unknown"].includes(enhancement.status));
   return (
@@ -495,11 +501,13 @@ export default function BillEnhancementPanel({
           <ReaderModeSwitch />
           {(!hasSavedReader || isActive || canPrepareEstimate || canRerun) && <button type="button"
             aria-live="polite" aria-busy={preparing || Boolean(isActive)} disabled={preparing || Boolean(isActive) || !(canPrepareEstimate || canRerun)}
-            onClick={() => void prepareEnhancement(canRerun)}
+            onClick={() => void prepareEnhancement(canRerun, partialRetry)}
             className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:bg-green-500 dark:text-black">
             {isActive && <span aria-hidden="true" className="mr-2 inline-block size-3 rounded-full border-2 border-current border-r-transparent align-middle motion-safe:animate-spin" />}
-            {preparing ? "Preparing AI estimate…" : canRerun ? "Re-run enhancement" : blockedByReconciliation ? "Check current model estimate" : enhancement?.status === "pending" ? "Queued…" : isActive ? "Enhancing…" : enhancement?.status === "paused" && !canStartNewIdentity ? "Continue" : retryable && !canStartNewIdentity ? "Retry AI enhancement" : hasSavedReader && canStartNewIdentity ? "Enhance current version" : "Enhance"}
+            {preparing ? "Preparing AI estimate…" : partialRetry ? "Retry unfinished parts" : canRerun ? "Re-run enhancement" : blockedByReconciliation ? "Check current model estimate" : enhancement?.status === "pending" ? "Queued…" : isActive ? "Enhancing…" : enhancement?.status === "paused" && !canStartNewIdentity ? "Continue" : retryable && !canStartNewIdentity ? "Retry AI enhancement" : hasSavedReader && canStartNewIdentity ? "Enhance current version" : "Enhance"}
           </button>}
+          {partialRetry && <button type="button" disabled={preparing || submitting || Boolean(confirming)}
+            className="rounded-md border px-4 py-2 text-sm" onClick={() => void prepareEnhancement(true)}>Re-run enhancement</button>}
         </div>
         {!blockedByReconciliation && failed && liveFailure && !error && <p role="alert" className="mt-1 text-sm text-red-700">{enhancement?.status === "outcome_unknown" ? "Enhancement status unknown." : "Enhancement failed."}</p>}
         {blockedByReconciliation && (
@@ -511,6 +519,7 @@ export default function BillEnhancementPanel({
         {error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
       </ControlsSlot>
       {confirming && estimate && <EnhancementEstimateDialog estimate={estimate} title={title}
+        unfinishedOnly={partialRetry && confirming === "retry"}
         unknownOutcome={confirming === "retry" && estimate.matching_enhancement?.status === "outcome_unknown"}
         submitting={submitting} submitEnhancement={submitEnhancement} onCancel={() => setConfirming(null)} />}
     {isSuperuser && <details key={billId} className="mt-8 mb-6 border-l-4 border-amber-500 bg-white/80 px-4 py-2 shadow-sm dark:border-amber-400 dark:bg-green-950/20 dark:shadow-none sm:px-5">

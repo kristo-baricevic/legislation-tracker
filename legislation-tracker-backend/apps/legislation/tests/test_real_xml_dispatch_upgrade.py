@@ -213,6 +213,7 @@ def test_worker_respects_real_xml_orphan(
         model.attempt = attempt
         dispatch = DurableReaderProvider.enhance_bill
         observed = []
+        historic = []
 
         def stop_at_page(provider, *, request, **kwargs):
             envelope = request.request_envelope
@@ -222,6 +223,9 @@ def test_worker_respects_real_xml_orphan(
                 else envelope.get("dependency_review")
             )
             if selected:
+                from apps.legislation.enhancements.reader_cache import prior_summary_request
+                before = prior_summary_request(request)
+                historic.append(hashlib.sha256(canonical_json_bytes(before.request_envelope if before else envelope)).hexdigest())
                 observed.append(
                     hashlib.sha256(canonical_json_bytes(envelope)).hexdigest()
                 )
@@ -304,8 +308,9 @@ def test_worker_respects_real_xml_orphan(
             assert result == {"status": "failed", "category": "source_unavailable"}
         else:
             assert result["status"] == "outcome_unknown"
-        assert observed == [CAPTURES[source][0][1]] * 2
-        assert (observed[0] == old_wire) == (reserved_page == 0)
+        assert len(observed) == 2 and observed[0] == observed[1]
+        assert historic == [CAPTURES[source][0][1]] * 2
+        assert (historic[0] == old_wire) == (reserved_page == 0)
         assert upstream.call_count == (0 if reserved_page == 0 else 1)
         assert not attempt.steps.filter(request_fingerprint=key).exists()
         reservation.refresh_from_db()

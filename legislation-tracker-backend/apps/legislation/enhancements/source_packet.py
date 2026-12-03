@@ -280,7 +280,7 @@ def build_document_preflight(
         )
     from .reader_targets import reader_contract
 
-    if reader_contract(document):
+    if settings.LLM_CLAIM_READER_ENABLED or reader_contract(document):
         from .reader_batches import build_reader_preflight
 
         return build_reader_preflight(document, reuse_publication=reuse_publication)

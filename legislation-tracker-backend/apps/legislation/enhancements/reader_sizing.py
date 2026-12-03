@@ -110,6 +110,18 @@ def select_review_units(request, quote_ids):
     # Dependencies use their own empty list and remain available for citations.
     if envelope["source_packet"]["sources"]:
         envelope["source_packet"]["sources"][0]["review_quote_ids"] = list(quote_ids)
+    if envelope.get("financial_coverage_repair"):
+        from .reader_discovery import financial_repair_context
+
+        context = financial_repair_context(selected, {})
+        envelope["financial_coverage_repair"] = context
+        envelope["source_packet"]["financial_coverage_repair"] = context
+    if envelope.get("policy_coverage_repair"):
+        from .reader_discovery import policy_repair_context
+
+        context = policy_repair_context(selected, {})
+        envelope["policy_coverage_repair"] = context
+        envelope["source_packet"]["policy_coverage_repair"] = context
     note = "\nReview only provisions introduced in review_quote_ids; all other passages are context. Cite a reviewed passage first for each item."
     if note not in envelope["instructions"]:
         envelope["instructions"] += note

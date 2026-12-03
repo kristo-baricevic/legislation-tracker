@@ -106,7 +106,6 @@ def bounded_reader_schema(sources, targets, catalogs):
     """Make required target outcomes and valid citation pairs decoder constraints."""
     schema = copy.deepcopy(READER_ID_SCHEMA)
     schema["properties"]["summary"]["maxItems"] = 2
-    schema["properties"]["summary"]["items"]["properties"]["text"].update(maxLength=300)
     if not targets:
         return schema
     properties = {}

@@ -10,7 +10,7 @@ from django.conf import settings
 from jsonschema import ValidationError
 
 from .citations import combine_usage
-from .diagnostics import validation_diagnostic
+from .diagnostics import SOURCE_REVIEW_REPAIR_CODES, validation_diagnostic
 from .model_selection import owned_token_target, reasoning_effort
 from .model_selection import target as planning_target
 from .providers.base import ProviderError, ProviderResult, ProviderUsage
@@ -87,6 +87,11 @@ def reader_execution_settings():
     return {
         "policy_grouping_version": 7,
         "reader_execution_version": 17,
+        **(
+            {"claim_contract": "claims-1", "claim_review_revision": 10}
+            if settings.LLM_CLAIM_READER_ENABLED
+            else {}
+        ),
         "context_planner_version": CONTEXT_PLANNER_VERSION,
         "model_capacities": getattr(settings, "LLM_READER_MODEL_CAPACITIES", {}),
         **(
@@ -215,6 +220,9 @@ def build_reader_preflight(
     from .types import EnhancementPreflight
 
     worker_guard = reader_input_guard(document.bill)
+    claim_mode = settings.LLM_CLAIM_READER_ENABLED
+    if claim_mode:
+        reuse_publication = False  # Old prose did not go through the claim auditor.
     contract = reader_contract(document)
     text = document.extracted_text or document.raw_text or ""
 
@@ -491,6 +499,8 @@ def build_reader_preflight(
         )
     for source in scans:
         source["policy_review"] = True
+        if claim_mode:
+            source["claim_contract"] = "claims-1"
     source_map = {s["source_ref"]: s for s in scans}
 
     def discovery_envelope(source, request_sources):
@@ -661,6 +671,14 @@ def build_reader_preflight(
         ):
             batches.append(selected)
             envelopes.append(packed_envelope)
+    if claim_mode:
+        selected = [
+            (s, e)
+            for s, e in zip(batches, envelopes, strict=True)
+            if e.get("source_review")
+        ]
+        batches = [s for s, _ in selected]
+        envelopes = [e for _, e in selected]
     snapshot = main_sources + target_sources + scans
     # An explicit presentation upgrade can keep a verified full-source review.
     # No source bytes, target identities, or financial inventory are guessed.
@@ -781,7 +799,9 @@ def build_reader_preflight(
     dependency_reserve = (
         reconciliation_call_bound(scans, p.provider, p.requested_model) if staged else 0
     )
-    planned = 1 + len(batches)
+    planned = 2 * len(batches) + 2 if claim_mode else 1 + len(batches)
+    if claim_mode:
+        dependency_reserve = 0  # Deferred dependencies must remain explicit gaps.
     if planned + dependency_reserve > settings.LLM_READER_MAX_CALLS:
         if settings.LLM_READER_MAX_CALLS > 0:
             raise PreflightUnavailable(
@@ -822,6 +842,37 @@ def build_reader_preflight(
     budget["maximum_request_output"] = min(
         capacity()["output_tokens"], budget["maximum_output"]
     )
+    if claim_mode:
+        limit = settings.LLM_READER_MAX_CALLS
+        # Reserve reductions by input size, not a fixed number of provisions.
+        # A two-child join costs a draft and an audit. Estimates are ceilings:
+        # a digest fitting in one call still uses only its ordinary draft/audit.
+        window = max(
+            1,
+            min(
+                settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES,
+                settings.LLM_ENHANCEMENT_MAX_ESTIMATED_INPUT_TOKENS,
+                capacity()["context_tokens"] - budget["maximum_request_output"],
+            )
+            // 2,
+        )
+        leaves = max(
+            1, math.ceil(sum(len(s["quoted_text"].encode()) for s in scans) / window)
+        )
+        extra = 4 * (leaves - 1)
+        if limit:
+            extra = min(extra, max(0, limit - planned))
+        base = min(limit, 2 * planned + extra) if limit else 2 * planned + extra
+        copy_calls = 2 + 4 * leaves
+        maximum = min(limit, base + copy_calls) if limit else base + copy_calls
+        budget.update(
+            maximum_calls=maximum,
+            section_copy_reserve=maximum - base,
+            split_call_reserve=maximum - planned - extra,
+            summary_call_reserve=extra,
+            maximum_input=maximum * (settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES + 1024),
+            maximum_output=maximum * budget["maximum_request_output"],
+        )
     p = replace(p, estimated_input_tokens=budget["maximum_input"])
     return replace(
         p,
@@ -841,6 +892,42 @@ def build_reader_preflight(
 
 @cached_citations
 def execute_reader_batches(preflight, provider, api_key, checkpoint):
+    if (
+        preflight.source_manifest.get("execution_settings", {}).get("claim_contract")
+        == "claims-1"
+    ):
+        from .claim_execution import compatible_partial, execute
+
+        attempt = getattr(provider, "attempt", None)
+        full_rerun = (
+            attempt
+            and getattr(attempt.enhancement, "rerun_after", None)
+            and not attempt.enhancement.published_attempt_id
+        )
+        prior = None if full_rerun else compatible_partial(preflight, attempt)
+        if (
+            attempt
+            and getattr(attempt.enhancement, "published_attempt_id", None)
+            == getattr(attempt, "pk", -1)
+            and not (getattr(attempt, "execution_config", {}) or {}).get(
+                "unfinished_only"
+            )
+        ):
+            prior = None  # Our own in-flight milestone is not a new retry baseline.
+        if prior is None and (getattr(attempt, "execution_config", {}) or {}).get(
+            "unfinished_only"
+        ):
+            raise ProviderError("preflight_changed")
+        if prior is not None:
+            return execute(
+                preflight,
+                provider,
+                api_key,
+                checkpoint,
+                summary_from=prior,
+                recover_gaps=True,
+            )
+        return execute(preflight, provider, api_key, checkpoint)
     main_refs = {
         s["source_ref"] for s in preflight.request_envelope["source_packet"]["sources"]
     }
@@ -1076,15 +1163,57 @@ def execute_reader_batches(preflight, provider, api_key, checkpoint):
         except (ProviderError, ValidationError) as error:
             if (
                 isinstance(error, ProviderError)
+                and not error.outcome_unknown
+                and error.validation_detail.get("provider_http_status") == 500
+                and not request.request_envelope.get("provider_server_retry")
+                and (plan or calls + len(queue) + 1 <= maximum_calls)
+            ):
+                # One explicit server-error retry, recorded/reserved like any
+                # other call. Never retry unknown timeout/connection outcomes.
+                from .source_packet import canonical_json_bytes
+
+                envelope = copy.deepcopy(request.request_envelope)
+                envelope["provider_server_retry"] = 1
+                encoded = canonical_json_bytes(envelope)
+                retry = replace(
+                    request,
+                    request_envelope=envelope,
+                    request_bytes=encoded,
+                    estimated_input_tokens=len(encoded),
+                )
+                queue[0:0] = (
+                    plan.expand(
+                        node_key, index, [retry], reason="provider_server_retry"
+                    )
+                    if plan
+                    else [(index, retry, None)]
+                )
+                combined = replace(
+                    combined, usage=combine_usage(combined.usage, error.usage)
+                )
+                continue
+            if (
+                isinstance(error, ProviderError)
                 and request.request_envelope.get("source_review")
-                and error.validation_code
-                in {
-                    "reader_policy_wording",
-                    "reader_coverage_incomplete",
-                    "reader_amount_conflict",
-                    "reader_target_invalid",
-                }
-                and not request.request_envelope.get("policy_retry")
+                and error.validation_code in SOURCE_REVIEW_REPAIR_CODES
+                and (
+                    not request.request_envelope.get("policy_retry")
+                    or (
+                        error.validation_code == "reader_coverage_incomplete"
+                        and (
+                            (
+                                request.request_envelope.get(
+                                    "financial_coverage_repair"
+                                )
+                                or {}
+                            ).get("version")
+                            != 2
+                            or not request.request_envelope.get(
+                                "policy_coverage_repair"
+                            )
+                        )
+                    )
+                )
                 and (plan or calls + len(queue) + 1 <= maximum_calls)
             ):
                 # One bounded correction of a known invalid response, never an
@@ -1093,6 +1222,28 @@ def execute_reader_batches(preflight, provider, api_key, checkpoint):
 
                 envelope = copy.deepcopy(request.request_envelope)
                 envelope["policy_retry"] = True
+                if error.validation_code == "reader_coverage_incomplete":
+                    from .reader_discovery import policy_repair_context
+
+                    context = policy_repair_context(
+                        request.source_snapshot, error.validation_detail
+                    )
+                    envelope["policy_coverage_repair"] = context
+                    envelope["source_packet"]["policy_coverage_repair"] = context
+                    if context["passages"]:
+                        envelope["instructions"] += "\n" + context["instruction"]
+                if error.validation_code == "reader_coverage_incomplete":
+                    from .reader_discovery import financial_repair_context
+
+                    repair_context = financial_repair_context(
+                        request.source_snapshot, error.validation_detail
+                    )
+                    envelope["financial_coverage_repair"] = repair_context
+                    envelope["source_packet"]["financial_coverage_repair"] = (
+                        repair_context
+                    )
+                    if repair_context["passages"]:
+                        envelope["instructions"] += "\n" + repair_context["instruction"]
                 envelope["instructions"] += (
                     "\nThe previous response failed validation. Rewrite this source review: "
                     "every explained passage must be cited by a policy entry; every financial "
@@ -1100,7 +1251,15 @@ def execute_reader_batches(preflight, provider, api_key, checkpoint):
                     "its cited passage; include every explicit monetary amount. Keep each policy text under 65 words, with "
                     "complete sentences and no quote IDs or legislative editing instructions. "
                     "Keep all distinct policies and meaning-changing conditions. Return the entire required object."
+                    " Cite the parent clauses that supply mandatory wording or eligibility conditions. "
+                    "Do not describe a condition for receiving a grant as an unconditional payment guarantee."
                 )
+                if error.validation_code == "unsupported_language_in_reader":
+                    envelope["instructions"] += (
+                        "\nThe previous response introduced an Arabic word absent from the supplied text. "
+                        "Write generated explanations in English. Preserve names and exact quotations "
+                        "from the sources; do not invent, delete, or translate source evidence."
+                    )
                 encoded = canonical_json_bytes(envelope)
                 if _within_limits(encoded):
                     repair = replace(
@@ -1126,13 +1285,7 @@ def execute_reader_batches(preflight, provider, api_key, checkpoint):
                     or (
                         request.request_envelope.get("source_review")
                         and request.request_envelope.get("policy_retry")
-                        and error.validation_code
-                        in {
-                            "reader_policy_wording",
-                            "reader_coverage_incomplete",
-                            "reader_amount_conflict",
-                            "reader_target_invalid",
-                        }
+                        and error.validation_code in SOURCE_REVIEW_REPAIR_CODES
                     )
                 )
             ):

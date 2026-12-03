@@ -132,6 +132,7 @@ describe("FinancialLedger", () => {
 
     expect(await screen.findByRole("heading", { name: "Money in this bill" })).toBeVisible();
     expect(await screen.findAllByText("The program")).toHaveLength(7);
+    expect(screen.getAllByRole("columnheader", {name: "Description"})).toHaveLength(1);
     for (const label of ["Appropriation", "Authorization", "Transfer", "Rescission", "Reduction", "Set-aside", "Limitation"]) {
       expect(screen.getAllByText(label).some((element) => element.tagName === "P")).toBe(true);
     }
@@ -154,7 +155,7 @@ describe("FinancialLedger", () => {
     render(<FinancialLedger contractId={12} totalCount={1} />);
 
     expect(await screen.findByText("Enhancement of Department of Defense Resources")).toBeVisible();
-    expect(screen.getByText("What the money is for")).toBeVisible();
+    expect(screen.getByRole("columnheader", {name: "Description"})).toBeVisible();
   });
 
   it("reports only the number of provisions actually loaded", async () => {

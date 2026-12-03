@@ -126,7 +126,10 @@ def retry_allowed(attempt: BillEnhancementAttempt | None) -> bool:
         saved = attempt.enhancement
         return (
             saved.result_completeness == "partial"
-            and saved.output_schema_version == "2.0-source-first"
+            and (
+                saved.output_schema_version == "2.0-source-first"
+                or (saved.result_json or {}).get("claim_contract") == "claims-1"
+            )
             or saved.result_json is not None
             and not _reader_result_valid(saved)
         )
@@ -174,6 +177,7 @@ def execution_config(provider, model, credential):
         "credential_id": credential.pk,
         "revision": credential.revision,
         "owned_token_target": owned_token_target(),
+        "claim_schedule": 2,
         "adapter": adapter_for(provider),
         "capabilities": asdict(limits),
         "capability_fingerprint": limits.fingerprint,
@@ -183,6 +187,11 @@ def execution_config(provider, model, credential):
 def confirmation_fingerprint(preflight, credential, rerun_after=None):
     config = execution_config(preflight.provider, preflight.requested_model, credential)
     identity = f"{preflight.request_fingerprint}:{credential.pk}:{credential.revision}:{config['adapter']}:{config['capability_fingerprint']}"
+    if preflight.source_manifest.get("execution_settings", {}).get("claim_contract"):
+        identity += ":first-read-2"
+        budget = preflight.source_manifest.get("budget", {})
+        if "first_read_batches" in budget:
+            identity += f":unfinished:{budget['maximum_calls']}:{budget['maximum_input']}:{budget['first_read_batches']}"
     if rerun_after is not None:
         identity += f":rerun:{rerun_after}"
     return hashlib.sha256(identity.encode()).hexdigest()
@@ -452,6 +461,18 @@ def retry_enhancement_attempt(
                 preflight = build_enhancement_preflight(
                     locked_bill, reuse_result=reused_result
                 )
+        if (
+            enhancement.result_completeness == "partial"
+            and (enhancement.result_json or {}).get("claim_contract") == "claims-1"
+        ):
+            from .claim_schedule import apply_budget, unfinished_budget
+
+            preflight = apply_budget(
+                preflight,
+                unfinished_budget(
+                    preflight, enhancement.result_json["claim_inventory"]
+                ),
+            )
         _validate_confirmation(preflight, credential, confirmed)
         _require_current_validation(credential)
 
@@ -469,6 +490,17 @@ def retry_enhancement_attempt(
                 approved_request_fingerprint=preflight.request_fingerprint,
                 reused_result=reused_result,
             )
+            if (
+                enhancement.result_completeness == "partial"
+                and (enhancement.result_json or {}).get("claim_contract") == "claims-1"
+            ):
+                attempt.execution_config = {
+                    **attempt.execution_config,
+                    "unfinished_only": True,
+                    "approved_claim_budget": preflight.source_manifest["budget"],
+                    "baseline_attempt": enhancement.published_attempt_id,
+                }
+                attempt.save(update_fields=["execution_config"])
         if latest.status == BillEnhancementAttempt.Status.PAUSED:
             from apps.legislation.models import BillEnhancementWorkUnit
 

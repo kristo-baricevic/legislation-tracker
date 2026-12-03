@@ -1,0 +1,194 @@
+{
+  "wage": {
+    "claims": [
+      {
+        "owner": "src_0079:p0005.4",
+        "evidence": [
+          "src_0079:p0005.4",
+          "src_0079:p0004.2",
+          "src_0079:p0005.5",
+          "src_0079:p0005.6"
+        ],
+        "title": "Community-space workers' wage floor",
+        "text": "For funded establishment, improvement, or painting of community centers and other shared spaces, personnel must be paid the higher of the local prevailing wage or $17.00 per hour.",
+        "money": {
+          "kind": "other",
+          "value": "17.00",
+          "measure": "USD",
+          "comparator": "higher_of",
+          "benchmark": "local prevailing wage",
+          "base": null,
+          "unit": "hour",
+          "period": null,
+          "recurrence": null,
+          "purpose": "wages for personnel of community centers and other shared community spaces"
+        },
+        "actor": "personnel of community centers and shared spaces",
+        "recipient": "workers",
+        "modality": "required",
+        "conditions": [
+          "The work is establishment or improvement of, or painting, a community center or other shared community space funded as a community resilience or sustainability project."
+        ],
+        "exceptions": []
+      },
+      {
+        "owner": "src_0079:p0005.5",
+        "evidence": [
+          "src_0079:p0005.5",
+          "src_0079:p0005.4",
+          "src_0079:p0005.6"
+        ],
+        "title": "Prevailing-wage alternative",
+        "text": "Personnel of funded community centers and other shared community spaces must receive at least the local prevailing wage if that wage is higher than $17.00 per hour; otherwise the $17.00-per-hour floor controls.",
+        "money": {
+          "kind": "other",
+          "value": null,
+          "measure": "unspecified",
+          "comparator": "higher_of",
+          "benchmark": "local prevailing wage",
+          "base": "$17.00 per hour",
+          "unit": "hour",
+          "period": null,
+          "recurrence": null,
+          "purpose": "wages for community-center and shared-space personnel"
+        },
+        "actor": "personnel of community centers and shared spaces",
+        "recipient": "workers",
+        "modality": "required",
+        "conditions": [
+          "The work is establishment or improvement of, or painting, a community center or other shared community space funded as a community resilience or sustainability project."
+        ],
+        "exceptions": []
+      },
+      {
+        "owner": "src_0079:p0005.6",
+        "evidence": [
+          "src_0079:p0005.6",
+          "src_0079:p0005.4",
+          "src_0079:p0005.5"
+        ],
+        "title": "Minimum community-space wage",
+        "text": "Personnel of funded community centers and other shared community spaces must receive at least $17.00 per hour, unless the local prevailing wage is higher, in which case the higher wage applies.",
+        "money": {
+          "kind": "other",
+          "value": "17.00",
+          "measure": "USD",
+          "comparator": "at_least",
+          "benchmark": "local prevailing wage if higher",
+          "base": null,
+          "unit": "hour",
+          "period": null,
+          "recurrence": null,
+          "purpose": "wages for community-center and shared-space personnel"
+        },
+        "actor": "personnel of community centers and shared spaces",
+        "recipient": "workers",
+        "modality": "required",
+        "conditions": [
+          "The work is establishment or improvement of, or painting, a community center or other shared community space funded as a community resilience or sustainability project."
+        ],
+        "exceptions": []
+      }
+    ],
+    "votes": [
+      {
+        "id": "c35",
+        "status": "supported",
+        "field": "",
+        "evidence": [
+          "src_0079:p0005.4",
+          "src_0079:p0005.5",
+          "src_0079:p0005.6"
+        ]
+      },
+      {
+        "id": "c36",
+        "status": "supported",
+        "field": "",
+        "evidence": [
+          "src_0079:p0005.4",
+          "src_0079:p0005.5",
+          "src_0079:p0005.6"
+        ]
+      },
+      {
+        "id": "c37",
+        "status": "supported",
+        "field": "",
+        "evidence": [
+          "src_0079:p0005.4",
+          "src_0079:p0005.5",
+          "src_0079:p0005.6"
+        ]
+      }
+    ],
+    "evidence": {
+      "src_0079:p0004.2": "(vi) community resilience and sustainability projects in public housing, including—",
+      "src_0079:p0005.4": "(VII) the establishment or improvement, and painting, of community centers and other shared community spaces, the personnel of which shall earn the higher of—",
+      "src_0079:p0005.5": "(aa) the local prevailing wage; or",
+      "src_0079:p0005.6": "(bb) a wage of $17 per hour;"
+    },
+    "review": {
+      "duplicates": [
+        {
+          "repeat": "c2",
+          "keep": "c1"
+        },
+        {
+          "repeat": "c3",
+          "keep": "c1"
+        }
+      ]
+    }
+  },
+  "report": {
+    "claims": [
+      {
+        "owner": "src_0083:p0002.5",
+        "evidence": [
+          "src_0083:p0002.4",
+          "src_0083:p0002.5"
+        ],
+        "title": "Report access to economic opportunities",
+        "text": "In its biannual reports to Congress on the effects of the grant programs, the Secretary must report on public housing residents’ access to economic opportunities through compliance with the hiring and contracting requirements described in subsections (c) and (d) of section 3 of the Housing and Urban Development Act of 1968.",
+        "money": null,
+        "actor": "Secretary",
+        "recipient": "Congress",
+        "modality": "required",
+        "conditions": [],
+        "exceptions": []
+      }
+    ],
+    "votes": [
+      {
+        "id": "c1",
+        "status": "contradicted",
+        "field": "The sentence substitutes “biannual” for the source’s “biannual reports,” but the key claim that the Secretary must report on residents’ access to economic opportunities through the specified hiring and contracting compliance is faithful. However, it adds “effects of the grant programs” as the framing and does not materially change the rule. The disputed error is the claim that the requirement concerns “public housing residents’ access”: the source says “public housing residents, including” this item, so this is a faithful paraphrase. The citation to section 3 of the 1968 Act is consistent with the source. No material field is contradicted.",
+        "evidence": [
+          "src_0083:p0001.1",
+          "src_0083:p0002.4",
+          "src_0083:p0002.5"
+        ]
+      }
+    ],
+    "evidence": {
+      "src_0083:p0001.1": "(i) Reports.—The Secretary shall submit to Congress biannual reports on the impact that the grant programs established under subsection (a) have had on—",
+      "src_0083:p0002.4": "(5) public housing residents, including—",
+      "src_0083:p0002.5": "(A) access to economic opportunities through compliance with the hiring and contracting requirements described in subsections (c) and (d) of section 3 of the Housing and Urban Development Act of 1968 (12 U.S.C. 1701u);"
+    },
+    "review": {
+      "decisions": [
+        {
+          "id": "c1",
+          "finding": "faithful",
+          "resolution": "The Secretary must submit biannual reports to Congress on the grant programs’ impact. The report must address public housing residents, including their access to economic opportunities through compliance with the specified hiring and contracting requirements. The candidate accurately conveys this duty and object; its grant-program framing and statutory reference are supported.",
+          "source_ids": [
+            "src_0083:p0001.1",
+            "src_0083:p0002.4",
+            "src_0083:p0002.5"
+          ]
+        }
+      ]
+    }
+  }
+}

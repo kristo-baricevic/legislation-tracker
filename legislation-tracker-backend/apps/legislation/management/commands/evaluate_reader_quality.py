@@ -25,7 +25,7 @@ class Command(BaseCommand):
         parser.add_argument("--case", action="append", dest="cases")
         parser.add_argument(
             "--suite",
-            choices=["correctness", "whole-bill"],
+            choices=["correctness", "whole-bill", "claim-verification"],
             help="Select the bounded correctness corpus",
         )
         parser.add_argument(
@@ -43,6 +43,24 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        if options["suite"] == "claim-verification":
+            from apps.legislation.evaluation.claim_gate import paired_gate
+
+            replay = (
+                json.loads(Path(options["replay"]).read_text())
+                if options["replay"]
+                else {}
+            )
+            report = paired_gate(replay)
+            if options["output"]:
+                Path(options["output"]).write_text(json.dumps(report, indent=2) + "\n")
+            for row in report["results"]:
+                self.stdout.write(
+                    f"{row['bill']}: " + ("; ".join(row["reasons"]) or "pass")
+                )
+            if not report["passed"]:
+                raise CommandError("Claim-verification release gate not met.")
+            return
         if options["suite"] == "whole-bill":
             from apps.legislation.evaluation.whole_bill import (
                 markdown_report,
@@ -148,6 +166,19 @@ class Command(BaseCommand):
                     quality["failures"].append("missing_or_failed_output")
                     quality["dimensions"]["correctness"]["status"] = "fail"
                 quality["metrics"]["schema_valid"] = schema_valid
+                if output.get("claim_contract") == "claims-1":
+                    inventory = output["claim_inventory"]
+                    gaps = set(inventory["gaps"])
+                    checked = set(inventory["checked"])
+                    quality["metrics"]["claim_verification"] = {
+                        "verified_claims": len(inventory["accepted"]),
+                        "unresolved_source_units": len(gaps),
+                        "total_source_units": len(gaps | checked),
+                        "scope": "coverage receipts, not a semantic accuracy score",
+                        "human_semantic_review": "unevaluated",
+                        "calls": row.get("calls"),
+                        "cache_hits": row.get("cache_hits"),
+                    }
             else:
                 with override_settings(LEGAL_NLP_V21_WRITE_ENABLED=True):
                     result = extract_contract(

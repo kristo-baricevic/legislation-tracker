@@ -1240,7 +1240,7 @@ def _claim_enhancement_attempt(attempt_id, dispatch_token):
         attempt.lease_expires_at = now + timedelta(
             seconds=settings.LLM_ENHANCEMENT_RUN_LEASE_SECONDS
         )
-        attempt.started_at = now
+        attempt.started_at = attempt.started_at or now
         attempt.save(
             update_fields=[
                 "status",
@@ -1270,6 +1270,7 @@ def _finish_enhancement_attempt(
     resolved_model="",
     citation_resolution=None,
     cached_preflight=None,
+    milestone=False,
 ):
     usage = usage or ProviderUsage()
     now = timezone.now()
@@ -1334,6 +1335,18 @@ def _finish_enhancement_attempt(
                 attempt_status = BillEnhancementAttempt.Status.FAILED
                 failure_category = publication_failure or "outcome_unknown"
                 result_json = None
+        if milestone:
+            if not result_json or attempt_status != BillEnhancementAttempt.Status.SUCCEEDED:
+                return False
+            from .enhancements.claim_execution import improves_publication
+            if improves_publication(enhancement.result_json,result_json):
+                attempt.result_json=result_json
+                attempt.save(update_fields=["result_json","updated_at"])
+                enhancement.published_attempt=attempt
+                enhancement.result_json=result_json
+                enhancement.result_completeness="partial"
+                enhancement.save(update_fields=["published_attempt","result_json","result_completeness","updated_at"])
+            return True
         attempt.status = attempt_status
         attempt.failure_category = failure_category
         attempt.failure_detail = failure_detail or {}
@@ -1342,7 +1355,8 @@ def _finish_enhancement_attempt(
         attempt.total_tokens = usage.total_tokens
         attempt.provider_response_id = provider_response_id
         attempt.resolved_model = resolved_model
-        attempt.result_json = result_json
+        if result_json is not None or enhancement.published_attempt_id != attempt.pk:
+            attempt.result_json = result_json
         attempt.citation_resolution_json = citation_resolution or {}
         attempt.completed_at = now
         attempt.lease_expires_at = None
@@ -1391,7 +1405,35 @@ def _finish_enhancement_attempt(
             and enhancement.output_schema_version != "2.0-source-first"
         ):
             enhancement.successful_attempt = attempt
-            enhancement.result_json = result_json
+            if not enhancement.published_attempt_id:
+                enhancement.result_json = result_json
+        if (
+            result_json
+            and result_json.get("claim_contract") == "claims-1"
+            and attempt_status == BillEnhancementAttempt.Status.SUCCEEDED
+        ):
+            from .enhancements.claim_execution import improves_publication
+
+            prior = (
+                enhancement.result_json if enhancement.published_attempt_id else None
+            )
+            if improves_publication(prior, result_json, allow_equal=enhancement.published_attempt_id==attempt.pk):
+                enhancement.published_attempt = enhancement.successful_attempt = attempt
+                enhancement.result_json = result_json
+                enhancement.result_completeness = (
+                    "partial"
+                    if result_json["coverage_gaps"]
+                    or not result_json["summary"]
+                    or result_json["claim_inventory"].get("summary_pending")
+                    or result_json["claim_inventory"].get("reference_pending")
+                    or result_json["claim_inventory"].get("copy_pending")
+                    else "complete"
+                )
+        if (
+            enhancement.published_attempt_id
+            and (enhancement.result_json or {}).get("claim_contract") == "claims-1"
+        ):
+            enhancement.status = BillEnhancementAttempt.Status.SUCCEEDED
         _refresh_enhancement_usage(enhancement)
         enhancement.save(
             update_fields=[
@@ -1504,6 +1546,9 @@ def _selected_worker_preflight(attempt, cached_preflight=None):
             )
     except PreflightUnavailable as exc:
         return None, None, exc.reason
+    if "approved_claim_budget" in attempt.execution_config:
+        from .enhancements.claim_schedule import apply_budget
+        preflight=apply_budget(preflight,attempt.execution_config["approved_claim_budget"])
     identity = (
         preflight.request_fingerprint
         == (attempt.approved_request_fingerprint or enhancement.request_fingerprint)
@@ -1619,6 +1664,15 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
                     raise ProviderError(
                         "outcome_unknown", outcome_unknown=True, usage=usage
                     )
+
+            def publish_progress(output):
+                validated = validate_enhancement_output(output,preflight.source_snapshot,expected_version="1.4")
+                if not _finish_enhancement_attempt(attempt_id=attempt.pk,run_token=run_token,
+                    attempt_status=BillEnhancementAttempt.Status.SUCCEEDED,result_json=validated,
+                    cached_preflight=preflight,milestone=True):
+                    raise ProviderError("preflight_changed")
+
+            provider.publish_progress = publish_progress
 
             try:
                 result = execute_reader_batches(
@@ -1845,7 +1899,7 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
                 glossary_checkpoint,
             )
     except ProviderError as exc:
-        from .enhancements.diagnostics import provider_failure_diagnostic
+        from .enhancements.diagnostics import stored_provider_failure
 
         if exc.category in {"invalid_credentials", "model_access_denied"}:
             _invalidate_rejected_credential(attempt)
@@ -1864,7 +1918,7 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
             run_token=run_token,
             attempt_status=terminal_status,
             failure_category=exc.category,
-            failure_detail=provider_failure_diagnostic(exc),
+            failure_detail=stored_provider_failure(exc),
             usage=exc.usage,
             provider_response_id=exc.response_id,
             resolved_model=exc.resolved_model,

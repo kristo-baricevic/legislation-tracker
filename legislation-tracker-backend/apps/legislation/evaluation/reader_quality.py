@@ -80,6 +80,32 @@ def nlp_items(contract, *, evidence=None, source_text=None):
 
 
 def ai_items(output):
+    if output.get("schema_version") == "1.4":
+        review = output.get("source_review", {})
+        groups = (
+            ("overview", output.get("summary", [])),
+            ("financial", review.get("financial_items", [])),
+            ("line_item", review.get("policy_changes", [])),
+            ("line_item", review.get("additional_changes", [])),
+        )
+        rows = [(kind, item) for kind, items in groups for item in items]
+        rows += [
+            (item["kind"], item)
+            for item in output.get("explanations", [])
+            if item.get("status") == "explained"
+        ]
+        return [
+            {
+                **item,
+                "category": kind,
+                "source_refs": list(
+                    dict.fromkeys(
+                        q["source_ref"] for q in item.get("source_quotes", [])
+                    )
+                ),
+            }
+            for kind, item in rows
+        ]
     result = []
     for category in (
         "overview",

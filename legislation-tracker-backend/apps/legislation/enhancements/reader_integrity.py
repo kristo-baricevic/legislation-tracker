@@ -88,11 +88,20 @@ def financial_signal_text(text):
 
 
 def requires_financial_item(text):
-    # Dollars cannot be waived by a model's self-reported checklist. Also catch
-    # operative funding without a fixed total and percentage set-asides.
+    # Income eligibility thresholds are not payments. Remove only that local
+    # comparison, preserving fees/funding elsewhere (even the same dollar value).
     text = financial_signal_text(text)
+    payment_text = re.sub(
+        r"\b(?:with|whose|having)\s+(?:an?\s+)?(?:average\s+)?(?:annual\s+)?"
+        r"(?:(?:household|family)\s+)?income\s+(?:of\s+)?(?:less than|more than|above|below|"
+        r"not more than|not less than|at least|at most|does not exceed)\s+"
+        r"\$\s*\d[\d,]*(?:\.\d+)?(?:\s+(?:million|billion|thousand))?",
+        "income threshold",
+        text,
+        flags=re.I,
+    )
     return bool(
-        dollar_amounts(text)
+        dollar_amounts(payment_text)
         or re.search(
             r"\b(?:appropriat(?:ed|ion|ions)|authorized to be appropriated|"
             r"(?:shall|may|must) appropriate\s+(?:funds|money|sums)|"
@@ -114,7 +123,9 @@ def validate_financial_coverage(output, catalogs):
         ref, quote_id = key.split(":", 1)
         passage = catalogs[ref][quote_id]
         if requires_financial_item(passage) and disposition != "financial":
-            raise output_error("reader_coverage_incomplete", ["money_checks", key])
+            error = output_error("reader_coverage_incomplete", ["money_checks", key])
+            error.financial_coverage_gaps = [key]
+            raise error
         if disposition != "financial":
             continue
         supporting = [

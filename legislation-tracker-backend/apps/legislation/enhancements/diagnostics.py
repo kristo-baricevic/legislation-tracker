@@ -4,6 +4,16 @@ import re
 
 from jsonschema import ValidationError
 
+SOURCE_REVIEW_REPAIR_CODES = frozenset(
+    {
+        "reader_policy_wording",
+        "reader_coverage_incomplete",
+        "reader_amount_conflict",
+        "reader_target_invalid",
+        "unsupported_language_in_reader",
+    }
+)
+
 MESSAGES = {
     "reader_local_validation_failed": "The provider returned a response that the reader could not validate.",
     "unsupported_language_in_reader": "The explanation contains an Arabic word absent from the supplied bill text.",
@@ -130,7 +140,17 @@ def validation_diagnostic(error):
     code = error.validator
     if code not in MESSAGES:
         code = "schema_" + str(code)
-    return diagnostic(code, error.absolute_path)
+    detail = diagnostic(code, error.absolute_path)
+    for field in ("financial_coverage_gaps", "policy_coverage_gaps"):
+        gaps = getattr(error, field, [])
+        safe = [
+            g
+            for g in gaps
+            if isinstance(g, str) and re.fullmatch(r"src_\d{4,8}:p\d{4,8}", g)
+        ]
+        if safe:
+            detail[field] = safe[:1000]
+    return detail
 
 
 def provider_request_metadata(request_id=None, code=None, status=None):
@@ -157,6 +177,16 @@ def provider_validation_diagnostic(error):
         error.validation_code,
         [int(p) if p.isdecimal() and len(p) <= 5 else p for p in parts],
     )
+    for field in ("financial_coverage_gaps", "policy_coverage_gaps"):
+        values = detail.get(field)
+        if isinstance(values, list):
+            safe = [
+                v
+                for v in values
+                if isinstance(v, str) and re.fullmatch(r"src_\d{4,8}:p\d{4,8}", v)
+            ]
+            if safe:
+                result[field] = safe[:1000]
     result.update(
         provider_request_metadata(
             detail.get("provider_request_id"),
@@ -192,6 +222,13 @@ def provider_validation_diagnostic(error):
                 safe[field] = value
         if safe:
             result["parser"] = safe
+    return result
+
+
+def stored_provider_failure(error):
+    result = provider_failure_diagnostic(error)
+    if error.operator_error:
+        result["operator_error"] = error.operator_error
     return result
 
 

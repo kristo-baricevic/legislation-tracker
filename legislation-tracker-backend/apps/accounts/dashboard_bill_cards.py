@@ -23,7 +23,16 @@ HISTORY_BATCH_SIZE = 64
 
 
 def _card_candidate_batches(bill_ids, status, chosen, documents):
-    candidates = BillEnhancement.objects.filter(status=status)
+    candidates = BillEnhancement.objects.all()
+    if status == "claim_partial":
+        candidates = candidates.filter(
+            published_attempt__isnull=False,
+            result_completeness="partial",
+            source_manifest_json__execution_settings__claim_contract="claims-1",
+            result_json__isnull=False,
+        )
+    else:
+        candidates = candidates.filter(status=status)
     if status == "succeeded":
         candidates = candidates.filter(result_json__isnull=False).exclude(
             result_completeness="partial"
@@ -118,7 +127,7 @@ def _enhanced_cards(bills):
         bill_id: documents.get(pk) for bill_id, pk in identities.items()
     }
     chosen = {}
-    for status in ("succeeded", "running", "pending"):
+    for status in ("succeeded", "claim_partial", "running", "pending"):
         remaining = bills.keys() - chosen.keys()
         if not remaining:
             break
@@ -133,6 +142,8 @@ def _enhanced_cards(bills):
                 ).values_list("pk", "result_json")
             )
             for row in rows:
+                if status == "claim_partial":
+                    row.status = "succeeded"
                 if row.bill_id in chosen:
                     continue
                 bill = bills[row.bill_id]

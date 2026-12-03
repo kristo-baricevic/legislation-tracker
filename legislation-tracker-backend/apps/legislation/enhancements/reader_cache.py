@@ -147,11 +147,32 @@ def router_model_request(request, model):
     return replace(request, requested_model=model, request_envelope=envelope)
 
 
+def prior_summary_request(request, historical_limit=300):
+    """A historical billing key only. Never dispatch or validate against this schema."""
+    env = request.request_envelope
+    if "validated_changes" not in env.get("source_packet", {}):
+        return None
+    schema = env.get("output_schema", {}).get("properties", {}).get("summary", {})
+    if "text" not in schema.get("items", {}).get("properties", {}):
+        return None
+    old = copy.deepcopy(env)
+    old["output_schema"]["properties"]["summary"]["items"]["properties"]["text"][
+        "maxLength"
+    ] = historical_limit
+    return replace(
+        request, request_envelope=old, request_bytes=canonical_json_bytes(old)
+    )
+
+
 def historical_dispatch_key_groups(
     request, adapter, dispatched_model, *, planner_model=None
 ):
     """Try direct hashes and saved source inventories before rebuilding a plan."""
     candidates = [request]
+    for limit in (300, 600):  # bounded and unbounded historical reader builders
+        prior = prior_summary_request(request, limit)
+        if prior:
+            candidates.append(prior)
     if request.legacy_dependency_request:
         candidates.append(request.legacy_dependency_request())
     if planner_model:

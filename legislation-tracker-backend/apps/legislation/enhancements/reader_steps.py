@@ -1,5 +1,6 @@
 """Durable, fenced reader-call cache. Ambiguous dispatches are never replayed."""
 
+import json
 from dataclasses import replace
 from functools import cached_property
 
@@ -12,12 +13,14 @@ from jsonschema import ValidationError
 from apps.legislation.models import (
     BillEnhancementAttempt,
     BillEnhancementCallCache,
+    BillEnhancementDiagnostic,
     BillEnhancementStep,
 )
 
 from .diagnostics import (
+    SOURCE_REVIEW_REPAIR_CODES,
     output_error,
-    provider_failure_diagnostic,
+    stored_provider_failure,
     validation_diagnostic,
 )
 from .providers.base import ProviderError, ProviderResult, ProviderUsage
@@ -26,6 +29,7 @@ from .reader_cache import (
     dispatch_identity,
     envelope_dispatch_identity,
     historical_dispatch_key_groups,
+    prior_summary_request,
     remap,
     router_model_request,
 )
@@ -40,6 +44,12 @@ from .reader_targets import snapshot_targets
 
 
 def _validate_response(output, request):
+    if request.request_envelope.get("claim_stage"):
+        from .financial_claims import validate_intermediate
+
+        env = request.request_envelope
+        validate_intermediate(env["claim_stage"], env["output_schema"], output)
+        return output
     if request.request_envelope.get("dependency_review"):
         from .reader_reconciliation import validate_dependency_review
 
@@ -57,6 +67,58 @@ def _validate_response(output, request):
     if (targets and valid["summary"]) or (not targets and not valid["summary"]):
         raise output_error("reader_coverage_incomplete", ["summary"])
     return valid
+
+
+def _retained_response(request, fingerprint, owner_id):
+    """Revalidate an opt-in retained response before paying to regenerate it.
+
+    Never reuse expired/private evidence from another owner or a merely similar
+    request. No stored failure is trusted without the full current validator.
+    """
+    envelope = request.request_envelope
+    records = (
+        BillEnhancementDiagnostic.objects.filter(
+            owner_id=owner_id,
+            expires_at__gt=timezone.now(),
+            step__status="failed",
+            step__diagnostics__logical_fingerprint=fingerprint,
+        )
+        .select_related("step")
+        .order_by("-step_id")[:8]
+    )
+    for record in records:
+        payload = record.payload
+        if payload.get("finish_reason") not in {"completed", "stop"}:
+            continue
+        if (
+            getattr(request, "provider", None) == "openrouter"
+            and request.requested_model != "openrouter/free"
+            and payload.get("model") != request.requested_model
+        ):
+            continue
+        messages = payload.get("messages") or []
+        if not messages or not isinstance(messages[0], dict):
+            continue
+        message = messages[0]
+        if message.get("instructions") != envelope.get("instructions") or message.get(
+            "input"
+        ) != {
+            "bill": envelope.get("bill"),
+            "source_packet": envelope.get("source_packet"),
+        }:
+            continue
+        try:
+            output = json.loads(payload.get("visible_output") or "")
+            _validate_response(output, request)
+        except (ValueError, TypeError, KeyError, AttributeError, ValidationError):
+            continue
+        return ProviderResult(
+            output,
+            ProviderUsage(0, 0, 0),
+            record.step.response_id,
+            payload.get("model") or "",
+        )
+    return None
 
 
 def unresolved_reservation(fingerprint):
@@ -226,6 +288,50 @@ class DurableReaderProvider:
         )
         return {**calls, **units, "cache_hits_this_delivery": self.cache_hits}
 
+    @cached_property
+    def _claim_checkpoints(self):
+        # Claim IDs are not renumbered by call_identity. Restrict these raw
+        # outputs to this enhancement, whose source and execution plan are pinned.
+        return {
+            diag["logical_fingerprint"]: (output, rid, diag.get("resolved_model", ""))
+            for diag, output, rid in BillEnhancementStep.objects.filter(
+                attempt__enhancement_id=self.attempt.enhancement_id,
+                attempt__sequence__lte=self.attempt.sequence, status="validated",
+            ).order_by("pk")
+            .values_list("diagnostics", "result_json", "response_id")
+            if diag.get("logical_fingerprint") and output
+        }
+
+    def replay_claim(self, request):
+        if request.requested_model == "openrouter/free":
+            return None  # Alias resolution needs the normal transactional pin check.
+        if not self._claim_checkpoints and not self._refused_claims:
+            return None
+        key, _ = call_identity(request, adapter=self.attempt.execution_config.get("adapter", "existing"))
+        row = self._claim_checkpoints.get(key)
+        if row is not None:
+            self.cache_hits += 1
+            return ProviderResult(row[0], ProviderUsage(0, 0, 0), row[1], row[2])
+        if key in self._refused_claims:
+            detail = self._refused_claims[key]
+            rejection = ProviderError("content_refusal", validation_detail=detail)
+            rejection.operator_error = detail.get("operator_error", {})
+            raise rejection
+        return None
+
+    @cached_property
+    def _refused_claims(self):
+        e = self.attempt.enhancement
+        rows = BillEnhancementStep.objects.filter(
+            attempt__enhancement__bill_id=e.bill_id,
+            attempt__enhancement__source_fingerprint=e.source_fingerprint,
+            status="failed",
+        ).values_list("diagnostics", flat=True)
+        return {d["logical_fingerprint"]: d for d in rows if d.get("logical_fingerprint") and (
+            d.get("code") == "content_refusal" or d.get("provider_error_code") in
+            {"invalid_prompt", "content_policy_violation", "content_filter"}
+        )}
+
     def _pin(self, request, resolved_model):
         if (request.provider, request.requested_model) != (
             "openrouter",
@@ -296,6 +402,10 @@ class DurableReaderProvider:
             stable_key = dispatch_identity(dispatch_request, adapter, self.provider)
             legacy_key = envelope_dispatch_identity(dispatch_request, adapter)
             keys = {stable_key, legacy_key}
+            for limit in (300,600):
+                prior=prior_summary_request(dispatch_request,limit)
+                if prior:
+                    keys.update((dispatch_identity(prior,adapter,self.provider),envelope_dispatch_identity(prior,adapter)))
             # A pinned request can arrive under either spelling. Before this
             # fix, both a salted rerun and an ordinary reservation stored only
             # the alias envelope; the primary key cannot reliably reveal its pin.
@@ -443,6 +553,30 @@ class DurableReaderProvider:
             )
             self._current_call_key = fingerprint
             if not created:
+                if cached.status == "failed" and cached.diagnostic_code == "content_refusal":
+                    raise ProviderError("content_refusal")
+                if cached.status == "failed":
+                    retained = _retained_response(
+                        dispatch_request,
+                        logical_fingerprint,
+                        current.enhancement.user_id,
+                    )
+                    if retained is not None:
+                        cached.status = "validated"
+                        cached.result_json = remap(retained.output, references)
+                        cached.response_id = retained.response_id
+                        cached.resolved_model = retained.resolved_model
+                        cached.diagnostic_code = ""
+                        cached.save(
+                            update_fields=[
+                                "status",
+                                "result_json",
+                                "response_id",
+                                "resolved_model",
+                                "diagnostic_code",
+                                "updated_at",
+                            ]
+                        )
                 if cached.status == "partial":
                     partial = remap(
                         cached.result_json, {v: k for k, v in references.items()}
@@ -510,23 +644,40 @@ class DurableReaderProvider:
                 )
                 if (
                     cached.status == "failed"
-                    and not confirmed_failure
+                    and (
+                        not confirmed_failure
+                        or cached.diagnostic_code
+                        in {
+                            "unsupported_language_in_reader",
+                            "reader_coverage_incomplete",
+                        }
+                    )
                     and request.request_envelope.get("source_review")
-                    and cached.diagnostic_code
-                    in {
-                        "reader_policy_wording",
-                        "reader_coverage_incomplete",
-                        "reader_amount_conflict",
-                        "reader_target_invalid",
-                    }
+                    and cached.diagnostic_code in SOURCE_REVIEW_REPAIR_CODES
                 ):
                     from .reader_sizing import split_reader_request
 
                     # Resume directly at the bounded correction or its smaller
                     # children; don't regenerate a known rejected parent first.
-                    if not request.request_envelope.get(
-                        "policy_retry"
-                    ) or split_reader_request(request):
+                    if (
+                        not request.request_envelope.get("policy_retry")
+                        or (
+                            cached.diagnostic_code == "reader_coverage_incomplete"
+                            and (
+                                (
+                                    request.request_envelope.get(
+                                        "financial_coverage_repair"
+                                    )
+                                    or {}
+                                ).get("version")
+                                != 2
+                                or not request.request_envelope.get(
+                                    "policy_coverage_repair"
+                                )
+                            )
+                        )
+                        or split_reader_request(request)
+                    ):
                         raise ProviderError(
                             "invalid_output",
                             validation_code=cached.diagnostic_code,
@@ -584,7 +735,26 @@ class DurableReaderProvider:
             if self.paid_calls >= max(1, settings.LLM_READER_CALLS_PER_DELIVERY):
                 raise ReaderDeliveryComplete()
             count = current.steps.count()
-            if count >= self.maximum_calls:
+            # Check after cache hits, under the same lock as the paid reservation.
+            # Clause repair/merging must never spend the summary and audit slots.
+            stage = request.request_envelope.get("claim_stage")
+            reserve = {None: 0, "summary": 1, "summary_audit": 0}.get(stage, 2)
+            if stage in {
+                "section_copy",
+                "section_audit",
+                "reference_copy",
+                "reference_audit",
+            }:
+                reserve = int(stage in {"section_copy", "reference_copy"})
+            elif stage:
+                reserve += request.source_manifest.get("budget", {}).get(
+                    "section_copy_reserve", 0
+                )
+                if stage not in {"summary", "summary_audit"}:
+                    reserve += request.source_manifest.get("budget", {}).get(
+                        "summary_call_reserve", 0
+                    )
+            if count >= self.maximum_calls - reserve - request.protected_first_read_calls:
                 # Undo the new cache reservation when no API call was made.
                 if created:
                     cached.delete()
@@ -631,8 +801,14 @@ class DurableReaderProvider:
                     for row in rows
                 )
                 ceiling = budget.get(f"maximum_{name}")
-                if ceiling is not None and spent + reservation > ceiling:
-                    raise ReaderBudgetPaused()
+                if ceiling is not None:
+                    # The claim planner bounds each slot at the configured maximum
+                    # wire size/output. Protect tokens as well as call count.
+                    slots = request.protected_first_read_calls
+                    per_slot = (budget.get("maximum_request_output",0) if name=="output"
+                                else settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES + 1024)
+                    if spent + reservation + slots * per_slot > ceiling:
+                        raise ReaderBudgetPaused()
             from .service import attempt_credential_failure
 
             failure = attempt_credential_failure(current)
@@ -698,9 +874,11 @@ class DurableReaderProvider:
                 )
             self._pin(request, response.resolved_model)
             try:
-                if not request.request_envelope.get(
-                    "source_review"
-                ) and not request.request_envelope.get("dependency_review"):
+                if (
+                    not request.request_envelope.get("source_review")
+                    and not request.request_envelope.get("dependency_review")
+                    and not request.request_envelope.get("claim_stage")
+                ):
                     response = replace(
                         response,
                         output=recover_reader_items(
@@ -760,7 +938,7 @@ class DurableReaderProvider:
                 validation_diagnostic(exc)
                 if isinstance(exc, ValidationError)
                 else (
-                    provider_failure_diagnostic(exc)
+                    stored_provider_failure(exc)
                     if isinstance(exc, ProviderError)
                     else {"code": code}
                 )
@@ -786,6 +964,8 @@ class DurableReaderProvider:
                     cached.status = "partial" if parts else "failed"
                     cached.response_id = step.response_id
                     cached.diagnostic_code = code
+                    if isinstance(exc, ProviderError) and exc.is_prompt_refusal:
+                        cached.diagnostic_code = "content_refusal"
                     cached.resolved_model = getattr(exc, "resolved_model", "") or (
                         response.resolved_model if "response" in locals() else ""
                     )

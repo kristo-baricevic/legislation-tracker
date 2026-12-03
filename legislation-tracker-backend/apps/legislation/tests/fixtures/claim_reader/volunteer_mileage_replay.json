@@ -1,0 +1,295 @@
+[
+  {
+    "stage": "extract",
+    "owned": [
+      "src_0005:p0001.1",
+      "src_0005:p0001.2",
+      "src_0005:p0001.3",
+      "src_0005:p0001.4",
+      "src_0005:p0001.5",
+      "src_0005:p0001.6",
+      "src_0005:p0001.8"
+    ],
+    "evidence": {
+      "src_0005:p0001.1": "SEC. 1. Short title\nThis Act may be cited as the Volunteer Driver Tax Appreciation Act of 2025.",
+      "src_0005:p0001.2": "SEC. 2. Increase in charitable mileage rate",
+      "src_0005:p0001.3": "(a) In general.—Subsection (i) of section 170 of the Internal Revenue Code of 1986 is amended by striking shall be 14 cents per mile. and inserting",
+      "src_0005:p0001.4": "[[QUOTED_BLOCK_START]]\nshall be—",
+      "src_0005:p0001.5": "(1) except as provided in paragraph (2), 14 cents per mile, and",
+      "src_0005:p0001.6": "(2) in the case of transportation of persons (other than the taxpayer) or property on behalf of an organization described in subsection (c), a rate determined by the Secretary which shall not be less than the standard mileage rate used for purposes of sections 162 and 212.\n.",
+      "src_0005:p0001.8": "(b) Effective date.—The amendment made by this section shall apply to taxable years beginning after December 31, 2024."
+    },
+    "output": {
+      "claims": [
+        {
+          "owner": "src_0005:p0001.1",
+          "evidence": [
+            "src_0005:p0001.1"
+          ],
+          "title": "Short title",
+          "text": "The Act may be cited as the Volunteer Driver Tax Appreciation Act of 2025.",
+          "money": null,
+          "actor": null,
+          "recipient": null,
+          "modality": "stated",
+          "conditions": [],
+          "exceptions": []
+        },
+        {
+          "owner": "src_0005:p0001.5",
+          "evidence": [
+            "src_0005:p0001.3",
+            "src_0005:p0001.4",
+            "src_0005:p0001.5",
+            "src_0005:p0001.6"
+          ],
+          "title": "Charitable mileage deduction rate",
+          "text": "For transportation of persons other than the taxpayer, or of property, on behalf of an organization described in Internal Revenue Code section 170(c), the mileage rate for the charitable deduction is a rate determined by the Secretary of the Treasury that may not be less than the standard mileage rate used for purposes of sections 162 and 212. For other mileage, the rate remains 14 cents per mile.",
+          "money": {
+            "kind": "other",
+            "value": "0.14",
+            "measure": "USD",
+            "comparator": "exact",
+            "benchmark": null,
+            "base": null,
+            "unit": "mile",
+            "period": null,
+            "recurrence": null,
+            "purpose": "Charitable mileage deduction rate for mileage other than qualifying transportation of persons or property on behalf of an organization described in section 170(c)"
+          },
+          "actor": "Secretary of the Treasury",
+          "recipient": "Taxpayers claiming the deduction",
+          "modality": "required",
+          "conditions": [
+            "Transportation is on behalf of an organization described in Internal Revenue Code section 170(c)."
+          ],
+          "exceptions": [
+            "The 14-cents-per-mile rate applies except to qualifying transportation of persons other than the taxpayer or property on behalf of a section 170(c) organization."
+          ]
+        },
+        {
+          "owner": "src_0005:p0001.6",
+          "evidence": [
+            "src_0005:p0001.3",
+            "src_0005:p0001.4",
+            "src_0005:p0001.5",
+            "src_0005:p0001.6"
+          ],
+          "title": "Minimum rate for qualifying charitable transportation",
+          "text": "For transportation of persons other than the taxpayer or property on behalf of an organization described in Internal Revenue Code section 170(c), the Secretary of the Treasury must determine a rate that is at least the standard mileage rate used for purposes of sections 162 and 212.",
+          "money": {
+            "kind": "other",
+            "value": null,
+            "measure": "unknown",
+            "comparator": "at_least",
+            "benchmark": "standard mileage rate used for purposes of sections 162 and 212",
+            "base": null,
+            "unit": "mile",
+            "period": null,
+            "recurrence": null,
+            "purpose": "Mileage rate for qualifying charitable transportation"
+          },
+          "actor": "Secretary of the Treasury",
+          "recipient": "Taxpayers claiming the deduction",
+          "modality": "required",
+          "conditions": [
+            "Transportation is of persons other than the taxpayer or property on behalf of an organization described in Internal Revenue Code section 170(c)."
+          ],
+          "exceptions": []
+        },
+        {
+          "owner": "src_0005:p0001.8",
+          "evidence": [
+            "src_0005:p0001.8",
+            "src_0005:p0001.3",
+            "src_0005:p0001.5",
+            "src_0005:p0001.6"
+          ],
+          "title": "Effective taxable years",
+          "text": "The mileage-rate amendment applies to taxable years beginning after December 31, 2024.",
+          "money": null,
+          "actor": null,
+          "recipient": null,
+          "modality": "required",
+          "conditions": [
+            "The taxable year begins after December 31, 2024."
+          ],
+          "exceptions": []
+        }
+      ]
+    }
+  },
+  {
+    "stage": "audit",
+    "candidates": {
+      "c1": "The Act may be cited as the Volunteer Driver Tax Appreciation Act of 2025.",
+      "c2": "For transportation of persons other than the taxpayer, or of property, on behalf of an organization described in Internal Revenue Code section 170(c), the mileage rate for the charitable deduction is a rate determined by the Secretary of the Treasury that may not be less than the standard mileage rate used for purposes of sections 162 and 212. For other mileage, the rate remains 14 cents per mile.",
+      "c3": "For transportation of persons other than the taxpayer or property on behalf of an organization described in Internal Revenue Code section 170(c), the Secretary of the Treasury must determine a rate that is at least the standard mileage rate used for purposes of sections 162 and 212.",
+      "c4": "The mileage-rate amendment applies to taxable years beginning after December 31, 2024."
+    },
+    "output": {
+      "verdicts": [
+        {
+          "id": "c1",
+          "status": "supported",
+          "field": "",
+          "evidence": [
+            "src_0005:p0001.1"
+          ]
+        },
+        {
+          "id": "c2",
+          "status": "contradicted",
+          "field": "text, money, exceptions, conditions",
+          "evidence": [
+            "src_0005:p0001.3",
+            "src_0005:p0001.4",
+            "src_0005:p0001.5",
+            "src_0005:p0001.6"
+          ]
+        },
+        {
+          "id": "c3",
+          "status": "supported",
+          "field": "",
+          "evidence": [
+            "src_0005:p0001.3",
+            "src_0005:p0001.4",
+            "src_0005:p0001.5",
+            "src_0005:p0001.6"
+          ]
+        },
+        {
+          "id": "c4",
+          "status": "supported",
+          "field": "",
+          "evidence": [
+            "src_0005:p0001.8"
+          ]
+        }
+      ],
+      "omitted": [
+        "src_0005:p0001.2",
+        "src_0005:p0001.3",
+        "src_0005:p0001.4",
+        "src_0005:p0001.5"
+      ],
+      "coverage": [
+        {
+          "owner": "src_0005:p0001.1",
+          "status": "complete"
+        },
+        {
+          "owner": "src_0005:p0001.2",
+          "status": "missing"
+        },
+        {
+          "owner": "src_0005:p0001.3",
+          "status": "missing"
+        },
+        {
+          "owner": "src_0005:p0001.4",
+          "status": "missing"
+        },
+        {
+          "owner": "src_0005:p0001.5",
+          "status": "missing"
+        },
+        {
+          "owner": "src_0005:p0001.6",
+          "status": "complete"
+        },
+        {
+          "owner": "src_0005:p0001.8",
+          "status": "complete"
+        }
+      ]
+    }
+  },
+  {
+    "stage": "repair",
+    "output": {
+      "claims": [
+        {
+          "owner": "src_0005:p0001.5",
+          "evidence": [
+            "src_0005:p0001.3",
+            "src_0005:p0001.4",
+            "src_0005:p0001.5",
+            "src_0005:p0001.6",
+            "src_0005:p0001.8"
+          ],
+          "title": "Default charitable mileage rate",
+          "text": "For taxable years beginning after December 31, 2024, the charitable mileage deduction rate is 14 cents per mile except for transportation of people other than the taxpayer or property on behalf of an organization described in section 170(c).",
+          "money": {
+            "kind": "other",
+            "value": "0.14",
+            "measure": "USD",
+            "comparator": "exact",
+            "benchmark": null,
+            "base": null,
+            "unit": "mile",
+            "period": null,
+            "recurrence": null,
+            "purpose": "Charitable mileage deduction rate for mileage other than qualifying transportation of people or property on behalf of a section 170(c) organization."
+          },
+          "actor": null,
+          "recipient": "Taxpayers claiming the charitable mileage deduction",
+          "modality": "stated",
+          "conditions": [
+            "Mileage is not for transportation of people other than the taxpayer or property on behalf of an organization described in Internal Revenue Code section 170(c).",
+            "Applies to taxable years beginning after December 31, 2024."
+          ],
+          "exceptions": [
+            "Qualifying transportation of people other than the taxpayer or property on behalf of a section 170(c) organization is governed by paragraph (2), which provides a rate determined by the Secretary of the Treasury that may not be less than the standard mileage rate used for sections 162 and 212."
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "stage": "audit",
+    "candidates": {
+      "c1": "For taxable years beginning after December 31, 2024, the charitable mileage deduction rate is 14 cents per mile except for transportation of people other than the taxpayer or property on behalf of an organization described in section 170(c)."
+    },
+    "output": {
+      "verdicts": [
+        {
+          "id": "c1",
+          "status": "supported",
+          "field": "",
+          "evidence": [
+            "src_0005:p0001.3",
+            "src_0005:p0001.4",
+            "src_0005:p0001.5",
+            "src_0005:p0001.6",
+            "src_0005:p0001.8"
+          ]
+        }
+      ],
+      "omitted": [
+        "src_0005:p0001.2",
+        "src_0005:p0001.3",
+        "src_0005:p0001.4"
+      ],
+      "coverage": [
+        {
+          "owner": "src_0005:p0001.2",
+          "status": "missing"
+        },
+        {
+          "owner": "src_0005:p0001.3",
+          "status": "missing"
+        },
+        {
+          "owner": "src_0005:p0001.4",
+          "status": "missing"
+        },
+        {
+          "owner": "src_0005:p0001.5",
+          "status": "complete"
+        }
+      ]
+    }
+  }
+]

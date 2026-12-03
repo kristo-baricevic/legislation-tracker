@@ -20,6 +20,7 @@ import { financialGlossary } from "@/lib/financial-glossary";
 import { ProvisionType } from "./provision-type";
 import { useCompatibleReader } from "./reader-explanation";
 import { ReviewedMoney } from "./reviewed-money";
+import { MoneyTable } from "./money-table";
 
 function FinancialExplanation({ item, contractId, number, textUrl, downloadUrl }: {
   item: LegalNlpFinancialItem; contractId: number; number: number; textUrl?: string | null; downloadUrl?: string | null;
@@ -205,21 +206,20 @@ function OriginalFinancialLedger({
         {!loading && !error && items.length === 0 && <p className="mt-4 text-sm text-slate-600 dark:text-green-600">{totalCount === 0 ? "No financial provisions were found in this bill." : "No recognized financial provisions match these filters."}</p>}
 
         {items.length > 0 && (
-          <ol className="mt-4 divide-y divide-slate-300 border-y border-slate-300 dark:divide-green-900 dark:border-green-900">
+          <MoneyTable>
             {items.map((item, index) => (
-              <li key={item.id} className="grid gap-3 py-5 md:grid-cols-[11rem_minmax(0,1fr)]">
-                <div>
+              <tr key={item.id}>
+                <td>
                   <ProvisionType action={item.financial_action} />
                   {formatAmount(item) && <p className="mt-2 font-sans text-sm font-semibold text-slate-800 dark:text-green-200">{formatAmount(item)}</p>}
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-green-700">What the money is for</p>
+                </td>
+                <td>
                   <FinancialExplanation item={item} contractId={contractId} number={(page - 1) * 25 + index + 1} textUrl={textUrl} downloadUrl={downloadUrl} />
                   {item.fiscal_years.length > 0 && <p className="mt-2 text-sm text-slate-600 dark:text-green-600">Fiscal {item.fiscal_years.join(", ")}</p>}
-                </div>
-              </li>
+                </td>
+              </tr>
             ))}
-          </ol>
+          </MoneyTable>
         )}
         </StableResults>
         {filteredCount > 0 && <nav aria-label="Financial provision pages" className="mt-5 flex items-center justify-center gap-4">

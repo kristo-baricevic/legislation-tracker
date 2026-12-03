@@ -23,11 +23,21 @@ export function useReaderExplanation(kind: ReaderExplanationItem["kind"], itemId
 }
 
 export function Evidence({ sources, documentId, notes, number = 1 }: { sources: EnhancementCitedSource[]; documentId: number; notes?: ReactNode; number?: number }) {
-  return <SourcePopover number={number}>
+  const [page, setPage] = useState(0);
+  const pages = Math.ceil(sources.length / 5);
+  const current = Math.min(page, Math.max(0, pages - 1));
+  return <SourcePopover number={number} onOpen={() => setPage(0)}>
     {notes}
-    {sources.map((source, index) => <div key={index} className="mb-4 last:mb-0">
-      <blockquote className="whitespace-pre-wrap text-slate-700 dark:text-green-300">{source.quoted_text}</blockquote>
+    {pages > 1 && <nav aria-label="Source passages" className="mb-3 flex items-center justify-between gap-3">
+      <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>Prev</button>
+      <span>Page {current + 1} of {pages}</span>
+      <button type="button" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</button>
+    </nav>}
+    {sources.slice(current * 5, current * 5 + 5).map((source, index) => <div key={index} className="mb-4 last:mb-0">
+      <blockquote className="whitespace-pre-wrap text-slate-700 dark:text-green-300">{source.quoted_text.replace(/\[\[QUOTED_BLOCK_(?:START|END)\]\]/g, '').trim()}</blockquote>
       <a className="underline" href={`/documents/${documentId}${source.start_char != null && source.end_char != null ? `?start=${source.start_char}&end=${source.end_char}` : ""}`}>Read bill text</a>
+      {source.referenced_laws?.filter(law => law.url.startsWith("https://uscode.house.gov/us/usc/")).map(law =>
+        <a className="mt-1 block text-sm underline" key={law.url + law.heading} href={law.url}>U.S. Code: {law.heading}</a>)}
     </div>)}
   </SourcePopover>;
 }
@@ -53,13 +63,9 @@ export function ReaderExplanation({ kind, itemId, original, fallback = original,
   </div>;
 }
 
-export function useSummaryCitationCount() {
-  const { enhancement } = useAiGlossary();
-  const identity = useContext(Identity);
-  const legacy = useLegacyReader();
-  const result = compatibleReader(enhancement, identity);
-  if (legacy?.overview.length && identity?.documentId != null) return legacy.overview.length;
-  return result?.summary.length && result.summary.every(item => item.cited_sources.length) ? result.summary.length : 1;
+function SummaryParagraphs({ paragraphs }: { paragraphs: { text: string }[] }) {
+  return <div className="mt-2 space-y-3">{paragraphs.map(({ text }, index) =>
+    <p key={index} className="w-full text-base leading-7 text-slate-900 dark:text-green-100">{text}</p>)}</div>;
 }
 
 export function ReaderSummary({ children }: { children: ReactNode }) {
@@ -70,15 +76,15 @@ export function ReaderSummary({ children }: { children: ReactNode }) {
   const sourceFirst = enhancement?.result?.schema_version === "2.0-source-first" ? enhancement.result : null;
   if (sourceFirst?.synopsis.status === "complete" && sourceFirst.synopsis.text)
     return <p>{sourceFirst.synopsis.text}</p>;
-  if (legacy?.overview.length && identity?.documentId != null) return <div className="mt-2 space-y-3">
-    {legacy.overview.map((item, index) => <p key={index} className="w-full text-base leading-7">{item.text}<Evidence number={index + 1} sources={item.cited_sources} documentId={identity.documentId!} /></p>)}
-  </div>;
-  if (!result?.summary.length || result.summary.some(item => !item.cited_sources.length)) return <>{children}</>;
-  return <div className="mt-2">
-    {result.summary.map((item, index) => <div key={index}>
-      <p className="w-full text-base leading-7 text-slate-900 dark:text-green-100">{item.text}<Evidence number={index + 1} sources={item.cited_sources} documentId={result.identity.document_id} /></p>
-    </div>)}
-  </div>;
+  if (legacy?.overview.length && identity?.documentId != null) return <SummaryParagraphs paragraphs={legacy.overview} />;
+  if (!result?.summary.length || result.summary.some(item => !item.cited_sources.length)) {
+    if (result?.claim_contract !== "claims-1") return <>{children}</>;
+    return <>
+      <p className="mb-2 text-sm font-semibold text-slate-600">Original summary</p>
+      {children}
+    </>;
+  }
+  return <SummaryParagraphs paragraphs={result.summary} />;
 }
 
 function useLegacyReader() {
@@ -122,7 +128,6 @@ export function LegacyReaderChanges({ children }: { children: ReactNode }) {
 }
 
 function PolicyChanges({ reader }: { reader: NonNullable<ReturnType<typeof useCompatibleReader>> }) {
-  const sourceStart = useSummaryCitationCount() + 2;
   const [page, setPage] = useState(0);
   const rows = reader.source_review?.policy_changes ?? [];
   const pageCount = Math.max(1, Math.ceil(rows.length / 6));
@@ -137,7 +142,7 @@ function PolicyChanges({ reader }: { reader: NonNullable<ReturnType<typeof useCo
         className="m-0 min-w-0 self-start list-none space-y-7">
         {rows.slice(index * 6, index * 6 + 6).map((item, offset) => <li key={offset}>
           <h4 className="mb-1 text-base font-semibold text-slate-950">{item.title}</h4>
-          <p className="w-full leading-7 text-slate-800">{item.text}<Evidence number={sourceStart + index * 6 + offset} sources={item.cited_sources} documentId={reader.identity.document_id} /></p>
+          <p className="w-full leading-7 text-slate-800">{item.text}<Evidence number={index * 6 + offset + 1} sources={item.cited_sources} documentId={reader.identity.document_id} /></p>
         </li>)}
       </ul>)}
     </div>

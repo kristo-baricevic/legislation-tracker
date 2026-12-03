@@ -29,7 +29,7 @@ import {
 import { SourceEvidence } from "./source-evidence";
 import { changeCopy } from "@/lib/reader-copy";
 import { buildGlossary, isReferenceOnlyDefinition, legalDefinition, type GlossaryEntry } from "@/lib/glossary";
-import { ReaderExplanation, ReaderIdentityProvider, ReaderSummary, LegacyReaderChanges, useSummaryCitationCount } from "./reader-explanation";
+import { ReaderExplanation, ReaderIdentityProvider, ReaderSummary, LegacyReaderChanges } from "./reader-explanation";
 
 interface BillBriefProps {
   bill: BillDetailSummary;
@@ -282,7 +282,6 @@ function KeyTerms({ document, contractId, totalCount }: { document: BillDocument
 }
 
 function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSummary; contract: LegalNlpV21ContractSummary; onShowAllFinancial: (lineItemId: string) => void }) {
-  const coverageNumber = useSummaryCitationCount() + 1;
   const [summary, setSummary] = useState<string | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -358,7 +357,7 @@ function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSumm
       <div className="px-4 py-4 sm:px-5">
         <h2 className="text-2xl font-semibold text-slate-950 dark:text-green-400">Summary</h2>
         <BillAnalysisBoundary><ReaderSummary>{contract.reader_brief?.summary ? <div className="mt-2 space-y-3">
-          <p className="text-base leading-7">{contract.reader_brief.summary}{contract.reader_brief.source_id && <SourceEvidence contractId={contract.id} lineItemId={contract.reader_brief.source_id} textUrl={document?.text_url} downloadUrl={document?.download_url} number={1} />}</p>
+          <p className="text-base leading-7">{contract.reader_brief.summary}</p>
           {contract.reader_brief.money && <p className="text-base leading-7">{contract.reader_brief.money}</p>}
         </div> : sourceLabel ? (
           <div className="mt-2">
@@ -371,7 +370,6 @@ function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSumm
           </div>
         ) : <div className="mt-2">
           <p className="mt-2 w-full text-base leading-7 text-slate-900 dark:text-green-100">{fallbackOverview}</p>
-          {contract.orientation.purpose_clause && contract.orientation.purpose_line_item_id && <SourceEvidence contractId={contract.id} lineItemId={contract.orientation.purpose_line_item_id} textUrl={document?.text_url} downloadUrl={document?.download_url} label="Read synopsis source text" />}
           {!contract.orientation.purpose_clause && document?.reader_summary && <a href={`/documents/${document.id}`} className="mt-2 inline-block underline">Read summary source text</a>}
         </div>}</ReaderSummary></BillAnalysisBoundary>
       </div>
@@ -390,13 +388,13 @@ function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSumm
     <ReaderTabPanel tab="changes">
       <BillAnalysisBoundary>
       <div className="p-4 sm:p-5">
-        <h3 ref={readerHeading} tabIndex={-1} className="mb-3 scroll-mt-4 text-xl font-semibold text-slate-950 dark:text-green-400">What this bill does<SourcePopover number={coverageNumber} label="Analysis coverage"><p>{contract.coverage_note}</p></SourcePopover></h3>
+        <h3 ref={readerHeading} tabIndex={-1} className="mb-3 scroll-mt-4 text-xl font-semibold text-slate-950 dark:text-green-400">What this bill does<SourcePopover number={null} label="Analysis coverage"><p>{contract.coverage_note}</p></SourcePopover></h3>
         <LegacyReaderChanges>
           <div className="mt-4" aria-busy={readerLoading}>
             <StableResults page={page} busy={readerLoading} label="Bill provisions">
             <LoadingSpinner active={readerLoading && items.length === 0} label="Loading bill provisions…" />
             {readerError && <div role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300"><p>{readerError}</p><button type="button" onClick={() => void loadReader(requestedPage, true)} className="mt-2 border border-current px-2 py-1 font-semibold">Retry bill provisions</button></div>}
-            <ul className="mt-2 list-none">{changes.map((item, index) => <ReaderItem key={item.id} hideHeading={index > 0 && changeCopy(changes[index - 1]).title === changeCopy(item).title} sourceNumber={(page - 1) * 6 + items.indexOf(item) + coverageNumber + 1} contractId={contract.id} item={item} document={document} onShowAllFinancial={onShowAllFinancial} />)}</ul>
+            <ul className="mt-2 list-none">{changes.map((item, index) => <ReaderItem key={item.id} hideHeading={index > 0 && changeCopy(changes[index - 1]).title === changeCopy(item).title} sourceNumber={(page - 1) * 6 + index + 1} contractId={contract.id} item={item} document={document} onShowAllFinancial={onShowAllFinancial} />)}</ul>
             {!readerLoading && !readerError && !items.length && <p className="mt-4">No readable provisions on this page. Use Next to continue if more pages are available.</p>}
             </StableResults>
             {readerCount > 0 && <nav aria-label="Bill provision pages" className="mt-5 flex flex-wrap items-center justify-center gap-4">

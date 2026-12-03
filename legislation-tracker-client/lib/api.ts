@@ -1402,6 +1402,7 @@ export interface EnhancementUsage {
 }
 
 export interface EnhancementCitedSource {
+  referenced_laws?: {heading: string; url: string}[];
   source_ref: string;
   label: "Cited source";
   quoted_text: string;
@@ -1465,6 +1466,8 @@ export interface ReaderExplanationItem extends ReaderEnhancementIdentity {
 }
 export interface ReaderEnhancementResult {
   schema_version: "1.4";
+  claim_contract?: "claims-1";
+  coverage_gaps?: { possible_money?: boolean; cited_sources: EnhancementCitedSource[] }[];
   identity: ReaderEnhancementIdentity;
   summary: { text: string; cited_sources: EnhancementCitedSource[] }[];
   explanations: ReaderExplanationItem[];
