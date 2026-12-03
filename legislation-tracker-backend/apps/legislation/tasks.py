@@ -1494,6 +1494,7 @@ def _require_quota_revalidation(attempt):
 def _worker_preflight(attempt, cached_preflight=None):
     from .enhancements.model_selection import (
         planning_for,
+        saved_claim_mode,
         saved_owned_token_target,
         selectable,
     )
@@ -1514,7 +1515,11 @@ def _worker_preflight(attempt, cached_preflight=None):
             != resolve_capabilities(*pair).fingerprint
         ):
             return None, None, "preflight_changed"
-    with planning_for(pair, owned_target=saved_owned_token_target(attempt)):
+    with planning_for(
+        pair,
+        owned_target=saved_owned_token_target(attempt),
+        claim_mode=saved_claim_mode(attempt.enhancement),
+    ):
         return _selected_worker_preflight(attempt, cached_preflight)
 
 

@@ -303,3 +303,34 @@ def test_polishing_cannot_take_slots_needed_for_a_substantive_scoped_repair():
     assert (
         b["maximum_calls"] - b["section_copy_reserve"] >= 6
     )  # read, repair, summary and their audits
+
+
+def test_editorial_only_retry_plans_a_draft_and_audit():
+    from dataclasses import replace
+
+    from apps.legislation.enhancements.claim_schedule import unfinished_budget
+    from apps.legislation.enhancements.financial_claims import fingerprint
+
+    plan = replace(
+        fixture(1),
+        source_manifest={
+            "budget": dict(
+                maximum_calls=12,
+                maximum_input=12000,
+                maximum_output=1200,
+                maximum_request_output=100,
+            )
+        },
+    )
+    claim = {"text": "Schools must report.", "evidence": ["src_0001:p0001.1"]}
+    budget = unfinished_budget(
+        plan,
+        {
+            "summary": [{"text": "Schools must report."}],
+            "accepted": [claim],
+            "reference_pending": [fingerprint(claim)],
+        },
+    )
+    assert budget["first_read_batches"] == 0
+    assert budget["planned_calls"] == 2
+    assert budget["maximum_calls"] == 4

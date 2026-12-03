@@ -7,6 +7,7 @@ from django.utils.html import strip_tags
 from apps.legislation.enhancements.shared import (
     _reader_result_valid,
     _source_first_inputs,
+    preferred_publications,
     source_compatible,
     validation_key,
 )
@@ -137,7 +138,9 @@ def _enhanced_cards(bills):
             validity = dict(
                 BillProcessingCache.objects.filter(
                     pk__in=[
-                        validation_key(row) for row in rows if row.status == "succeeded"
+                        validation_key(row)
+                        for row in rows
+                        if status in ("succeeded", "claim_partial")
                     ]
                 ).values_list("pk", "result_json")
             )
@@ -166,7 +169,7 @@ def _enhanced_cards(bills):
                     if not valid:
                         continue
                 chosen[bill.pk] = row
-    return chosen
+    return preferred_publications(chosen)
 
 
 def add_card_summaries(rows):
@@ -174,7 +177,13 @@ def add_card_summaries(rows):
         return rows
     targets = {row["bill"]["id"]: row["bill"] for row in rows}
     candidates = BillEnhancement.objects.filter(
-        bill_id=OuterRef("pk"), status__in=("pending", "running", "succeeded")
+        Q(status__in=("pending", "running", "succeeded"))
+        | Q(
+            published_attempt__isnull=False,
+            result_completeness="partial",
+            source_manifest_json__execution_settings__claim_contract="claims-1",
+        ),
+        bill_id=OuterRef("pk"),
     )
     bills = list(
         Bill.objects.filter(pk__in=targets)

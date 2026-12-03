@@ -11,7 +11,7 @@ from jsonschema import ValidationError
 
 from .citations import combine_usage
 from .diagnostics import SOURCE_REVIEW_REPAIR_CODES, validation_diagnostic
-from .model_selection import owned_token_target, reasoning_effort
+from .model_selection import claim_reader_enabled, owned_token_target, reasoning_effort
 from .model_selection import target as planning_target
 from .providers.base import ProviderError, ProviderResult, ProviderUsage
 from .reader_citations import (
@@ -89,7 +89,7 @@ def reader_execution_settings():
         "reader_execution_version": 17,
         **(
             {"claim_contract": "claims-1", "claim_review_revision": 10}
-            if settings.LLM_CLAIM_READER_ENABLED
+            if claim_reader_enabled()
             else {}
         ),
         "context_planner_version": CONTEXT_PLANNER_VERSION,
@@ -220,7 +220,7 @@ def build_reader_preflight(
     from .types import EnhancementPreflight
 
     worker_guard = reader_input_guard(document.bill)
-    claim_mode = settings.LLM_CLAIM_READER_ENABLED
+    claim_mode = claim_reader_enabled()
     if claim_mode:
         reuse_publication = False  # Old prose did not go through the claim auditor.
     contract = reader_contract(document)

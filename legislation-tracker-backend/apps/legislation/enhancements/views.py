@@ -18,6 +18,7 @@ from .model_selection import (
     credential_target,
     planning_for,
     reasoning_effort,
+    saved_claim_mode,
     saved_owned_token_target,
 )
 from .prompts import TRUNCATED_COVERAGE_NOTICE
@@ -221,7 +222,11 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
             and not rerun
             and (not continuation or paused.enhancement_id == continuation.pk)
         ):
-            with planning_for(pair, owned_target=saved_owned_token_target(paused)):
+            with planning_for(
+                pair,
+                owned_target=saved_owned_token_target(paused),
+                claim_mode=saved_claim_mode(paused.enhancement),
+            ):
                 try:
                     candidate = build_enhancement_preflight(
                         bill, reuse_publication=reuse_publication

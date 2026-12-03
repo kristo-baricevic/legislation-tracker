@@ -448,3 +448,142 @@ def test_confirm_partial_retry_and_read_shared_publication(
         ]
         assert result["summary"] and len(result["source_review"]["policy_changes"]) == 3
         assert model.extracted == [key]
+
+
+@pytest.mark.parametrize(
+    "bad", ["The bill reduces risk \U0004e7c3.", "The bill reduces risk by"]
+)
+def test_malformed_claim_summary_revised_and_saved_copy_rejected(bad):
+    from jsonschema import ValidationError
+
+    class BrokenDraft(OfflineModel):
+        def enhance_bill(self, *, request, **kwargs):
+            result = super().enhance_bill(request=request, **kwargs)
+            envelope = request.request_envelope
+            if (
+                envelope["claim_stage"] == "summary"
+                and "revision" not in envelope["source_packet"]
+            ):
+                result.output["sentences"][0]["text"] = bad
+            return result
+
+    plan = fixture(1)
+    result = run(plan, BrokenDraft())
+    assert result["summary"][0]["text"] == "The agencies must report their findings."
+    result["summary"][0]["text"] = bad
+    result["claim_inventory"]["summary"][0]["text"] = bad
+    with pytest.raises(ValidationError):
+        ce.validate_saved(result, plan.source_snapshot)
+
+
+def test_split_repair_audit_preserves_verified_owner():
+    from apps.legislation.enhancements.claim_coverage import review_batch
+
+    evidence = {"one": "An agency shall report.", "two": "Annual reports are public."}
+    prior = dict(
+        owner="one", title="Report", text=evidence["one"], money=None, evidence=["one"]
+    )
+    halves = []
+
+    def send(stage, packet):
+        if stage == "repair":
+            return {"claims": []}
+        halves.extend(ce.audit_partitions(packet))
+        return None
+
+    review_batch(evidence, list(evidence), send, [prior], {}, repairing=True)
+    left, right = halves
+    assert [row["owner"] for row in left["already_verified"]] == ["one"]
+    assert right["already_verified"] == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_worker_keeps_confirmed_reader_mode_after_flag_change(
+    source_bill, enhancement_owner, enhancement_settings, settings, confirmed
+):
+    from apps.legislation.tasks import _worker_preflight
+    from apps.legislation.tests.test_enhancement_tasks import _pending_attempt
+    from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
+
+    install_reader(source_bill, count=0)
+    with enhancement_settings:
+        settings.LLM_CLAIM_READER_ENABLED = confirmed
+        attempt = _pending_attempt(enhancement_owner, source_bill)
+        settings.LLM_CLAIM_READER_ENABLED = not confirmed
+        plan, _, failure = _worker_preflight(attempt)
+        assert failure is None
+        assert plan.request_fingerprint == attempt.enhancement.request_fingerprint
+        assert _worker_preflight(attempt, cached_preflight=plan)[2] is None
+
+        from rest_framework.test import APIClient
+        from apps.legislation.tests.test_large_bill_staged_flow import _confirmation
+
+        attempt.status = "paused"
+        attempt.save(update_fields=["status"])
+        attempt.enhancement.status = "paused"
+        attempt.enhancement.save(update_fields=["status"])
+        client = APIClient()
+        client.force_authenticate(enhancement_owner)
+        resumed = _confirmation(client, source_bill, attempt.enhancement_id)
+        assert resumed.sequence == attempt.sequence + 1
+        assert _worker_preflight(resumed)[2] is None
+
+
+@pytest.mark.django_db
+def test_dashboard_and_bill_select_same_verified_reference_upgrade(
+    source_bill, enhancement_owner, enhancement_settings, settings
+):
+    from apps.accounts.dashboard_bill_cards import add_card_summaries
+    from apps.legislation.enhancements.shared import shared_enhancement
+    from apps.legislation.tests.test_enhancement_tasks import _pending_attempt
+    from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
+
+    settings.LLM_CLAIM_READER_ENABLED = True
+    install_reader(source_bill, count=0)
+    from apps.legislation.tasks import _worker_preflight
+
+    doc = source_bill.documents.get()
+    doc.extracted_text = (
+        "(a) Schools must file reports.\n(b) Cities must publish budgets."
+    )
+    doc.save()
+    with enhancement_settings:
+        attempt = _pending_attempt(enhancement_owner, source_bill)
+        plan, _, failure = _worker_preflight(attempt)
+        assert failure is None
+    inventory = run(plan, OfflineModel())["claim_inventory"]
+    claims = inventory["accepted"]
+    for claim in claims:
+        claim["title"] = "Duty under section 123(a)"
+    key = ce.fingerprint(claims[0])
+    sentence = {"text": "The agencies must report.", "claim_ids": [key]}
+    inputs = (plan.source_snapshot, claims, [], inventory["checked"], [sentence])
+    old = attempt.enhancement
+    old.source_snapshot_json = plan.source_snapshot
+    old.result_json = ce.project(*inputs)
+    old.status = "succeeded"
+    old.result_completeness = "complete"
+    old.save()
+    old_id = old.pk
+
+    old.pk = None
+    old.rerun_after = old_id
+    old.result_json = ce.project(
+        *inputs,
+        reference_edits={
+            key: {
+                "title": "Reporting duty",
+                "text": claims[0]["text"],
+                "evidence": claims[0]["evidence"],
+            }
+        },
+    )
+    assert len(old.result_json["claim_inventory"]["reference_pending"]) == 1
+    old.result_completeness = "partial"
+    old.published_attempt = attempt
+    old.save()
+    assert shared_enhancement(source_bill).pk == old.pk
+    card = add_card_summaries([{"bill": {"id": source_bill.pk}}])[0]["bill"]
+    assert card["enhancement_id"] == old.pk
+    assert card["card_summary"] == sentence["text"]

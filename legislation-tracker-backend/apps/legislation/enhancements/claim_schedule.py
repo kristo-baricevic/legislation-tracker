@@ -67,7 +67,7 @@ def unfinished_budget(plan, inventory):
     return {
         **budget,
         "maximum_calls": maximum,
-        "planned_calls": min(maximum, 2 * n + summary),
+        "planned_calls": min(maximum, 2 * (n + int(needs_summary) + edits)),
         "maximum_input": min(
             budget["maximum_input"],
             maximum * ceil(budget["maximum_input"] / budget["maximum_calls"]),

@@ -19,6 +19,7 @@ from .financial_claims import (
     validate_intermediate,
 )
 from .providers.base import ProviderError, ProviderResult, ProviderUsage
+from .reader_targets import valid_summary_prose
 from .reader_capacity import fits
 from .reader_citations import citation_passages
 from .reference_copy import needs_reference, verified_reference_copy
@@ -459,6 +460,8 @@ def project(
         selected = sentence.get("evidence", refs)
         if not selected or set(selected) - set(refs):
             raise output_error("reader_coverage_incomplete", ["summary"])
+        if not valid_summary_prose(sentence["text"]):
+            raise output_error("reader_target_invalid", ["summary", len(summary), "text"])
         summary.append({"text": sentence["text"], "source_quotes": quotes(selected)})
     return {
         "schema_version": "1.4",
@@ -1496,7 +1499,7 @@ def summary_prose(text, claim_ids, source_texts):
         return "" if ids <= cited and ids.isdisjoint(source_ids) else match[0]
 
     clean = _SUMMARY_NOTE.sub(strip_note, text).strip()
-    if not clean or set(_CLAIM_ID.findall(clean)) - source_ids:
+    if not valid_summary_prose(clean) or set(_CLAIM_ID.findall(clean)) - source_ids:
         return None  # Ambiguous inline identifier: ask for prose, never guess what to delete.
     return clean
 

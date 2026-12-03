@@ -10,7 +10,7 @@ from django.conf import settings
 from apps.legislation.models import BillDocument
 
 from .citations import compact_source_text
-from .model_selection import owned_token_target, reasoning_effort
+from .model_selection import claim_reader_enabled, owned_token_target, reasoning_effort
 from .model_selection import target as planning_target
 from .prompts import DEVELOPER_INSTRUCTIONS, PROMPT_VERSION, SOURCE_PACKET_VERSION
 from .schema import OUTPUT_SCHEMA_VERSION, PROVIDER_OUTPUT_SCHEMA
@@ -280,7 +280,7 @@ def build_document_preflight(
         )
     from .reader_targets import reader_contract
 
-    if settings.LLM_CLAIM_READER_ENABLED or reader_contract(document):
+    if claim_reader_enabled() or reader_contract(document):
         from .reader_batches import build_reader_preflight
 
         return build_reader_preflight(document, reuse_publication=reuse_publication)

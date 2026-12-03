@@ -143,6 +143,7 @@ def review_batch(
         cid = fingerprint(c)
         edit = (reference_edits or {}).get(cid, {})
         shown[key] = dict(
+            owner=c["owner"],
             title=edit.get("title", c["title"]),
             text=edit.get("text", (reader_copy or {}).get(cid, c["text"])),
             evidence=edit.get("evidence", c["evidence"]),

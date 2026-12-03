@@ -14,6 +14,7 @@ from .dispatch import request_enhancement_dispatch
 from .model_selection import (
     credential_target,
     planning_for,
+    saved_claim_mode,
     saved_owned_token_target,
     selectable,
 )
@@ -231,11 +232,13 @@ def _require_current_validation(credential: LLMCredential) -> None:
 
 
 def _build_locked_preflight(
-    bill_id: int, credential, *, owned_target=None, reuse_publication=True
+    bill_id: int, credential, *, owned_target=None, claim_mode=None, reuse_publication=True
 ):
     bill = Bill.objects.select_for_update().get(pk=bill_id)
     try:
-        with planning_for(credential_target(credential), owned_target=owned_target):
+        with planning_for(
+            credential_target(credential), owned_target=owned_target, claim_mode=claim_mode
+        ):
             return bill, build_enhancement_preflight(
                 bill, reuse_publication=reuse_publication
             )
@@ -436,15 +439,14 @@ def retry_enhancement_attempt(
         latest = enhancement.attempts.order_by("-sequence").first()
         if reader_reconciliation_required(latest):
             raise EnhancementServiceError("reconciliation_required")
-        owned_target = (
-            saved_owned_token_target(latest)
-            if latest and latest.status == "paused"
-            else None
-        )
+        paused = latest and latest.status == "paused"
+        claim_mode = saved_claim_mode(enhancement) if paused else None
+        owned_target = saved_owned_token_target(latest) if paused else None
         _, preflight = _build_locked_preflight(
             locked_bill.pk,
             credential,
             owned_target=owned_target,
+            claim_mode=claim_mode,
             reuse_publication=not enhancement.rerun_after,
         )
         base_fingerprint = preflight.request_fingerprint
@@ -457,7 +459,9 @@ def retry_enhancement_attempt(
             raise EnhancementServiceError("preflight_changed")
         reused_result = reusable_publication(enhancement, credential)
         if reused_result:
-            with planning_for(credential_target(credential), owned_target=owned_target):
+            with planning_for(
+                credential_target(credential), owned_target=owned_target, claim_mode=claim_mode
+            ):
                 preflight = build_enhancement_preflight(
                     locked_bill, reuse_result=reused_result
                 )
@@ -481,7 +485,9 @@ def retry_enhancement_attempt(
         if not retry_allowed(latest):
             raise EnhancementServiceError("retry_not_allowed")
 
-        with planning_for(credential_target(credential), owned_target=owned_target):
+        with planning_for(
+            credential_target(credential), owned_target=owned_target, claim_mode=claim_mode
+        ):
             attempt = _create_attempt(
                 enhancement=enhancement,
                 credential=credential,

@@ -192,6 +192,18 @@ def snapshot_targets(sources):
     return [target for source in sources for target in source.get("reader_targets", [])]
 
 
+def valid_summary_prose(text):
+    return (
+        isinstance(text, str)
+        and any(ch.isalpha() for ch in text)
+        and not any(
+            unicodedata.category(ch) in {"Cn", "Cs"} or ch == "\ufffd" for ch in text
+        )
+        and re.search(r"""[.!?]["'”’)}\]]*\s*$""", text) is not None
+        and not re.search(r"\b(?:src_\d{4,}|p\d{4,})\b|\[\[", text)
+    )
+
+
 def validate_reader_explanations(output, targets, sources):
     from .schema import _validate_snapshot
 
@@ -228,15 +240,7 @@ def validate_reader_explanations(output, targets, sources):
         raise output_error("reader_coverage_incomplete", ["explanations"])
     for index, item in enumerate(output["summary"]):
         text = item["text"]
-        if (
-            not any(ch.isalpha() for ch in text)
-            or any(
-                unicodedata.category(ch) in {"Cn", "Cs"} or ch == "\ufffd"
-                for ch in text
-            )
-            or not re.search(r"""[.!?]["'”’)}\]]*\s*$""", text)
-            or re.search(r"\b(?:src_\d{4,}|p\d{4,})\b|\[\[", text)
-        ):
+        if not valid_summary_prose(text):
             raise output_error("reader_target_invalid", ["summary", index, "text"])
         _validate_quotes(item, source_map, ["summary", index])
     if (
