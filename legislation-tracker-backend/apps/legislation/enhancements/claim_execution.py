@@ -511,6 +511,8 @@ def project(
 
 def validate_saved(value, sources):
     data = value.get("claim_inventory", {})
+    if not isinstance(data, dict):
+        raise output_error("reader_coverage_incomplete", ["claim_inventory"])
     expected = project(
         sources,
         data.get("accepted", []),

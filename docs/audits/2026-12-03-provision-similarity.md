@@ -6,8 +6,8 @@ The old and new methods used the same frozen ordinary candidates, CRS evidence, 
 |---|---:|---:|
 | Manually reviewed useful pairs (random CRS sample) | 2/41 | 41/41 |
 | Manually reviewed useful pairs (cutoff-band sample) | 10/10 | 10/10 |
-| CRS-related pairs with distinct titles and purposes | 196/1,882 | 1,829/1,882 |
-| CRS-identical pairs | 1,692/1,767 | 1,762/1,767 |
+| CRS-related pairs with distinct titles and purposes | 196/1,882 | 1,828/1,882 |
+| CRS-identical pairs | 1,691/1,767 | 1,762/1,767 |
 | Known different-policy pairs incorrectly returned (development) | 1/28 | 1/28 |
 | Known different-policy pairs incorrectly returned (holdout) | 2/33 | 2/33 |
 

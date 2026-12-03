@@ -1338,11 +1338,19 @@ def _finish_enhancement_attempt(
                 attempt_status = BillEnhancementAttempt.Status.FAILED
                 failure_category = publication_failure or "outcome_unknown"
                 result_json = None
+        def improves_claim_reader(candidate, *, allow_equal=False):
+            from .enhancements.claim_execution import improves_publication
+            from .enhancements.shared import _reader_result_valid
+
+            prior = enhancement.result_json if enhancement.published_attempt_id else None
+            if prior and enhancement.published_attempt_id != attempt.pk and not _reader_result_valid(enhancement):
+                prior = None
+            return improves_publication(prior, candidate, allow_equal=allow_equal)
+
         if milestone:
             if not result_json or attempt_status != BillEnhancementAttempt.Status.SUCCEEDED:
                 return False
-            from .enhancements.claim_execution import improves_publication
-            if improves_publication(enhancement.result_json,result_json):
+            if improves_claim_reader(result_json):
                 attempt.result_json=result_json
                 attempt.save(update_fields=["result_json","updated_at"])
                 enhancement.published_attempt=attempt
@@ -1415,12 +1423,7 @@ def _finish_enhancement_attempt(
             and result_json.get("claim_contract") == "claims-1"
             and attempt_status == BillEnhancementAttempt.Status.SUCCEEDED
         ):
-            from .enhancements.claim_execution import improves_publication
-
-            prior = (
-                enhancement.result_json if enhancement.published_attempt_id else None
-            )
-            if improves_publication(prior, result_json, allow_equal=enhancement.published_attempt_id==attempt.pk):
+            if improves_claim_reader(result_json, allow_equal=enhancement.published_attempt_id == attempt.pk):
                 enhancement.published_attempt = enhancement.successful_attempt = attempt
                 enhancement.result_json = result_json
                 enhancement.result_completeness = (

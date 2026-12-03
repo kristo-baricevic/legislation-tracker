@@ -519,6 +519,48 @@ def test_saved_reader_rechecks_summary_approved_before_punctuation_fix():
     assert saved.public_preview == ""
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize("old_inventory", [None, {"gaps": [{"invalid": "not a passage ID"}]}])
+def test_invalid_partial_gets_an_executable_full_retry(
+    source_bill, enhancement_owner, enhancement_settings, settings, monkeypatch, old_inventory
+):
+    from rest_framework.test import APIClient
+
+    from apps.legislation.models import BillEnhancement
+    from apps.legislation.tasks import run_bill_enhancement_attempt
+    from apps.legislation.tests.test_large_bill_staged_flow import _confirmation
+    from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
+
+    settings.LLM_CLAIM_READER_ENABLED = True
+    settings.LLM_READER_CALLS_PER_DELIVERY = 100
+    monkeypatch.setattr("apps.legislation.tasks.dispatch_bill_enhancement_attempts.delay", lambda: None)
+    monkeypatch.setattr("apps.legislation.tasks.get_provider", lambda *_: OfflineModel())
+    install_reader(source_bill, count=0)
+    client = APIClient()
+    client.force_authenticate(enhancement_owner)
+    url = f"/api/bills/{source_bill.pk}/enhancements/estimate/"
+    with enhancement_settings:
+        _valid_credential(enhancement_owner)
+        full_budget = client.get(url).data["aggregate_budget"]
+        first = _confirmation(client, source_bill)
+        first.status = "succeeded"
+        first.save(update_fields=["status"])
+        BillEnhancement.objects.filter(pk=first.enhancement_id).update(
+            status="succeeded", result_completeness="partial", published_attempt_id=first.pk,
+            result_json={
+                "schema_version": "1.4", "claim_contract": "claims-1",
+                "claim_inventory": old_inventory,
+            },
+        )
+        assert client.get(url).data["aggregate_budget"] == full_budget
+        retry = _confirmation(client, source_bill, first.enhancement_id)
+        assert not retry.execution_config.get("unfinished_only")
+        assert run_bill_enhancement_attempt(retry.pk, retry.dispatch_token)["status"] == "succeeded"
+        publication = BillEnhancement.objects.get(pk=first.enhancement_id)
+        assert publication.published_attempt_id == retry.pk
+        assert publication.result_json["summary"]
+
+
 def test_split_repair_audit_preserves_verified_owner():
     from apps.legislation.enhancements.claim_coverage import review_batch
 

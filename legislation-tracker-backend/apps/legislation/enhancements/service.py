@@ -164,6 +164,22 @@ def has_unfinished_parts(saved) -> bool:
     return False
 
 
+def reusable_claim_inventory(saved):
+    """Only budget unfinished work when the worker can reuse the publication."""
+    from .shared import _reader_result_valid
+
+    if (
+        saved
+        and saved.published_attempt_id
+        and saved.result_completeness == "partial"
+        and isinstance(saved.result_json, dict)
+        and saved.result_json.get("claim_contract") == "claims-1"
+        and _reader_result_valid(saved)
+    ):
+        return saved.result_json["claim_inventory"]
+    return None
+
+
 def retry_allowed(attempt: BillEnhancementAttempt | None) -> bool:
     if attempt is None:
         return False
@@ -516,17 +532,13 @@ def retry_enhancement_attempt(
                 preflight = build_enhancement_preflight(
                     locked_bill, reuse_result=reused_result
                 )
-        if (
-            enhancement.result_completeness == "partial"
-            and (enhancement.result_json or {}).get("claim_contract") == "claims-1"
-        ):
+        inventory = reusable_claim_inventory(enhancement)
+        if inventory is not None:
             from .claim_schedule import apply_budget, unfinished_budget
 
             preflight = apply_budget(
                 preflight,
-                unfinished_budget(
-                    preflight, enhancement.result_json["claim_inventory"]
-                ),
+                unfinished_budget(preflight, inventory),
             )
         _validate_confirmation(preflight, credential, confirmed)
         _require_current_validation(credential)
@@ -549,10 +561,7 @@ def retry_enhancement_attempt(
                 approved_request_fingerprint=preflight.request_fingerprint,
                 reused_result=reused_result,
             )
-            if (
-                enhancement.result_completeness == "partial"
-                and (enhancement.result_json or {}).get("claim_contract") == "claims-1"
-            ):
+            if inventory is not None:
                 attempt.execution_config = {
                     **attempt.execution_config,
                     "unfinished_only": True,

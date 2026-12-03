@@ -31,6 +31,7 @@ from .service import (
     reader_reconciliation_required,
     retry_allowed,
     retry_enhancement_attempt,
+    reusable_claim_inventory,
     reusable_publication,
 )
 from .shared import shared_enhancement, source_compatible
@@ -307,17 +308,13 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
         if reused and not rerun:
             with planning_for(credential_target(credential)):
                 preflight = build_enhancement_preflight(bill, reuse_result=reused)
-        if (
-            not rerun
-            and matching
-            and matching.result_completeness == "partial"
-            and (matching.result_json or {}).get("claim_contract") == "claims-1"
-        ):
+        inventory = None if rerun else reusable_claim_inventory(matching)
+        if inventory is not None:
             from .claim_schedule import apply_budget, unfinished_budget
 
             preflight = apply_budget(
                 preflight,
-                unfinished_budget(preflight, matching.result_json["claim_inventory"]),
+                unfinished_budget(preflight, inventory),
             )
         from .model_capabilities import resolve_capabilities
         from .openrouter_catalog import zero_price
