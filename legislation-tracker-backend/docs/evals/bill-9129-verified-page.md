@@ -25,6 +25,7 @@ Source tooltip: 8 bill passages.
 > The Labor Secretary must receive, investigate, and try to resolve complaints about interference with vacation rights or retaliation. The bill requires the same complaint-handling process used for Fair Labor Standards Act minimum-wage and overtime complaints.
 
 Source tooltip: 6 bill passages.
+
 ## Claims by workers in presidential offices (page 10)
 
 > For workers in presidential offices covered by federal civil-rights workplace protections, the President, the Merit Systems Protection Board, or an individual could use the same powers, remedies, and procedures for a vacation-rights claim as for a claim under those protections.
@@ -48,4 +49,3 @@ Source tooltip: 2 bill passages.
 > A worker who first follows the bill’s procedures for bringing an individual claim may sue a State official in that official’s government role to stop an unlawful practice. The court may award the winning party costs, but this route provides injunctive relief rather than a damages award.
 
 Source tooltip: 6 bill passages.
-
