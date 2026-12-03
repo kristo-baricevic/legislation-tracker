@@ -114,6 +114,10 @@ def test_usc_lookup_names_the_referenced_law_not_a_same_numbered_local_clause():
     )
     assert any("FAMILY AND MEDICAL LEAVE" in v.upper() for v in ctx.values())
     assert not heading_context("section 5 and chapter 63 of this Act")
+    for provision in ("chapter 63", "section 6301"):
+        assert not heading_context(f"{provision} of title 5 of this Act")
+        assert not heading_context(f"{provision} of title 5 of the State Code")
+        assert heading_context(f"{provision} of title 5 of the United States Code")
 
 
 def test_rewriting_an_existing_clause_does_not_send_unrelated_neighboring_definitions():

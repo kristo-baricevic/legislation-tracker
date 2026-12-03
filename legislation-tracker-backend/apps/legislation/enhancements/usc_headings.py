@@ -6,15 +6,17 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+# Numbered titles also exist in the bill itself and in other codes.
+_US_CODE_TITLE = r"(?=\s*(?:,\s*|of\s+(?:the\s+)?)United States Code\b)"
 _CHAPTER = re.compile(
-    r"\b(?:subchapter\s+([IVXLC]+)\s+of\s+)?chapter\s+(\d+[a-z]?)\s+of\s+title\s+(\d+)\b",
+    r"\b(?:subchapter\s+([IVXLC]+)\s+of\s+)?chapter\s+(\d+[a-z]?)\s+of\s+title\s+(\d+)\b" + _US_CODE_TITLE,
     re.I,
 )
 _SECTION = re.compile(
     r"\b(\d+)\s+U\.?\s*S\.?\s*C\.?\s*§?\s*(\d+[a-z]*(?:[-–]\w+)*)\b", re.I
 )
 _LONG_SECTION = re.compile(
-    r"\bsection\s+(\d+[a-z]*(?:[-–]\w+)*)(?:\(\w+\))*\s+of\s+title\s+(\d+)\b", re.I
+    r"\bsection\s+(\d+[a-z]*(?:[-–]\w+)*)(?:\(\w+\))*\s+of\s+title\s+(\d+)\b" + _US_CODE_TITLE, re.I
 )
 
 
