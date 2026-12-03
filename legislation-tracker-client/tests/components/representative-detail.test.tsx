@@ -1,9 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import RepresentativeDetailPage from "@/app/representatives/[id]/page";
-import { FollowedTopicsProvider } from "@/app/components/FollowedTopics";
 import { getRecordedVotes } from "@/lib/legislator-profile";
 const route = vi.hoisted(() => ({ query: "congress=119" }));
 import {
@@ -46,10 +45,12 @@ vi.mock("@/lib/api", () => ({
 
 describe("RepresentativeDetailPage", () => {
   it("renders the same followed topic link as the cards without opening a tooltip", async () => {
-    render(<FollowedTopicsProvider ids={[9]}><RepresentativeDetailPage /></FollowedTopicsProvider>);
+    vi.mocked(getMyTracking).mockResolvedValue({ bills: [], legislators: [], is_staff: false,
+      topics: [{ id: 1, topic: { id: 9, name: "Education", slug: "education" }, created_at: "2026-01-01" }] });
+    render(<RepresentativeDetailPage />);
     const topic = await screen.findByRole("link", { name: "Education" });
     expect(topic).toHaveAttribute("href", "/bills?topic_id=9");
-    expect(topic).toHaveAttribute("data-followed-topic", "true");
+    await waitFor(() => expect(topic).toHaveAttribute("data-followed-topic", "true"));
     await userEvent.hover(topic);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });

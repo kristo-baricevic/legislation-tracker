@@ -17,6 +17,7 @@ import deck from "../../components/bill-deck.module.css";
 import styles from "./representative-page.module.css";
 import RepresentativeResearch from "../../components/RepresentativeResearch";
 import TrackRepresentativeButton from "../../components/TrackRepresentativeButton";
+import { FollowedTopicsProvider } from "../../components/FollowedTopics";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useUrlTab, representativeTabs, representativeTabKey } from "@/lib/use-url-tab";
@@ -102,6 +103,7 @@ function FullVotes({ scope }: { scope: ProfileScope }) {
 }
 
 function RepresentativeDetailContent() {
+  const [followedTopicIds, setFollowedTopicIds] = useState<number[]>([]);
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const representativeId = Number(params.id);
@@ -304,7 +306,7 @@ function RepresentativeDetailContent() {
 
   const name = (representative?.name ?? "").replace(/^(Rep\.|Sen\.)\s*/, "").replace(/\s*\[.*\]$/, "").replace(/^([^,]+),\s*(.+)$/, "$2 $1");
   const portrait = research?.portrait?.url || representative?.image_url;
-  return <main className={styles.page}>
+  return <FollowedTopicsProvider ids={followedTopicIds}><main className={styles.page}>
     <LoadingSpinner centered active={loading} label="Loading representative…" />
     {error && <p role="alert">{error} <button onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
     {!loading && representative && <>
@@ -312,7 +314,7 @@ function RepresentativeDetailContent() {
         <div className={styles.avatar}><AvatarPortrait name={name} photo={portrait} /></div>
         <div><h1>{name}</h1><div className={styles.badges}><span>{({D:"Democrat",R:"Republican",I:"Independent"} as Record<string,string>)[representative.party] || representative.party}</span><span>{representative.state}{representative.district ? ` · District ${representative.district}` : ""}</span><span>{representative.chamber === "senate" ? "Senate" : "House"}</span></div></div>
         <div className={styles.actions}>
-          <TrackRepresentativeButton key={representative.id} representativeId={representative.id} />
+          <TrackRepresentativeButton key={representative.id} representativeId={representative.id} onFollowedTopics={setFollowedTopicIds} />
           <RepresentativeResearch representativeId={representative.id} cardName={name} onResearch={setResearch} />
         </div>
       </header>
@@ -341,7 +343,7 @@ function RepresentativeDetailContent() {
         {name === "Committees" && <section><h2>Committees</h2>{committees.length ? <ul className={styles.committees}>{committees.map(membership => <li key={`${membership.committee.id}-${membership.congress}`}><strong>{membership.committee.name}</strong><span>{membership.role.replaceAll("_", " ")}{!membership.is_current ? " · Former" : ""}</span></li>)}</ul> : <p className={styles.note}>No committee assignments available.</p>}{historyHasMore.committees && <div className={styles.pagination}><button disabled={historyLoading.committees} onClick={() => void loadMoreHistory("committees")}>Load more committees</button></div>}</section>}
       </div>)}
     </>}
-  </main>;
+  </main></FollowedTopicsProvider>;
 }
 
 function ScopedRepresentativeDetail() {

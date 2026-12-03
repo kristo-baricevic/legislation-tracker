@@ -2,6 +2,7 @@
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 
 import { Suspense, useEffect, useRef, useState } from "react";
+import { FollowedTopicsProvider } from "../../components/FollowedTopics";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -41,6 +42,7 @@ function BillDetailInner({ routeId }: { routeId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hasAccount, setHasAccount] = useState(false);
+  const [followedTopicIds, setFollowedTopicIds] = useState<number[]>([]);
   const [isTracked, setIsTracked] = useState(false);
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingReady, setTrackingReady] = useState(false);
@@ -164,13 +166,14 @@ function BillDetailInner({ routeId }: { routeId: string }) {
         if (cancelled) return;
         const signedIn = Boolean(session);
         setHasAccount(signedIn);
-        if (!signedIn || Number.isNaN(id)) return;
+        if (!signedIn || Number.isNaN(id)) { setFollowedTopicIds([]); return; }
         const saved = peekDashboardValue<TrackingSummary>("tracking");
         void (saved ? Promise.resolve(saved) : getMyTracking({membershipOnly: true}))
           .then((summary) => {
             if (!cancelled) {
               setIsTracked(summary.bills.some((item) => item.bill.id === id));
               setTrackingReady(true);
+              setFollowedTopicIds(summary.topics?.map(item => item.topic.id) ?? []);
             }
           })
           .catch((e) => {
@@ -470,7 +473,7 @@ function BillDetailInner({ routeId }: { routeId: string }) {
       </div>
     );
   }
-  return <><LoadingSpinner centered active={loading} label="Loading bill…" />{renderContent()}</>;
+  return <FollowedTopicsProvider ids={followedTopicIds}><LoadingSpinner centered active={loading} label="Loading bill…" />{renderContent()}</FollowedTopicsProvider>;
 
 }
 

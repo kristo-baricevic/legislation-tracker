@@ -26,6 +26,8 @@ def test_unfinished_retry_uses_work_items_not_partial_label_or_old_disputes():
         return has_unfinished_parts(saved)
 
     assert not check()
+    assert not check(gaps=[{"invalid": "not a passage ID"}])
+    assert not check(reference_pending=None, copy_pending=[key])
     assert not check(copy_pending=["obsolete"], reference_feedback={key: "old dispute"})
     assert not check(accepted=[], summary=[])
     assert not check(copy_pending=[key], duplicate_of={key: "another"})
@@ -51,6 +53,9 @@ def test_source_first_retry_requires_a_schedulable_unresolved_provision():
         result_json={"provisions": rows},
     )
     assert not has_unfinished_parts(saved)
+    saved.result_json["provisions"] = None
+    assert not has_unfinished_parts(saved)
+    saved.result_json["provisions"] = rows
     rows.append(
         {
             "unit_id": "c",
@@ -410,7 +415,14 @@ def test_interrupted_repair_rechecks_summary_against_recovered_claims():
     checkpoints = []
     repair.publish_progress = checkpoints.append
     with pytest.raises(RuntimeError, match="stopped before synthesis"):
-        execute(plan, repair, None, lambda *_: None, summary_from=original, recover_gaps=True)
+        execute(
+            plan,
+            repair,
+            None,
+            lambda *_: None,
+            summary_from=original,
+            recover_gaps=True,
+        )
     saved = checkpoints[-1]
     assert improves_publication(original, saved)
     assert not saved["coverage_gaps"]
@@ -419,7 +431,9 @@ def test_interrupted_repair_rechecks_summary_against_recovered_claims():
 
     resume = CoverageModel()
     resume.attempt.sequence = 3
-    result = execute(plan, resume, None, lambda *_: None, summary_from=saved, recover_gaps=True).output
+    result = execute(
+        plan, resume, None, lambda *_: None, summary_from=saved, recover_gaps=True
+    ).output
     assert ("summary", []) in resume.events
     assert not resume.extracted
     assert len(result["summary"][0]["source_quotes"]) == 3

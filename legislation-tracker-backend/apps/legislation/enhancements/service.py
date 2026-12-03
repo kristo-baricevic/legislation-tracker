@@ -130,12 +130,27 @@ def has_unfinished_parts(saved) -> bool:
         inventory = result.get("claim_inventory")
         if not isinstance(inventory, dict):
             return False
+        # Do not offer a targeted retry when a saved work list is malformed.
+        for field in ("gaps", "copy_pending", "reference_pending"):
+            ids = inventory.get(field, [])
+            if not isinstance(ids, list) or not all(
+                isinstance(k, str) and k for k in ids
+            ):
+                return False
+        if not isinstance(inventory.get("accepted", []), list) or not isinstance(
+            inventory.get("duplicate_of", {}), dict
+        ):
+            return False
         gaps, summary, pending = unfinished_claim_work(inventory)
         return bool(gaps or summary or any(pending.values()))
     if saved.output_schema_version == "2.0-source-first":
+        rows = result.get("provisions")
+        if not isinstance(rows, list):
+            return False
         return any(
             row.get("status") == "unresolved"
             and row.get("unit_id")
+            and isinstance(row.get("unresolved_reason"), str)
             and row.get("unresolved_reason")
             not in {
                 "source_context_unresolved",
@@ -143,7 +158,7 @@ def has_unfinished_parts(saved) -> bool:
                 "input_limit",
                 "output_limit",
             }
-            for row in result.get("provisions", [])
+            for row in rows
             if isinstance(row, dict)
         )
     return False
@@ -259,12 +274,19 @@ def _require_current_validation(credential: LLMCredential) -> None:
 
 
 def _build_locked_preflight(
-    bill_id: int, credential, *, owned_target=None, claim_mode=None, reuse_publication=True
+    bill_id: int,
+    credential,
+    *,
+    owned_target=None,
+    claim_mode=None,
+    reuse_publication=True,
 ):
     bill = Bill.objects.select_for_update().get(pk=bill_id)
     try:
         with planning_for(
-            credential_target(credential), owned_target=owned_target, claim_mode=claim_mode
+            credential_target(credential),
+            owned_target=owned_target,
+            claim_mode=claim_mode,
         ):
             return bill, build_enhancement_preflight(
                 bill, reuse_publication=reuse_publication
@@ -487,7 +509,9 @@ def retry_enhancement_attempt(
         reused_result = reusable_publication(enhancement, credential)
         if reused_result:
             with planning_for(
-                credential_target(credential), owned_target=owned_target, claim_mode=claim_mode
+                credential_target(credential),
+                owned_target=owned_target,
+                claim_mode=claim_mode,
             ):
                 preflight = build_enhancement_preflight(
                     locked_bill, reuse_result=reused_result
@@ -513,7 +537,9 @@ def retry_enhancement_attempt(
             raise EnhancementServiceError("retry_not_allowed")
 
         with planning_for(
-            credential_target(credential), owned_target=owned_target, claim_mode=claim_mode
+            credential_target(credential),
+            owned_target=owned_target,
+            claim_mode=claim_mode,
         ):
             attempt = _create_attempt(
                 enhancement=enhancement,
