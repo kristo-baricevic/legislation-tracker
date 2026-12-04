@@ -151,7 +151,7 @@ function ResearchPanel({ headerReviewRunId, visible = true, representativeId, in
       {fundingView === "donations" && <label>Period <Dropdown aria-label="Reporting period" disabled={busy || !availablePeriods.length} value={allYears ? "all" : availablePeriods.includes(period) ? period : ""} onChange={event => { const all = event.target.value === "all"; setAllYears(all); if (!all) void selectPeriod(Number(event.target.value)); }}>{!availablePeriods.includes(period) && !allYears && <option value="" disabled>{data ? "No data" : "Choose a period"}</option>}<option value="all">All years</option>{availablePeriods.map(value => <option key={value} value={value}>{value - 1}–{value}</option>)}</Dropdown></label>}
     </div>
     {error && <p role="alert">{error} <button onClick={() => void selectPeriod(period)}>Retry</button></p>}
-    <div className={styles.fundingLoadStatus}><LoadingSpinner active={!data && !error} label="Loading funding…" />{overviewReady && active && <span role="status">Donations updating in background</span>}</div>
+    <div className={styles.fundingLoadStatus}><LoadingSpinner active={!data && !error} label="Loading funding…" />{fundingView === "donations" && overviewReady && active && <span role="status">Donations updating in background</span>}</div>
     <div className={styles.fundingContent} aria-label="Funding results" aria-busy={busy} inert={busy}>
     {fundingView === "outside" ? <OutsideSpendingTable polling={polling} scope={outsideScope} setScope={setOutsideScope} representativeId={representativeId} collecting={active || busy} refreshToken={`${data?.snapshot}:${data?.finance_progress?.pages_loaded}:${active}`} /> : allYears ? data && <AllYearsDonations polling={polling} representativeId={representativeId} modalView={modalView} refreshToken={`${reload}:${data?.snapshot}:${data?.finance_progress?.pages_loaded}:${active}`} /> : <>
       {data?.finance_progress && <CampaignTotals progress={data.finance_progress} concise />}
@@ -318,7 +318,6 @@ function ContributorTable({ representativeId, period, snapshot, refreshToken, co
     {error && <p role="alert">{error} <button onClick={() => setRetry(n => n + 1)}>Retry contributors</button></p>}
     <div className={styles.listStatus}><LoadingSpinner active={loading} label="Loading contributors…" /></div>
     <>
-      {data?.status === "collecting" && <CardTooltip text="Records are still being collected. Amounts and rankings may change."><span className={styles.collecting} tabIndex={0}>Updating ⓘ</span></CardTooltip>}
       <ul className={styles.donorList} aria-busy={loading} aria-label={displayed.kind === "refund" ? "Refund records" : "Contribution records"} tabIndex={0}>
         {data?.results.map(row => <li key={row.id}>
           <div className={styles.donorIdentity}><CardTooltip text={`${row.name} · ${row.type} · ${row.committee}. Open the FEC record.`}><SourceLink url={row.source_url}>{row.name}</SourceLink></CardTooltip>

@@ -373,13 +373,13 @@ beforeEach(() => {
   }));
 });
 
-it("keeps modal funding concise without losing contributor pages or sources", async () => {
+it("shows one background update notice while funding charts and donor records are visible", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (url.includes("contributors")) {
       const second = new URL(url, "http://localhost").searchParams.get("cursor") === "20";
       return Response.json({ status: "collecting", results: [{ id: second ? 21 : 1, name: second ? "Next donor" : "Example PAC", amount: "125.25", type: "committee", committee: "Campaign", date: "2026-06-01", source_url: "https://www.fec.gov/" }], count: 21, next_cursor: second ? null : 20 });
     }
-    return Response.json({ ...empty, status: "partial", snapshot: "draft", biography: { text: "Duplicate biography" }, finance_progress: { official_totals: [{ committee: "Campaign", source_url: "https://www.fec.gov/", records: [{ receipts: "1200.25", disbursements: "300.50" }] }] } });
+    return Response.json({ ...empty, status: "running", snapshot: "draft", biography: { text: "Duplicate biography" }, finance_progress: { overview_ready: true, official_totals: [{ committee: "Campaign", source_url: "https://www.fec.gov/", records: [{ receipts: "1200.25", disbursements: "300.50" }] }] } });
   }));
   render(<RepresentativeResearch representativeId={1} financeView />);
   expect(await screen.findByText("$1,200.25")).toBeVisible();
@@ -387,7 +387,9 @@ it("keeps modal funding concise without losing contributor pages or sources", as
   expect(screen.queryByText("Duplicate biography")).not.toBeInTheDocument();
   expect(screen.queryByRole("columnheader", { name: "Campaign committee" })).not.toBeInTheDocument();
   expect(screen.queryByText("Contribution categories ▾")).not.toBeInTheDocument();
-  expect(screen.getByText("Updating ⓘ")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Donations by size" })).toBeVisible();
+  expect(screen.getAllByText(/updating/i)).toHaveLength(1);
+  expect(screen.getByText("Donations updating in background")).toBeVisible();
   expect(screen.getByRole("list", { name: "Contribution records" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Contributions" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.queryByRole("table")).not.toBeInTheDocument();

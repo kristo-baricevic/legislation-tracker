@@ -58,7 +58,7 @@
 .fundingToolbar { flex-wrap: nowrap; }
 .fundingToolbar select { width: 8rem; }
 .fundingToolbar label, .recordTabs button { white-space: nowrap; }
-.fundingLoadStatus { height: 1.3rem; font-size: .75rem; color: var(--muted); }
+.fundingLoadStatus { margin-block-start: .75rem; min-height: 1.3rem; font-size: .75rem; color: var(--muted); }
 .fundingContent { min-height: 37rem; }
 .modalFunding > .fundingContent { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .modalFunding .fundingContent > :not(.contributors) { flex-shrink: 0; }
@@ -87,10 +87,8 @@
 .donorList strong { flex-shrink: 0; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .donorPagination { display: flex; align-items: center; justify-content: center; gap: 1rem; padding: .5rem 0; }
 .donorPagination span { font-size: .75rem; color: var(--muted); }
-.collecting { display: inline-block; font-size: .75rem; color: var(--muted); margin-top: .5rem; }
 .contributors { position: relative; }
 .listStatus { min-height: 1.3rem; margin-top: .4rem; font-size: .75rem; color: var(--muted); }
-.contributors .collecting { position: absolute; right: 0; top: 2.8rem; margin: 0; }
 .donorList { height: 22rem; margin-top: .25rem; }
 .emptyRecords { position: absolute; top: 7rem; left: 1rem; color: var(--muted); font-size: .85rem; }
 .donorList:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
