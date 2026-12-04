@@ -15,11 +15,11 @@ import {
   type VoteDetailItem,
 } from "@/lib/api";
 
-const routeState = vi.hoisted(() => ({ id: "10" }));
+const routeState = vi.hoisted(() => ({ id: "10", query: "" }));
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: routeState.id }),
-  useSearchParams: () => new URLSearchParams(""),
+  useSearchParams: () => new URLSearchParams(routeState.query),
 }));
 
 vi.mock("next/link", () => ({
@@ -51,6 +51,16 @@ vi.mock("@/lib/api", () => ({
 }));
 
 describe("BillDetailPage", () => {
+  it.each([
+    ["", "/bills"],
+    ["session=&q=food+%26+water&topic_id=7&sort=relevance", "/bills?session=&q=food+%26+water&topic_id=7&sort=relevance"],
+  ])("returns to the originating bill list independently of the reader tab: %s", async (query, href) => {
+    routeState.query = new URLSearchParams({ tab: "votes", list: query }).toString();
+    try {
+      render(<BillDetailPage />);
+      expect(await screen.findByRole("link", {name: /Back to bills/})).toHaveAttribute("href", href);
+    } finally { routeState.query = ""; }
+  });
   it("can retry an unavailable initial follow status without changing the follow", async () => {
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
     vi.mocked(getMyTracking).mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ bills: [], topics: [], legislators: [], is_staff: false });

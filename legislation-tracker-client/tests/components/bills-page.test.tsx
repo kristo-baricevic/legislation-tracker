@@ -262,7 +262,9 @@ describe("BillsPage", () => {
     }] });
     render(<BillsPage />);
     expect(await screen.findByRole("article")).toHaveTextContent("Rural health grants");
-    expect(screen.getByRole("link", { name: "Rural health grants" })).toHaveAttribute("href", "/bills/42");
+    const target = new URL((screen.getByRole("link", { name: "Rural health grants" }) as HTMLAnchorElement).href);
+    expect(target.pathname).toBe("/bills/42");
+    expect(target.searchParams.get("list")).toBe("topic_id=7");
     expect(screen.queryByRole("link", { name: "Open full bill page" })).not.toBeInTheDocument();
     expect(screen.getByText("Rural", { selector: "mark" })).toBeVisible();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();

@@ -1550,6 +1550,7 @@ export interface BillEnhancement {
   published_attempt_id?: number | null;
   result_completeness?: "complete" | "partial" | "none";
   has_unfinished_parts?: boolean;
+  unfinished_part_count?: number;
   attempts?: EnhancementAttempt[];
   poll_after_seconds?: number | null;
   stale?: boolean;
@@ -1585,6 +1586,7 @@ export interface BillEnhancementEstimate {
   coverage_notice?: string | null;
   source_description?: string;
   matching_enhancement?: BillEnhancement | null;
+  unfinished_part_count?: number;
 }
 
 export interface BillEnhancementsPage {

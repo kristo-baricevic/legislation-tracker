@@ -1,4 +1,5 @@
 "use client";
+import ActionButton from "@/app/components/ActionButton";
 import { Dropdown, SearchInput } from "@/app/components/FilterControls";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 
@@ -223,9 +224,9 @@ function OriginalFinancialLedger({
         )}
         </StableResults>
         {filteredCount > 0 && <nav aria-label="Financial provision pages" className="mt-5 flex items-center justify-center gap-4">
-          <button type="button" aria-disabled={loading || page <= 1} onClick={() => { if (!loading && page > 1) void load(page - 1); }} className="rounded border px-3 py-2 aria-disabled:opacity-40">Prev</button>
+          <ActionButton type="button" aria-disabled={loading || page <= 1} onClick={() => { if (!loading && page > 1) void load(page - 1); }} className="rounded border px-3 py-2 aria-disabled:opacity-40">Prev</ActionButton>
           <span aria-live="polite">Page {page} of {Math.max(page, Math.ceil(filteredCount / 25))}</span>
-          <button type="button" aria-disabled={loading || !hasMore} onClick={() => { if (!loading && hasMore) void load(page + 1); }} className="rounded border px-3 py-2 aria-disabled:opacity-40">Next</button>
+          <ActionButton type="button" aria-disabled={loading || !hasMore} onClick={() => { if (!loading && hasMore) void load(page + 1); }} className="rounded border px-3 py-2 aria-disabled:opacity-40">Next</ActionButton>
         </nav>}
       </div>
     </section>

@@ -1,4 +1,5 @@
 "use client";
+import ActionButton from "@/app/components/ActionButton";
 import { StableResults } from "@/app/components/StableResults";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
@@ -29,9 +30,9 @@ export function Evidence({ sources, documentId, notes, number = 1 }: { sources: 
   return <SourcePopover number={number} onOpen={() => setPage(0)}>
     {notes}
     {pages > 1 && <nav aria-label="Source passages" className="mb-3 flex items-center justify-between gap-3">
-      <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>Prev</button>
+      <ActionButton type="button" disabled={!current} onClick={() => setPage(current - 1)}>Prev</ActionButton>
       <span>Page {current + 1} of {pages}</span>
-      <button type="button" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</button>
+      <ActionButton type="button" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</ActionButton>
     </nav>}
     {sources.slice(current * 5, current * 5 + 5).map((source, index) => <div key={index} className="mb-4 last:mb-0">
       <blockquote className="whitespace-pre-wrap text-slate-700 dark:text-green-300">{source.quoted_text.replace(/\[\[QUOTED_BLOCK_(?:START|END)\]\]/g, '').trim()}</blockquote>
@@ -120,9 +121,9 @@ export function LegacyReaderChanges({ children }: { children: ReactNode }) {
       </li>;
     })}</ul></StableResults>
     {totalPages > 1 && <nav aria-label="AI explanation pages" className="mt-4 flex items-center justify-center gap-4">
-      <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</button>
+      <ActionButton type="button" disabled={current === 1} onClick={() => setPage(current - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</ActionButton>
       <span>Page {current} of {totalPages}</span>
-      <button type="button" disabled={current === totalPages} onClick={() => setPage(current + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</button>
+      <ActionButton type="button" disabled={current === totalPages} onClick={() => setPage(current + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</ActionButton>
     </nav>}
   </div>;
 }
@@ -147,9 +148,9 @@ function PolicyChanges({ reader }: { reader: NonNullable<ReturnType<typeof useCo
       </ul>)}
     </div>
     {pageCount > 1 && <nav aria-label="Policy explanation pages" className="mt-6 flex items-center justify-center gap-4">
-      <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</button>
+      <ActionButton type="button" disabled={current === 0} onClick={() => setPage(current - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</ActionButton>
       <span aria-live="polite" className="min-w-24 text-center tabular-nums">Page {current + 1} of {pageCount}</span>
-      <button type="button" disabled={current === pageCount - 1} onClick={() => setPage(current + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</button>
+      <ActionButton type="button" disabled={current === pageCount - 1} onClick={() => setPage(current + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</ActionButton>
     </nav>}
   </div>;
 }
@@ -163,7 +164,7 @@ function ReviewedChanges({ reader }: { reader: NonNullable<ReturnType<typeof use
   return <div className="mt-6"><h4 className="mb-4 text-lg font-semibold">Other changes</h4><StableResults page={page} label="Additional changes"><ul className="space-y-5">{rows.slice((page - 1) * 6, page * 6).map((item, index) =>
     <li key={`${page}-${index}`} className="leading-7">{item.text}<Evidence number={(page - 1) * 6 + index + 1} sources={item.cited_sources} documentId={reader.identity.document_id} /></li>)}</ul></StableResults>
     {pages > 1 && <nav aria-label="Additional provision pages" className="mt-5 flex items-center justify-center gap-4">
-      <button disabled={page === 1} onClick={() => setPage(page - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</button>
-      <span>Page {page} of {pages}</span><button disabled={page === pages} onClick={() => setPage(page + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</button>
+      <ActionButton disabled={page === 1} onClick={() => setPage(page - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</ActionButton>
+      <span>Page {page} of {pages}</span><ActionButton disabled={page === pages} onClick={() => setPage(page + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</ActionButton>
     </nav>}</div>;
 }

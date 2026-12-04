@@ -1,4 +1,5 @@
 "use client";
+import ActionButton from "@/app/components/ActionButton";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import React, { useEffect, useRef, useState } from "react";
 import { getConnections, type Connections } from "@/lib/representative-research";
@@ -46,7 +47,7 @@ export default function ContributorExplorer({ representativeId, period, refreshT
         <button disabled={loading} aria-pressed={donor?.id === item.id} onClick={() => { setDonor({ id: item.id, name: item.name }); setMember(undefined); setMemberPage(0); }}>{item.name}</button>
         <strong>{money(item.amount)}</strong><Evidence url={item.source_url} />
       </li>)}</ul></StableResults>
-      <nav className={styles.controls} aria-label="Contributor connections pages"><span>{data.donor_count ? `${shownDonorPage + 1}–${Math.min(shownDonorPage + data.donors.length, data.donor_count)} of ${data.donor_count} committee contributors` : "0 committee contributors"}</span>{(shownDonorPage > 0 || data.next_donor_cursor != null) && <><button disabled={loading || !shownDonorPage} onClick={() => { setDonorPage(Math.max(0, shownDonorPage - 20)); setRetry(n => n + 1); }}>Prev</button><button disabled={loading || data.next_donor_cursor == null} onClick={() => { setDonorPage(data.next_donor_cursor!); setRetry(n => n + 1); }}>Next</button></>}</nav>
+      <nav className={styles.controls} aria-label="Contributor connections pages"><span>{data.donor_count ? `${shownDonorPage + 1}–${Math.min(shownDonorPage + data.donors.length, data.donor_count)} of ${data.donor_count} committee contributors` : "0 committee contributors"}</span>{(shownDonorPage > 0 || data.next_donor_cursor != null) && <><ActionButton disabled={loading || !shownDonorPage} onClick={() => { setDonorPage(Math.max(0, shownDonorPage - 20)); setRetry(n => n + 1); }}>Prev</ActionButton><ActionButton disabled={loading || data.next_donor_cursor == null} onClick={() => { setDonorPage(data.next_donor_cursor!); setRetry(n => n + 1); }}>Next</ActionButton></>}</nav>
     </>}
     {donor && data && <section className={styles.selection} aria-label="Selected contributor">
       <div className={styles.explorerHeader}><h4>{donor.name}</h4><button onClick={() => { setDonor(undefined); setMember(undefined); }}>Clear selection</button></div>
@@ -55,7 +56,7 @@ export default function ContributorExplorer({ representativeId, period, refreshT
         <button aria-pressed={member?.id === item.id} onClick={() => setMember(item)}>{item.name}</button><strong>{money(item.amount)}</strong><Evidence url={item.source_url} />
       </li>)}</ul></StableResults>
       {!data.related_representatives.length && <p>No other saved campaign connections in this scope.</p>}
-      <nav className={styles.controls} aria-label="Connected representatives pages">{(shownMemberPage > 0 || data.next_related_cursor != null) && <><button disabled={loading || !shownMemberPage} onClick={() => { setMemberPage(Math.max(0, shownMemberPage - 20)); setRetry(n => n + 1); }}>Prev</button><button disabled={loading || data.next_related_cursor == null} onClick={() => { setMemberPage(data.next_related_cursor!); setRetry(n => n + 1); }}>Next</button></>}</nav>
+      <nav className={styles.controls} aria-label="Connected representatives pages">{(shownMemberPage > 0 || data.next_related_cursor != null) && <><ActionButton disabled={loading || !shownMemberPage} onClick={() => { setMemberPage(Math.max(0, shownMemberPage - 20)); setRetry(n => n + 1); }}>Prev</ActionButton><ActionButton disabled={loading || data.next_related_cursor == null} onClick={() => { setMemberPage(data.next_related_cursor!); setRetry(n => n + 1); }}>Next</ActionButton></>}</nav>
       <small>Only researched campaigns are included. Missing research is not evidence of no contributions.</small>
     </section>}
     {member && donor && <MemberActivity key={`${member.id}:${donor.id}`} member={member} period={period} close={() => setMember(undefined)} />}
@@ -88,6 +89,6 @@ function MemberActivity({ member, period, close }: { member: { id: number; name:
     </li>)}</ul>{!data.bills.length && <p>No recorded activity in this period.</p>}
     </>}
     </StableResults>
-    {data && <nav className={styles.controls} aria-label="Legislative activity pages"><button disabled={loading || !shownCursor} onClick={() => { setCursor(Math.max(0, shownCursor - 10)); setRetry(n => n + 1); }}>Prev</button><span>{data.count} bills</span><button disabled={loading || data.next_cursor == null} onClick={() => { setCursor(data.next_cursor!); setRetry(n => n + 1); }}>Next</button></nav>}
+    {data && <nav className={styles.controls} aria-label="Legislative activity pages"><ActionButton disabled={loading || !shownCursor} onClick={() => { setCursor(Math.max(0, shownCursor - 10)); setRetry(n => n + 1); }}>Prev</ActionButton><span>{data.count} bills</span><ActionButton disabled={loading || data.next_cursor == null} onClick={() => { setCursor(data.next_cursor!); setRetry(n => n + 1); }}>Next</ActionButton></nav>}
   </section>;
 }

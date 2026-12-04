@@ -118,38 +118,46 @@ def reader_reconciliation_required(attempt):
     )
 
 
-def has_unfinished_parts(saved) -> bool:
+def unfinished_part_count(saved) -> int:
     if saved.result_completeness != "partial" or not isinstance(
         saved.result_json, dict
     ):
-        return False
+        return 0
     result = saved.result_json
     if result.get("claim_contract") == "claims-1":
         from .claim_schedule import unfinished_claim_work
 
         inventory = result.get("claim_inventory")
         if not isinstance(inventory, dict):
-            return False
+            return 0
         # Do not offer a targeted retry when a saved work list is malformed.
         for field in ("gaps", "copy_pending", "reference_pending"):
             ids = inventory.get(field, [])
             if not isinstance(ids, list) or not all(
                 isinstance(k, str) and k for k in ids
             ):
-                return False
+                return 0
         if not isinstance(inventory.get("accepted", []), list) or not isinstance(
             inventory.get("duplicate_of", {}), dict
         ):
-            return False
+            return 0
         gaps, summary, pending = unfinished_claim_work(inventory)
-        return bool(gaps or summary or any(pending.values()))
+        # A wording edit and a reference edit for one explanation are one part.
+        from .financial_claims import fingerprint
+
+        explanations = {fingerprint(claim) for claims in pending.values() for claim in claims}
+        return len(gaps) + len(explanations) + int(summary)
     if saved.output_schema_version == "2.0-source-first":
         rows = result.get("provisions")
         if not isinstance(rows, list):
-            return False
-        return any(
-            row.get("status") == "unresolved"
-            and row.get("unit_id")
+            return 0
+        return len({
+            row["unit_id"]
+            for row in rows
+            if isinstance(row, dict)
+            and row.get("status") == "unresolved"
+            and isinstance(row.get("unit_id"), str)
+            and row["unit_id"]
             and isinstance(row.get("unresolved_reason"), str)
             and row.get("unresolved_reason")
             not in {
@@ -158,10 +166,8 @@ def has_unfinished_parts(saved) -> bool:
                 "input_limit",
                 "output_limit",
             }
-            for row in rows
-            if isinstance(row, dict)
-        )
-    return False
+        })
+    return 0
 
 
 def reusable_claim_inventory(saved):
@@ -188,7 +194,7 @@ def retry_allowed(attempt: BillEnhancementAttempt | None) -> bool:
 
         saved = attempt.enhancement
         return (
-            has_unfinished_parts(saved)
+            unfinished_part_count(saved) > 0
             or saved.result_json is not None
             and not _reader_result_valid(saved)
         )

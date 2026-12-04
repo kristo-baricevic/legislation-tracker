@@ -1,4 +1,5 @@
 "use client";
+import ActionButton from "@/app/components/ActionButton";
 import { useDocumentVisible } from "@/lib/use-document-visible";
 import { Dropdown } from "@/app/components/FilterControls";
 import CandidateReview from "./CandidateReview";
@@ -323,9 +324,9 @@ function ContributorTable({ representativeId, period, snapshot, refreshToken, co
       </ul>
       {data && !loading && !data.results.length && <p className={styles.emptyRecords}>{data.status === "collecting" ? "Still collecting records." : "No records found for this period."}</p>}
       <nav className={styles.donorPagination} aria-label="Contributor pages">
-        <button disabled={loading || !data || displayed.cursor === 0} onClick={() => { setLoading(true); setCursor(Math.max(0, displayed.cursor - 20)); }}>Prev</button>
+        <ActionButton disabled={loading || !data || displayed.cursor === 0} onClick={() => { setLoading(true); setCursor(Math.max(0, displayed.cursor - 20)); }}>Prev</ActionButton>
         <span>{data?.count ? `${displayed.cursor + 1}–${Math.min(displayed.cursor + data.results.length, data.count)} of ${data.count.toLocaleString()}` : data ? "0 records" : "\u00a0"}</span>
-        <button disabled={loading || !data || data.next_cursor === null} onClick={() => { if (data?.next_cursor == null) return; setLoading(true); setCursor(data.next_cursor); }}>Next</button>
+        <ActionButton disabled={loading || !data || data.next_cursor === null} onClick={() => { if (data?.next_cursor == null) return; setLoading(true); setCursor(data.next_cursor); }}>Next</ActionButton>
       </nav>
     </>
   </section>;
@@ -335,7 +336,7 @@ function ContributorTable({ representativeId, period, snapshot, refreshToken, co
     <LoadingSpinner active={loading} label="Loading contributors…" />
     {data && <>{data.status === "collecting" && <p className={styles.note}>{concise ? "Still collecting — amounts and rankings may change." : "Partial results — records are still being collected. Amounts and rankings may change."}</p>}{!concise && <p className={styles.note}>{data.count} reported {kind === "refund" ? "refunds" : "contributions"} in this view. Coverage: {data.status}. Contributions are not the same as total campaign receipts.</p>}
       <div className={styles.table}><table><thead><tr><th>{kind === "refund" ? "Refund recipient" : "Contributor"}</th><th>Amount</th>{!concise && <th>Campaign committee</th>}<th>Date</th>{!concise && <th>Evidence</th>}</tr></thead><tbody>{data.results.map(row => <tr key={row.id}><td>{concise ? <CardTooltip text={`${row.type} · ${row.committee}. Open the FEC record.`}><SourceLink url={row.source_url}>{row.name}</SourceLink></CardTooltip> : <>{row.name}<small>{row.type}</small></>}</td><td>{new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(row.amount))}</td>{!concise && <td>{row.committee}</td>}<td>{row.date || "Not reported"}</td>{!concise && <td><SourceLink url={row.source_url}>FEC record</SourceLink></td>}</tr>)}</tbody></table></div>{!data.results.length && <p>{data.status === "collecting" ? "No contributor records loaded yet. Collection is still running." : "No publishable contributor records were found in this scope. This does not mean the campaign received no contributions."}</p>}
-      <nav className={styles.controls} aria-label="Contributor pages"><span>{data.count ? `${cursor + 1}–${Math.min(cursor + data.results.length, data.count)} of ${data.count} records` : "0 records"}</span>{(cursor > 0 || data.next_cursor !== null) && <><button disabled={loading || cursor === 0} onClick={() => setCursor(Math.max(0, cursor - 20))}>Prev</button><button disabled={loading || data.next_cursor === null} onClick={() => setCursor(data.next_cursor!)}>Next</button></>}</nav></>}
+      <nav className={styles.controls} aria-label="Contributor pages"><span>{data.count ? `${cursor + 1}–${Math.min(cursor + data.results.length, data.count)} of ${data.count} records` : "0 records"}</span>{(cursor > 0 || data.next_cursor !== null) && <><ActionButton disabled={loading || cursor === 0} onClick={() => setCursor(Math.max(0, cursor - 20))}>Prev</ActionButton><ActionButton disabled={loading || data.next_cursor === null} onClick={() => setCursor(data.next_cursor!)}>Next</ActionButton></>}</nav></>}
   </section>;
 }
 

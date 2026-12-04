@@ -9,7 +9,7 @@ from .test_product_claim_reader import OfflineModel, fixture
 
 def test_unfinished_retry_uses_work_items_not_partial_label_or_old_disputes():
     from apps.legislation.enhancements.financial_claims import fingerprint
-    from apps.legislation.enhancements.service import has_unfinished_parts
+    from apps.legislation.enhancements.service import unfinished_part_count
 
     claim = {"text": "Schools must report.", "evidence": ["p"]}
     key = fingerprint(claim)
@@ -24,7 +24,7 @@ def test_unfinished_retry_uses_work_items_not_partial_label_or_old_disputes():
                 **changes,
             },
         }
-        return has_unfinished_parts(saved)
+        return unfinished_part_count(saved)
 
     assert not check()
     assert not check(gaps=[{"invalid": "not a passage ID"}])
@@ -37,12 +37,13 @@ def test_unfinished_retry_uses_work_items_not_partial_label_or_old_disputes():
     assert check(summary_pending=True)
     assert check(copy_pending=[key])
     assert check(reference_pending=[key])
+    assert check(gaps=["p", "p"], copy_pending=[key], reference_pending=[key], summary=[]) == 3
     saved.result_completeness = "complete"
     assert not check(gaps=["p"])
 
 
 def test_source_first_retry_requires_a_schedulable_unresolved_provision():
-    from apps.legislation.enhancements.service import has_unfinished_parts
+    from apps.legislation.enhancements.service import unfinished_part_count
 
     rows = [
         {"unit_id": "a", "status": "explained"},
@@ -53,9 +54,9 @@ def test_source_first_retry_requires_a_schedulable_unresolved_provision():
         output_schema_version="2.0-source-first",
         result_json={"provisions": rows},
     )
-    assert not has_unfinished_parts(saved)
+    assert not unfinished_part_count(saved)
     saved.result_json["provisions"] = None
-    assert not has_unfinished_parts(saved)
+    assert not unfinished_part_count(saved)
     saved.result_json["provisions"] = rows
     rows.append(
         {
@@ -64,7 +65,8 @@ def test_source_first_retry_requires_a_schedulable_unresolved_provision():
             "unresolved_reason": "combined_validation_failed",
         }
     )
-    assert has_unfinished_parts(saved)
+    rows.append(rows[-1].copy())
+    assert unfinished_part_count(saved) == 1
 
 
 class CoverageModel(OfflineModel):

@@ -437,6 +437,9 @@ def test_confirm_partial_retry_and_read_shared_publication(
         )
         partial = shared_enhancement(source_bill)
         assert partial.result_completeness == "partial"
+        url = f"/api/bills/{source_bill.pk}/enhancements/"
+        assert client.get(url + "latest/").data["unfinished_part_count"] == 1
+        assert client.get(url + "estimate/").data["unfinished_part_count"] == 1
         key = model.missing
         first = False
         model.missing = None
@@ -451,6 +454,8 @@ def test_confirm_partial_retry_and_read_shared_publication(
         )
         final = shared_enhancement(source_bill)
         assert final.result_completeness == "complete"
+        assert client.get(url + "latest/").data["unfinished_part_count"] == 0
+        assert client.get(url + "estimate/").data["matching_enhancement"]["unfinished_part_count"] == 0
         result = enhancement_payload(final, detail=True, viewer=enhancement_owner)[
             "result"
         ]

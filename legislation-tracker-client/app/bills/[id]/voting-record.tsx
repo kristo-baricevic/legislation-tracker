@@ -89,7 +89,7 @@ function VotePagination({
         onClick={onPrevious}
         disabled={loading || page === 1}
         aria-label="Previous vote history page"
-        className="cursor-pointer border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-950 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50 dark:border-green-700 dark:text-green-300 dark:hover:bg-green-950/40"
+        className="cursor-pointer border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-950 enabled:hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50 dark:border-green-700 dark:text-green-300 dark:enabled:hover:bg-green-950/40"
       >
         Previous
       </button>
@@ -99,7 +99,7 @@ function VotePagination({
         onClick={onNext}
         disabled={loading || !hasNext}
         aria-label="Next vote history page"
-        className="cursor-pointer border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-950 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50 dark:border-green-700 dark:text-green-300 dark:hover:bg-green-950/40"
+        className="cursor-pointer border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-950 enabled:hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50 dark:border-green-700 dark:text-green-300 dark:enabled:hover:bg-green-950/40"
       >
         Next
       </button>

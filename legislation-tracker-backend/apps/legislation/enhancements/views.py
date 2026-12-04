@@ -334,6 +334,9 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                     if capabilities.pricing and zero_price(capabilities.pricing)
                     else "unknown"
                 ),
+                "unfinished_part_count": matching_payload["unfinished_part_count"]
+                if matching_payload and not rerun and (reused or inventory is not None)
+                else 0,
                 "estimator": "Conservative UTF-8 byte estimate",
                 "can_enhance": True,
                 "provider": preflight.provider,

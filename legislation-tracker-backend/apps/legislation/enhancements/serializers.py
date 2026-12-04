@@ -8,7 +8,7 @@ from apps.legislation.models import BillEnhancement, BillEnhancementAttempt
 
 from .citations import citation_spans
 from .prompts import LEGAL_INFORMATION_DISCLAIMER, TRUNCATED_COVERAGE_NOTICE
-from .service import has_unfinished_parts, retry_allowed
+from .service import retry_allowed, unfinished_part_count
 
 
 class EnhancementConfirmationSerializer(serializers.Serializer):
@@ -246,13 +246,15 @@ def enhancement_payload(
     attempts = getattr(enhancement, "ordered_attempts_cache", None)
     if attempts is None:
         attempts = list(enhancement.attempts.order_by("sequence"))
+    unfinished = unfinished_part_count(enhancement)
     payload = {
         "id": enhancement.pk,
         "bill_id": enhancement.bill_id,
         "status": enhancement.status,
         "published_attempt_id": enhancement.published_attempt_id,
         "result_completeness": enhancement.result_completeness,
-        "has_unfinished_parts": has_unfinished_parts(enhancement),
+        "unfinished_part_count": unfinished,
+        "has_unfinished_parts": unfinished > 0,
         "provider": enhancement.provider,
         "requested_model": enhancement.requested_model,
         "reasoning_effort": enhancement.reasoning_effort,

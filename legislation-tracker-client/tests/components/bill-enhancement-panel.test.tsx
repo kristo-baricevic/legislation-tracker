@@ -238,25 +238,29 @@ describe("BillEnhancementPanel", () => {
   it("offers a scoped retry alongside a full rerun for a partial publication", async () => {
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
     const base = enhancementPayload();
-    const partial = enhancementPayload({ result_completeness: "partial", has_unfinished_parts: true, latest_attempt: { ...base.latest_attempt!, retry_allowed: true } });
+    const partial = enhancementPayload({ result_completeness: "partial", has_unfinished_parts: true, unfinished_part_count: 3, latest_attempt: { ...base.latest_attempt!, retry_allowed: true } });
     vi.mocked(getLatestBillEnhancement).mockResolvedValue(partial);
-    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({ ...estimate, matching_enhancement: partial });
+    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({ ...estimate, unfinished_part_count: 1, matching_enhancement: { ...partial, unfinished_part_count: 1 } });
     render(<AiGlossaryProvider><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
-    await userEvent.click(await screen.findByRole("button", { name: "Retry unfinished parts" }));
+    const retry = await screen.findByRole("button", { name: "Retry unfinished parts" });
+    await userEvent.hover(retry);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("3 unfinished parts");
+    await userEvent.click(retry);
     expect(getBillEnhancementEstimate).toHaveBeenCalledWith(10);
     expect(screen.getByRole("button", { name: "Re-run enhancement" })).toBeInTheDocument();
     expect(retryBillEnhancement).not.toHaveBeenCalled();
     expect(await screen.findByRole("dialog", {name: "Retry unfinished parts?"})).toBeVisible();
+    expect(within(screen.getByRole("dialog")).getByText("1 unfinished part")).toBeVisible();
     vi.mocked(retryBillEnhancement).mockResolvedValue(enhancementPayload({status:"pending", active_reader:partial}));
     await userEvent.click(screen.getByRole("button", {name:"Confirm retry"}));
     expect(retryBillEnhancement).toHaveBeenCalledWith(10, 9, expect.objectContaining({request_fingerprint:estimate.request_fingerprint}));
     expect(createBillEnhancement).not.toHaveBeenCalled();
   });
-  it.each([false, undefined])("does not offer unfinished retry without confirmed work (%s)", async (has_unfinished_parts) => {
+  it.each([0, undefined])("does not offer unfinished retry without confirmed work (%s)", async (unfinished_part_count) => {
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
     const base = enhancementPayload();
     vi.mocked(getLatestBillEnhancement).mockResolvedValue(enhancementPayload({
-      result_completeness: "partial", has_unfinished_parts, latest_attempt: { ...base.latest_attempt!, retry_allowed: true },
+      result_completeness: "partial", has_unfinished_parts: true, unfinished_part_count, latest_attempt: { ...base.latest_attempt!, retry_allowed: true },
     }));
     render(<AiGlossaryProvider><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
     await screen.findByRole("button", { name: "Enhanced" });
@@ -265,12 +269,23 @@ describe("BillEnhancementPanel", () => {
     expect(getBillEnhancementEstimate).toHaveBeenCalledWith(10, true);
     expect(retryBillEnhancement).not.toHaveBeenCalled();
   });
+  it("does not offer an older job’s unfinished retry when the displayed reader is complete", async () => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    vi.mocked(getLatestBillEnhancement).mockResolvedValue(enhancementPayload({
+      result_completeness: "partial", unfinished_part_count: 2, has_unfinished_parts: true,
+      latest_attempt: { ...unresolvedReader().latest_attempt!, status: "succeeded", retry_allowed: true },
+      active_reader: enhancementPayload({ id: 12, result_completeness: "complete", unfinished_part_count: 0 }),
+    }));
+    render(<AiGlossaryProvider><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
+    expect(await screen.findByRole("button", { name: "Re-run enhancement" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Retry unfinished parts" })).not.toBeInTheDocument();
+  });
   it("withdraws a scoped retry if the fresh estimate has no outstanding work", async () => {
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
     const base = enhancementPayload();
-    const partial = enhancementPayload({ result_completeness: "partial", has_unfinished_parts: true, latest_attempt: { ...base.latest_attempt!, retry_allowed: true } });
+    const partial = enhancementPayload({ result_completeness: "partial", has_unfinished_parts: true, unfinished_part_count: 3, latest_attempt: { ...base.latest_attempt!, retry_allowed: true } });
     vi.mocked(getLatestBillEnhancement).mockResolvedValue(partial);
-    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({ ...estimate, matching_enhancement: { ...partial, has_unfinished_parts: false } });
+    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({ ...estimate, unfinished_part_count: 0, matching_enhancement: { ...partial, unfinished_part_count: 0 } });
     render(<AiGlossaryProvider><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
     await userEvent.click(await screen.findByRole("button", { name: "Retry unfinished parts" }));
     expect(screen.queryByRole("button", { name: "Retry unfinished parts" })).not.toBeInTheDocument();

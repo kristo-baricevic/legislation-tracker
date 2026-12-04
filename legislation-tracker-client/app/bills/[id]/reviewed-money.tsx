@@ -1,5 +1,6 @@
 "use client";
 
+import ActionButton from "@/app/components/ActionButton";
 import { Dropdown } from "@/app/components/FilterControls";
 import { useState } from 'react';
 import { StableResults } from '@/app/components/StableResults';
@@ -50,8 +51,8 @@ export function ReviewedMoney({ result }: { result: ReaderEnhancementResult }) {
       </tr>)}</MoneyTable>}
       </StableResults>
       {pages > 1 && <nav aria-label="Financial provision pages" className="mt-5 flex items-center justify-center gap-4">
-        <button disabled={current === 1} onClick={() => setPage(current - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</button>
-        <span>Page {current} of {pages}</span><button disabled={current === pages} onClick={() => setPage(current + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</button>
+        <ActionButton disabled={current === 1} onClick={() => setPage(current - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</ActionButton>
+        <span>Page {current} of {pages}</span><ActionButton disabled={current === pages} onClick={() => setPage(current + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</ActionButton>
       </nav>}
     </div>
   </section>;

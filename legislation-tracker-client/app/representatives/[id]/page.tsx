@@ -1,4 +1,5 @@
 "use client";
+import ActionButton from "@/app/components/ActionButton";
 import AvatarPortrait from "../../components/AvatarPortrait";
 import { Dropdown } from "@/app/components/FilterControls";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
@@ -95,9 +96,9 @@ function FullVotes({ scope }: { scope: ProfileScope }) {
     {data && !data.results.length && <p className={styles.note}>No voting records available.</p>}
     </div>
     <nav className={styles.pagination} aria-label="Vote pages">
-      <button disabled={shownPage === 1} aria-disabled={shownPage === 1 || loading || error} onClick={() => changePage(shownPage - 1)}>Prev</button>
+      <ActionButton disabled={shownPage === 1} aria-disabled={shownPage === 1 || loading || error} onClick={() => changePage(shownPage - 1)}>Prev</ActionButton>
       <span>Page {shownPage}</span>
-      <button disabled={!data?.next} aria-disabled={!data?.next || loading || error} onClick={() => changePage(shownPage + 1)}>Next</button>
+      <ActionButton disabled={!data?.next} aria-disabled={!data?.next || loading || error} onClick={() => changePage(shownPage + 1)}>Next</ActionButton>
     </nav>
   </section>;
 }

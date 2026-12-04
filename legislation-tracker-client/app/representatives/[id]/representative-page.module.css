@@ -16,7 +16,6 @@
 .tabBar button[aria-selected="true"] { background: var(--foreground); color: var(--paper); }
 @media (hover: hover) {
   .tabBar button[aria-selected="false"]:enabled:hover { background-color: var(--wash); }
-  .pagination button:enabled:not([aria-disabled="true"]):hover { border-color: var(--foreground); }
 }
 .tabBar > span, .note { color: var(--muted); font-size: .8rem; }
 .panel { min-height: 32rem; padding-top: 1.5rem; }

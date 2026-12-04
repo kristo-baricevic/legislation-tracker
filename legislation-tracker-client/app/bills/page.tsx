@@ -1,4 +1,5 @@
 "use client";
+import ActionButton from "@/app/components/ActionButton";
 import { Dropdown, SearchInput } from "@/app/components/FilterControls";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import BillCard from "../components/BillCard";
@@ -6,7 +7,7 @@ import DashboardBillReader from "../components/DashboardBillReader";
 import styles from "../components/bill-deck.module.css";
 import { STAGES } from "@/lib/bill-stage";
 
-import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import SelectField, { type SelectOption } from "../components/SelectField";
@@ -396,8 +397,7 @@ function BillsCatalog() {
     retryResults,
   ]);
 
-  useEffect(() => {
-    if (!filterMetaReady) return;
+  const listQuery = useMemo(() => {
     const next = new URLSearchParams();
     if (pageNum > 1) next.set("page", String(pageNum));
     if (idFilter) next.set("id", idFilter);
@@ -411,13 +411,18 @@ function BillsCatalog() {
     if (topicFuzzyFilter) next.set("topic", topicFuzzyFilter);
     if (queryFilter) next.set("q", queryFilter);
     if (selectedSort) next.set("sort", selectedSort);
-    const target = `/bills${next.size ? `?${next}` : ""}`;
+    return next.toString();
+  }, [billNumberFilter, idFilter, jurisdictionFilter, pageNum, queryFilter, sessionFilter, selectedSort, sponsorFilter, statusFilter, trackingFilter, topicFuzzyFilter, topicIdFilter]);
+
+  useEffect(() => {
+    if (!filterMetaReady) return;
+    const target = listQuery ? `/bills?${listQuery}` : "/bills";
     if (target !== window.location.pathname + window.location.search) {
       // These filters are client-owned. A route navigation can suspend the
       // provider tree and reset scroll even with scroll:false on mobile.
       window.history.replaceState(window.history.state, "", target);
     }
-  }, [billNumberFilter, filterMetaReady, idFilter, jurisdictionFilter, pageNum, queryFilter, searchParamsKey, sessionFilter, selectedSort, sponsorFilter, statusFilter, trackingFilter, topicFuzzyFilter, topicIdFilter]);
+  }, [filterMetaReady, listQuery, searchParamsKey]);
 
   const resetPageAndSet = useCallback(
     (setter: React.Dispatch<React.SetStateAction<string>>) =>
@@ -818,9 +823,9 @@ function BillsCatalog() {
 
         {page && (
           <>
-            {firstShownPage > 1 && <button type="button" disabled={loading}
+            {firstShownPage > 1 && <ActionButton type="button" disabled={loading}
               onClick={() => setPageNum(firstShownPage - 1)}
-              className="mb-3 rounded border border-control px-3 py-1 text-ink">Previous page</button>}
+              className="mb-3 rounded border border-control px-3 py-1 text-ink">Previous page</ActionButton>}
             <p className="mb-4 text-muted">
               {page.count} bill{page.count !== 1 ? "s" : ""}
             </p>
@@ -833,7 +838,7 @@ function BillsCatalog() {
               </div>
               {!page.results.length ? <p className={styles.empty}>No bills match these filters.</p> :
                 <div className={layout === "grid" ? styles.grid : styles.list} role="region" aria-label="Bill results" aria-busy={loading} tabIndex={0}>
-                  {page.results.map(bill => <DashboardBillReader key={bill.id} bill={bill}>{(summary, enhance, feedback, currentBill) => <BillCard bill={currentBill} summary={summary} feedback={feedback}
+                  {page.results.map(bill => <DashboardBillReader key={bill.id} bill={bill}>{(summary, enhance, feedback, currentBill) => <BillCard bill={currentBill} summary={summary} feedback={feedback} listQuery={listQuery}
                     footer={<div className="bill-card-actions">{hasAccount === null ? <button disabled aria-busy="true" aria-label="Loading follow status">Follow</button> : hasAccount ? trackingReady ? <button aria-disabled={pendingBills.has(bill.id)} aria-pressed={trackedBillIds.includes(bill.id)} onClick={() => void toggleBillTracking(bill.id)}>{trackedBillIds.includes(bill.id) ? "Unfollow" : "Follow"}</button> : <button disabled={!trackingError} aria-busy={!trackingError} aria-label={trackingError ? "Retry follow status" : "Loading follow status"} onClick={() => setTrackingRefresh(value => value + 1)}>{trackingError ? "Retry" : "Follow"}</button> : <Link href="/login">Log in to follow</Link>}{enhance}</div>} />}</DashboardBillReader>)}
                 </div>}
             </div>

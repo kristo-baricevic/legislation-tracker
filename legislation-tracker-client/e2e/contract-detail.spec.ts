@@ -53,8 +53,26 @@ test("a visitor can read the complete bounded bill brief and official summary", 
   await expect(page.getByText(/preserves the official roll-call record/)).toBeVisible();
 
   await expect(page.getByText("The Secretary must complete reader provision 26.")).toHaveCount(0);
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  const prev = page.getByRole("button", { name: "Prev", exact: true });
+  for (const control of [prev, next]) {
+    await control.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    const fill = await control.evaluate(el => getComputedStyle(el).backgroundColor);
+    const bounds = await control.boundingBox();
+    await control.hover({ force: true });
+    if (await control.isDisabled()) await expect(control).toHaveCSS("background-color", fill);
+    else await expect(control).not.toHaveCSS("background-color", fill);
+    expect(await control.boundingBox()).toEqual(bounds);
+  }
   for (let targetPage = 2; targetPage <= 11; targetPage++) {
-    await clickForResponse(page, page.getByRole("button", { name: "Next", exact: true }), `reader-items/?page=${targetPage}&`);
+    await clickForResponse(page, next, `reader-items/?page=${targetPage}&`);
+    if (targetPage === 2) {
+      await expect(prev).toBeEnabled();
+      const fill = await prev.evaluate(el => getComputedStyle(el).backgroundColor);
+      await prev.hover();
+      await expect(prev).not.toHaveCSS("background-color", fill);
+    }
   }
   await expect(page.getByText("The Secretary must complete reader provision 61.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
@@ -158,6 +176,32 @@ test("a visitor can reconstruct and paginate exact evidence and open document li
   await expect((await reader).getByLabel("Find in bill text")).toBeVisible();
 });
 
+for (const width of [1280, 390]) {
+  test(`opening Key terms keeps the tab in place at ${width}px`, async ({page, request}) => {
+    await page.setViewportSize({width, height: 800});
+    const id = await billId(request, "HR E2E");
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/definition-items/**", async route => { await gate; await route.continue(); });
+    await page.goto(`/bills/${id}`);
+    await expect(page.getByText(/publish a rural-health implementation plan/)).toBeVisible();
+    const tabs = page.getByRole("tablist", {name: "Bill details"});
+    const terms = tabs.getByRole("tab", {name: "Key terms"});
+    await terms.evaluate(el => el.scrollIntoView({block: "start", inline: "nearest"}));
+    const top = () => tabs.evaluate(el => el.getBoundingClientRect().top);
+    const initial = await top();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    try {
+      await terms.click();
+      await expect(page.getByRole("status", { name: "Loading key terms" })).toBeVisible();
+      expect(Math.abs(await top() - initial)).toBeLessThanOrEqual(1);
+    } finally { release(); }
+    await expect(page.getByText("reader term 27", {exact:true})).toBeVisible();
+    expect(Math.abs(await top() - initial)).toBeLessThanOrEqual(1);
+    await expect(page.getByRole("status", {name: "Loading key terms"})).toHaveCount(0);
+  });
+}
+
 test("a visitor can inspect linked and paginated key terms", async ({ page, request }) => {
   const id = await billId(request, "HR E2E");
   await page.goto(`/bills/${id}`);
@@ -177,7 +221,7 @@ test("a visitor can inspect linked and paginated key terms", async ({ page, requ
   await clickForResponse(
     page,
     page.getByRole("tab", { name: "Key terms", exact: true }),
-    "definition-items/?page=1&page_size=25",
+    "definition-items/?page=1&page_size=100",
   );
   await expect(page.getByText("reader term 2", { exact: true })).toBeVisible();
   await expect(page.getByText("reader term 27", { exact: true })).toBeVisible();

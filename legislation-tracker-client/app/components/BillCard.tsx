@@ -11,7 +11,8 @@ import styles from "./bill-deck.module.css";
 
 export { dateLabel, readable, topicColor };
 
-export default function BillCard({ bill, onOpen, onOpenLink, titleAction, context, footer, accentTopicId, sponsorState, summary, feedback }: {
+export default function BillCard({ bill, onOpen, onOpenLink, titleAction, context, footer, accentTopicId, sponsorState, summary, feedback, listQuery }: {
+  listQuery?: string;
   summary?: ReactNode;
   feedback?: ReactNode;
   bill: BillListItem;
@@ -26,7 +27,7 @@ export default function BillCard({ bill, onOpen, onOpenLink, titleAction, contex
   const primary = bill.topics.find(topic => topic.topic_id === accentTopicId) ?? bill.topics[0];
   const color = topicColor(primary?.topic_id ?? 0);
   const stage = stageFor(bill.status);
-  const title = <BillTitle title={bill.title} clamp {...(onOpen ? { onOpen } : { billId: bill.id, onOpen: onOpenLink })} />;
+  const title = <BillTitle title={bill.title} clamp {...(onOpen ? { onOpen } : { billId: bill.id, onOpen: onOpenLink, listQuery })} />;
   return <article className={styles.card} data-enhanced={bill.enhancement_status === "succeeded"} style={{ "--topic": color } as CSSProperties}>
     <div className={styles.bar} aria-hidden="true" />
     <div className={styles.cardBody}>

@@ -1,12 +1,14 @@
 "use client";
+import ActionButton from "@/app/components/ActionButton";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { useBillEnhancementState } from "@/lib/use-bill-enhancement-state";
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import CardTooltip from "@/app/components/CardTooltip";
 import SourceFirstAnalysis from "./source-first-analysis";
-import { EnhancementEstimateDialog, confirmationFromEstimate } from "@/app/components/EnhancementEstimateDialog";
+import { EnhancementEstimateDialog, confirmationFromEstimate, unfinishedPartsLabel } from "@/app/components/EnhancementEstimateDialog";
 
 import {
   ApiError,
@@ -307,11 +309,14 @@ export default function BillEnhancementPanel({
       const nextEstimate = rerun ? await getBillEnhancementEstimate(billId, true) : await getBillEnhancementEstimate(billId);
       if (owner !== generation.current) return;
       const matching = nextEstimate.matching_enhancement;
-      if (unfinishedOnly && enhancement && matching?.id === enhancement.id && !matching.has_unfinished_parts) {
-        setEnhancement({ ...enhancement, has_unfinished_parts: false });
-        return;
+      if (unfinishedOnly && enhancement && matching?.id === enhancement.id && nextEstimate.can_enhance) {
+        const freshCount = nextEstimate.unfinished_part_count ?? 0;
+        if (freshCount !== enhancement.unfinished_part_count) {
+          setEnhancement({ ...enhancement, unfinished_part_count: freshCount, has_unfinished_parts: freshCount > 0 });
+        }
+        if (freshCount <= 0) return;
       }
-      if (unfinishedOnly && (!nextEstimate.matching_enhancement?.latest_attempt?.retry_allowed
+      if (unfinishedOnly && nextEstimate.can_enhance && (!nextEstimate.matching_enhancement?.latest_attempt?.retry_allowed
         || nextEstimate.matching_enhancement.id !== enhancement?.id)) {
         setError("This partial result can’t be retried with the current settings.");
         return;
@@ -494,21 +499,24 @@ export default function BillEnhancementPanel({
   const blockedByReconciliation = !canStartNewIdentity && enhancement?.status === "outcome_unknown" && enhancement.latest_attempt?.retry_allowed === false;
   const canPrepareEstimate = !enhancement || retryable || canStartNewIdentity || blockedByReconciliation;
   const hasSavedReader = Boolean(activeReader?.result);
-  const partialRetry = hasSavedReader && enhancement?.result_completeness === "partial" && enhancement.has_unfinished_parts === true && retryable && !canStartNewIdentity && !isActive;
+  const unfinishedCount = enhancement?.unfinished_part_count ?? 0;
+  const partialRetry = hasSavedReader && activeReader?.id === enhancement?.id && activeReader?.result_completeness === "partial" && enhancement?.result_completeness === "partial" && unfinishedCount > 0 && retryable && !canStartNewIdentity && !isActive;
   const canRerun = hasSavedReader && enhancement?.status === "succeeded" && !partialRetry && !canStartNewIdentity;
   const failed = Boolean(enhancement && ["failed", "refused", "outcome_unknown"].includes(enhancement.status));
-  return (
-    <>
-      <ControlsSlot targetId={controlsTargetId}>
-        <div className="flex flex-wrap items-center gap-3">
-          <ReaderModeSwitch />
-          {(!hasSavedReader || isActive || canPrepareEstimate || canRerun) && <button type="button"
+  const action = <button type="button"
             aria-live="polite" aria-busy={preparing || Boolean(isActive)} disabled={preparing || Boolean(isActive) || !(canPrepareEstimate || canRerun)}
             onClick={() => void prepareEnhancement(canRerun, partialRetry)}
             className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white enabled:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:bg-green-500 dark:enabled:hover:bg-green-400 dark:text-black">
             {isActive && <span aria-hidden="true" className="mr-2 inline-block size-3 rounded-full border-2 border-current border-r-transparent align-middle motion-safe:animate-spin" />}
             {preparing ? "Preparing AI estimate…" : partialRetry ? "Retry unfinished parts" : canRerun ? "Re-run enhancement" : blockedByReconciliation ? "Check current model estimate" : enhancement?.status === "pending" ? "Queued…" : isActive ? "Enhancing…" : enhancement?.status === "paused" && !canStartNewIdentity ? "Continue" : retryable && !canStartNewIdentity ? "Retry AI enhancement" : hasSavedReader && canStartNewIdentity ? "Enhance current version" : "Enhance"}
-          </button>}
+          </button>;
+  return (
+    <>
+      <ControlsSlot targetId={controlsTargetId}>
+        <div className="flex flex-wrap items-center gap-3">
+          <ReaderModeSwitch />
+          {(!hasSavedReader || isActive || canPrepareEstimate || canRerun) &&
+            (partialRetry ? <CardTooltip text={unfinishedPartsLabel(unfinishedCount)}>{action}</CardTooltip> : action)}
           {partialRetry && <button type="button" disabled={preparing || submitting || Boolean(confirming)}
             className="rounded-md border px-4 py-2 text-sm enabled:hover:bg-wash" onClick={() => void prepareEnhancement(true)}>Re-run enhancement</button>}
         </div>
@@ -522,7 +530,6 @@ export default function BillEnhancementPanel({
         {error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
       </ControlsSlot>
       {confirming && estimate && <EnhancementEstimateDialog estimate={estimate} title={title}
-        unfinishedOnly={partialRetry && confirming === "retry"}
         unknownOutcome={confirming === "retry" && estimate.matching_enhancement?.status === "outcome_unknown"}
         submitting={submitting} submitEnhancement={submitEnhancement} onCancel={() => setConfirming(null)} />}
     {isSuperuser && <details key={billId} className="mt-8 mb-6 border-l-4 border-amber-500 bg-white/80 px-4 py-2 shadow-sm dark:border-amber-400 dark:bg-green-950/20 dark:shadow-none sm:px-5">
@@ -588,9 +595,9 @@ export default function BillEnhancementPanel({
           )}
           {history && (history.previous || history.next) && (
             <nav aria-label="Enhancement history pagination" className="mt-3 flex items-center justify-between gap-3">
-              <button type="button" disabled={!history.previous || historyLoading} onClick={() => setHistoryPage((page) => Math.max(1, page - 1))} className="border border-slate-600 px-3 py-1 font-semibold disabled:opacity-50">Previous</button>
+              <ActionButton type="button" disabled={!history.previous || historyLoading} onClick={() => setHistoryPage((page) => Math.max(1, page - 1))} className="border border-slate-600 px-3 py-1 font-semibold disabled:opacity-50">Previous</ActionButton>
               <span>Page {historyPage}</span>
-              <button type="button" disabled={!history.next || historyLoading} onClick={() => setHistoryPage((page) => page + 1)} className="border border-slate-600 px-3 py-1 font-semibold disabled:opacity-50">Next</button>
+              <ActionButton type="button" disabled={!history.next || historyLoading} onClick={() => setHistoryPage((page) => page + 1)} className="border border-slate-600 px-3 py-1 font-semibold disabled:opacity-50">Next</ActionButton>
             </nav>
           )}
         </div>
