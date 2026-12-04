@@ -129,10 +129,10 @@
 .pieHeading { display: flex; align-items: center; gap: .4rem; margin: .35rem 0 .7rem; font-size: .75rem; }
 .pieHeading h3 { margin: 0; font-size: .9rem; }
 .pieHeading > a { margin-left: auto; text-decoration: underline; }
-.pieLayout { display: flex; gap: 1.5rem; align-items: center; }
+.pieLayout { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1rem 1.5rem; }
 .pieDisc { width: 125px; aspect-ratio: 1; border-radius: 50%; flex-shrink: 0; }
-.pieLegend { padding: 0; margin: 0; list-style: none; flex: 1; }
-.pieLegend li { display: grid; grid-template-columns: .65rem 1fr auto 2.5rem; gap: .5rem; align-items: center; padding: .35rem 0; font-size: .75rem; font-variant-numeric: tabular-nums; }
-.pieLegend li > :last-child { text-align: right; }
+.pieLegend { display: grid; grid-template-columns: .65rem auto auto auto; column-gap: .75rem; padding: 0; margin: 0; list-style: none; }
+.pieLegend li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: .35rem 0; font-size: .75rem; font-variant-numeric: tabular-nums; }
+.pieLegend strong, .pieLegend li > :last-child { text-align: right; }
 .pieSwatch { width: .65rem; height: .65rem; border-radius: .15rem; }
-@media (max-width: 500px) { .pieLayout { gap: .65rem; } .pieDisc { width: 80px; } .pieLegend li { gap: .25rem; font-size: .65rem; } }
+@media (max-width: 500px) { .pieLayout { gap: .65rem; } .pieDisc { width: 80px; } .pieLegend { column-gap: .375rem; } .pieLegend li { font-size: .65rem; } }
