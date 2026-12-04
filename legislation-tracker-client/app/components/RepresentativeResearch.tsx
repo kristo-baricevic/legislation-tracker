@@ -26,12 +26,12 @@ function SourceLink({ url, children, "aria-describedby": description }: { url: s
   return /^https:\/\//.test(url) ? <a href={url} aria-describedby={description} target="_blank" rel="noreferrer">{children}</a> : <span aria-describedby={description}>{children}</span>;
 }
 
-type ResearchProps = { visible?: boolean; representativeId: number; initialPeriod?: string | null; compact?: boolean; profileView?: boolean; financeView?: boolean; modalView?: boolean; cardName?: string; onResearch?: (research: Research) => void; onPortrait?: (portrait: Research["portrait"]) => void };
+type ResearchProps = { headerReviewRunId?: string; visible?: boolean; representativeId: number; initialPeriod?: string | null; compact?: boolean; profileView?: boolean; financeView?: boolean; modalView?: boolean; cardName?: string; onResearch?: (research: Research) => void; onPortrait?: (portrait: Research["portrait"]) => void };
 export default function RepresentativeResearch({ representativeId, compact = false, ...props }: ResearchProps) {
   return <ResearchPanel key={representativeId} representativeId={representativeId} compact={compact} {...props} />;
 }
 
-function ResearchPanel({ visible = true, representativeId, initialPeriod, compact, profileView = false, financeView = false, modalView = false, cardName, onResearch, onPortrait }: ResearchProps) {
+function ResearchPanel({ headerReviewRunId, visible = true, representativeId, initialPeriod, compact, profileView = false, financeView = false, modalView = false, cardName, onResearch, onPortrait }: ResearchProps) {
   const tabVisible = useDocumentVisible();
   const polling = visible && tabVisible;
   const isCard = Boolean(cardName);
@@ -144,7 +144,7 @@ function ResearchPanel({ visible = true, representativeId, initialPeriod, compac
     {data?.status === "failed" && !error && <p role="alert">Research failed. Try again.</p>}
   </div>;
   if (financeView) return <section className={`${styles.panel} ${styles.funding} ${modalView ? styles.modalFunding : ""}`} aria-label="Campaign funding">
-    {review}
+    {data?.run?.id !== headerReviewRunId && review}
     <div className={styles.fundingToolbar} aria-label="Funding controls">
       <div className={styles.recordTabs} aria-label="Funding type"><button aria-pressed={fundingView === "donations"} onClick={() => setFundingView("donations")}>Donations</button><button aria-pressed={fundingView === "outside"} onClick={() => setFundingView("outside")}>Outside spending</button></div>
       {fundingView === "donations" && <label>Period <Dropdown aria-label="Reporting period" disabled={busy || !availablePeriods.length} value={allYears ? "all" : availablePeriods.includes(period) ? period : ""} onChange={event => { const all = event.target.value === "all"; setAllYears(all); if (!all) void selectPeriod(Number(event.target.value)); }}>{!availablePeriods.includes(period) && !allYears && <option value="" disabled>{data ? "No data" : "Choose a period"}</option>}<option value="all">All years</option>{availablePeriods.map(value => <option key={value} value={value}>{value - 1}–{value}</option>)}</Dropdown></label>}

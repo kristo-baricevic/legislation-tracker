@@ -451,7 +451,10 @@ it("leaves a fuzzy FEC match pending until the reader selects and confirms a rec
     }
     return Response.json({ ...empty, run: pending, status: pending.status });
   }));
-  render(<RepresentativeResearch representativeId={347} financeView />);
+  render(<>
+    <RepresentativeResearch representativeId={347} cardName="Jesús García" />
+    <RepresentativeResearch representativeId={347} financeView headerReviewRunId={pending.id} />
+  </>);
   const review = await screen.findByRole("button", { name: "Review FEC match" });
   await userEvent.click(review);
   expect(await screen.findByRole("button", { name: "Confirm and collect records" })).toBeDisabled();
