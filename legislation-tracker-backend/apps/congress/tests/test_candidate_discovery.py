@@ -311,7 +311,7 @@ def test_fuzzy_discovery_requires_explicit_cycle_scoped_confirmation(
     run.refresh_from_db()
     assert queries == [rep.name, "Garcia"]
     assert [r["candidate_id"] for r in run.sections["finance"]["candidates"]] == [
-        "H8IL04134"
+        "H8IL04134", "H6IL04153"
     ]
     assert resolve_candidate(rep.pk, 2026).status == "not_found"
     assert not FinanceSnapshot.objects.filter(run=run).exists()
@@ -341,7 +341,7 @@ def test_fuzzy_discovery_requires_explicit_cycle_scoped_confirmation(
             )
     assert client.post(url, choice).status_code in (401, 403)
     client.force_authenticate(user)
-    assert client.post(url, {"candidate_id": "H6IL04153"}).status_code == 400
+    assert client.post(url, {"candidate_id": "H0IL04999"}).status_code == 400
     if legacy_suggestion == "revoked":
         assert client.post(url, choice).status_code == 409
         assert resolve_candidate(rep.pk, 2026).status == "needs_review"
@@ -360,3 +360,16 @@ def test_fuzzy_discovery_requires_explicit_cycle_scoped_confirmation(
     mapping.refresh_from_db()
     assert mapping.revoked
     assert resolve_candidate(rep.pk, 2026).status == "needs_review"
+
+
+def test_house_surname_and_district_offer_michael_rogers_only_for_confirmation():
+    from apps.campaign_finance.identity import review_choices
+
+    rep = SimpleNamespace(name="Rogers, Mike D.", first_name="", last_name="",
+                          chamber="house", state="AL", district="3", is_current=True)
+    michael = candidate(name="ROGERS, MICHAEL", candidate_id="H2AL03032", state="AL", district="03")
+    rows = [michael, dict(michael, state="MI", candidate_id="H2MI03032"), dict(michael, district="04", candidate_id="H2AL04032"),
+            dict(michael, office="S", candidate_id="S2AL03032"), dict(michael, name="SMITH, MICHAEL", candidate_id="H2AL03033")]
+    assert verified_match(rep, rows, 2026, 2026) is None
+    assert review_choices(rep, rows) == [dict(candidate_id="H2AL03032", name="ROGERS, MICHAEL",
+                                              state="AL", office="H", district="03")]
