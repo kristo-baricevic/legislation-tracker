@@ -4,8 +4,36 @@ import userEvent from "@testing-library/user-event";
 import { it, expect, vi } from "vitest";
 import Committees from "@/app/committees/page";
 
+vi.mock("next/navigation", async importOriginal => ({
+  ...await importOriginal<typeof import("next/navigation")>(),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
 const committee = { id: 1, name: "Finance", chamber: "senate", parent_name: null, members: [{ role: "chair", rank: 1, representative: { id: 2, name: "Jane Doe", bioguide_id: "", image_url: "", party: "D", state: "NY" } }] };
 const bill = { id: 10, title: "Student support", bill_number: "S 10", jurisdiction: "federal", session: 119, topics: [], status: "Introduced", sponsor_id: null, last_action_at: null, card_summary: "Helps students." };
+it("lands on the linked committee after its section becomes visible", async () => {
+  window.history.replaceState(null, "", "/committees?congress=118&committee=42&search=Finance#committee-42");
+  const scroll = vi.fn(function(this: HTMLElement) { expect(this).toBeVisible(); expect(this.id).toBe("committee-42"); });
+  const original = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = scroll;
+  try {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("/api/topics/")) return Response.json([]);
+      if (url.includes("/api/auth/")) return new Response(null, {status: 401});
+      if (url.includes("introduced-bills")) return Response.json({results: [], next: null});
+      const params = new URL(url, window.location.origin).searchParams;
+      expect(params.get("search")).toBe("Finance");
+      expect(params.get("featured")).toBe("42");
+      expect(params.get("congress")).toBe("118");
+      return Response.json({congress: 118, results: [{...committee, id: 42}], next: null});
+    }));
+    render(<Committees/>);
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+  } finally {
+    HTMLElement.prototype.scrollIntoView = original;
+    window.history.replaceState(null, "", "/");
+  }
+});
 it("waits for first-page bill cards before revealing the heading and filters", async () => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });

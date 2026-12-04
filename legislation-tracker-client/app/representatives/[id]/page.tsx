@@ -15,6 +15,7 @@ import { getRepresentativeTopicActivity, type RepresentativeTopicActivity } from
 import { topRepresentativeTopics } from "@/lib/representative-card";
 import type { Research } from "@/lib/representative-research";
 import deck from "../../components/bill-deck.module.css";
+import RepresentativeCommittees from "@/app/components/RepresentativeCommittees";
 import styles from "./representative-page.module.css";
 import RepresentativeResearch from "../../components/RepresentativeResearch";
 import TrackRepresentativeButton from "../../components/TrackRepresentativeButton";
@@ -28,12 +29,10 @@ import {
   getTopics,
   type TopicItem,
   getBillFilterOptions,
-  getRepresentativeCommittees,
   getRepresentativeCosponsoredBills,
   getRepresentativeSponsoredBills,
   type BillCosponsorItem,
   type BillListItem,
-  type CommitteeMembershipItem,
   type RepresentativeItem,
 } from "@/lib/api";
 
@@ -131,12 +130,11 @@ function RepresentativeDetailContent() {
   const [representative, setRepresentative] = useState<RepresentativeItem | null>(null);
   const [sponsored, setSponsored] = useState<BillListItem[]>([]);
   const [cosponsored, setCosponsored] = useState<BillCosponsorItem[]>([]);
-  const [committees, setCommittees] = useState<CommitteeMembershipItem[]>([]);
-  const [historyPages, setHistoryPages] = useState({ sponsored: 1, cosponsored: 1, committees: 1 });
-  const [historyHasMore, setHistoryHasMore] = useState({ sponsored: false, cosponsored: false, committees: false });
-  const [historyLoading, setHistoryLoading] = useState({ sponsored: false, cosponsored: false, committees: false });
-  const historyInFlight = useRef({ sponsored: false, cosponsored: false, committees: false });
-  const historyGeneration = useRef({ sponsored: 0, cosponsored: 0, committees: 0 });
+  const [historyPages, setHistoryPages] = useState({ sponsored: 1, cosponsored: 1 });
+  const [historyHasMore, setHistoryHasMore] = useState({ sponsored: false, cosponsored: false });
+  const [historyLoading, setHistoryLoading] = useState({ sponsored: false, cosponsored: false });
+  const historyInFlight = useRef({ sponsored: false, cosponsored: false });
+  const historyGeneration = useRef({ sponsored: 0, cosponsored: 0 });
   const [billTopics, setBillTopics] = useState<TopicItem[]>([]);
   const [billTopicError, setBillTopicError] = useState(false);
   const [billTopicRetry, setBillTopicRetry] = useState(0);
@@ -150,7 +148,6 @@ function RepresentativeDetailContent() {
   useEffect(() => () => {
     historyGeneration.current.sponsored++;
     historyGeneration.current.cosponsored++;
-    historyGeneration.current.committees++;
   }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -188,9 +185,8 @@ function RepresentativeDetailContent() {
       getRepresentative(representativeId),
       getRepresentativeSponsoredBills(representativeId, congress, 1),
       getRepresentativeCosponsoredBills(representativeId, congress, 1),
-      getRepresentativeCommittees(representativeId, congress, 1),
     ])
-      .then(([person, sponsors, cosponsors, memberships]) => {
+      .then(([person, sponsors, cosponsors]) => {
         if (cancelled) return;
         setRepresentative(person);
         historyGeneration.current.sponsored++;
@@ -199,12 +195,10 @@ function RepresentativeDetailContent() {
         setBillErrors({ sponsored: false, cosponsored: false });
         setSponsored(sponsors.results);
         setCosponsored(cosponsors.results);
-        setCommittees(memberships.results);
-        setHistoryPages({ sponsored: 1, cosponsored: 1, committees: 1 });
+        setHistoryPages({ sponsored: 1, cosponsored: 1 });
         setHistoryHasMore({
           sponsored: Boolean(sponsors.next),
           cosponsored: Boolean(cosponsors.next),
-          committees: Boolean(memberships.next),
         });
       })
       .catch((cause: unknown) => {
@@ -217,7 +211,7 @@ function RepresentativeDetailContent() {
   }, [congress, representativeId, retry, valid]);
 
   async function loadMoreHistory(
-    kind: "sponsored" | "cosponsored" | "committees",
+    kind: "sponsored" | "cosponsored",
   ) {
     if (congress === null || historyInFlight.current[kind]) return;
     historyInFlight.current[kind] = true;
@@ -235,7 +229,7 @@ function RepresentativeDetailContent() {
         if (generation !== historyGeneration.current[kind]) return;
         setSponsored((current) => [...current, ...response.results]);
         setHistoryHasMore((current) => ({ ...current, sponsored: Boolean(response.next) }));
-      } else if (kind === "cosponsored") {
+      } else {
         const response = await getRepresentativeCosponsoredBills(
           representativeId,
           congress,
@@ -245,15 +239,6 @@ function RepresentativeDetailContent() {
         if (generation !== historyGeneration.current[kind]) return;
         setCosponsored((current) => [...current, ...response.results]);
         setHistoryHasMore((current) => ({ ...current, cosponsored: Boolean(response.next) }));
-      } else {
-        const response = await getRepresentativeCommittees(
-          representativeId,
-          congress,
-          nextPage,
-        );
-        if (generation !== historyGeneration.current[kind]) return;
-        setCommittees((current) => [...current, ...response.results]);
-        setHistoryHasMore((current) => ({ ...current, committees: Boolean(response.next) }));
       }
       setHistoryPages((current) => ({ ...current, [kind]: nextPage }));
     } catch (cause) {
@@ -341,7 +326,7 @@ function RepresentativeDetailContent() {
         </>}
         {name === "Votes" && <><VoteSummary scope={scope} fullPage /><FullVotes scope={scope} /></>}
         {name === "Campaign funding" && <RepresentativeResearch visible={tab === name} key={searchParams.get("period") ?? "current"} representativeId={representative.id} initialPeriod={searchParams.get("period")} financeView />}
-        {name === "Committees" && <section><h2>Committees</h2>{committees.length ? <ul className={styles.committees}>{committees.map(membership => <li key={`${membership.committee.id}-${membership.congress}`}><strong>{membership.committee.name}</strong><span>{membership.role.replaceAll("_", " ")}{!membership.is_current ? " · Former" : ""}</span></li>)}</ul> : <p className={styles.note}>No committee assignments available.</p>}{historyHasMore.committees && <div className={styles.pagination}><button disabled={historyLoading.committees} onClick={() => void loadMoreHistory("committees")}>Load more committees</button></div>}</section>}
+        {name === "Committees" && congress !== null && <RepresentativeCommittees key={`${representativeId}:${congress}`} representativeId={representativeId} congress={congress} />}
       </div>)}
     </>}
   </main></FollowedTopicsProvider>;

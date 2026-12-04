@@ -9,6 +9,7 @@ import { topRepresentativeTopics } from "@/lib/representative-card";
 import CardTooltip from "./CardTooltip";
 import TopicPill from "./TopicPill";
 import type { Research } from "@/lib/representative-research";
+import RepresentativeCommittees from "./RepresentativeCommittees";
 import RepresentativeResearch from "./RepresentativeResearch";
 import DashboardBillCard, { useDashboardBillTracking } from "./DashboardBillCard";
 import deckStyles from "./bill-deck.module.css";
@@ -109,7 +110,7 @@ export default function LegislatorProfileModal({ visible = true, scope, onClose,
   const activity = useResource(activityLoad);
   const [tab, setTab] = React.useState("Bills");
   const [opened, setOpened] = React.useState<string[]>(["Bills"]);
-  const tabs = ["Bills", "Votes", "Campaign funding"];
+  const tabs = ["Bills", "Votes", "Campaign funding", "Committees"];
   const selectTab = (name: string) => { setTab(name); setOpened(previous => previous.includes(name) ? previous : [...previous, name]); };
   const data = profile.data;
   const portrait = research?.portrait;
@@ -133,7 +134,7 @@ export default function LegislatorProfileModal({ visible = true, scope, onClose,
       if (next !== null) { event.preventDefault(); selectTab(tabs[next]); document.getElementById(`${titleId}-tab-${next}`)?.focus(); }
     }}>{name}</button>)}</div>
     {tabs.map((name, index) => opened.includes(name) && <div key={name} role="tabpanel" className={name === "Campaign funding" ? styles.fundingPanel : undefined} id={`${titleId}-panel-${index}`} aria-labelledby={`${titleId}-tab-${index}`} hidden={tab !== name}>
-      {name === "Bills" ? <IntroducedBills scope={scope} onOpenBill={onOpenBill} /> : name === "Votes" ? <VotingRecord scope={scope} /> : <RepresentativeResearch visible={visible && tab === name} representativeId={scope.representativeId} financeView modalView />}
+      {name === "Bills" ? <IntroducedBills scope={scope} onOpenBill={onOpenBill} /> : name === "Votes" ? <VotingRecord scope={scope} /> : name === "Committees" ? <RepresentativeCommittees key={profileScopeKey(scope)} representativeId={scope.representativeId} congress={scope.congress} /> : <RepresentativeResearch visible={visible && tab === name} representativeId={scope.representativeId} financeView modalView />}
     </div>)}
   </StackDialog>;
 }

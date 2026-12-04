@@ -30,6 +30,19 @@ beforeEach(() => {
   }));
 });
 
+it("links modal committee assignments to the directory by name and Congress", async () => {
+  const fallback = fetch;
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes("/representatives/1/committees/?congress=119&page=1")
+      ? Promise.resolve(Response.json({ next: null, results: [{ committee: { id: 42, name: "Ways & Means" }, congress: 119, role: "chair", is_current: true }] }))
+      : fallback(input, init)));
+  render(page());
+  await userEvent.click(screen.getByRole("link", { name: "First Member" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await userEvent.click(dialog.getByRole("tab", { name: "Committees" }));
+  expect(await dialog.findByRole("link", {name: "Ways & Means"})).toHaveAttribute("href", "/committees?congress=119&committee=42&search=Ways+%26+Means#committee-42");
+});
+
 it("opens the profile with its link tooltip hidden until the link receives focus or hover", async () => {
   render(page());
   const user = userEvent.setup();
