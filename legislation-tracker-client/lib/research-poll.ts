@@ -43,6 +43,9 @@ function createPoll(id: number, period: number) {
   }
   window.addEventListener("representative-research-updated", updated);
   return {
+    publish(result: Research) {
+      listeners.forEach(listener => listener.value(result));
+    },
     listen(listener: Listener) {
       listeners.add(listener);
       // A running collection already has a scheduled check. A completed
@@ -73,4 +76,10 @@ export function watchResearch(id: number, period: number, listener: Listener) {
   polls.set(key, poll);
   poll.listen(listener);
   return () => { if (poll.remove(listener)) polls.delete(key); };
+}
+
+
+export function publishConfirmedResearch(id: number, result: Research) {
+  polls.get(`${id}:${result.period}`)?.publish(result);
+  window.dispatchEvent(new CustomEvent("representative-research-updated", { detail: id }));
 }

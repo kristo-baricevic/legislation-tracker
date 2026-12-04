@@ -138,12 +138,12 @@ it.each([false, true])("keeps saved spending visible while retrying gaps (permis
   expect(saved).toBeInTheDocument();
 });
 
-it("loads all-years donation sizes once for the modal totals and chart", async () => {
+it.each([true, false])("shares all-years donation sizes between totals and chart (modal: %s)", async modalView => {
   const sizes = vi.fn(() => Response.json({ status: "available", total: "100", refunds: "0", results: [] }));
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.includes("by_size") ? sizes() : Response.json({
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.includes("by_size") ? sizes() : url.includes("contributors") ? Response.json({count: 0, results: []}) : Response.json({
     ...empty, status: "succeeded", snapshot: "published", available_periods: [2026],
   })));
-  render(<RepresentativeResearch representativeId={1} initialPeriod="all" financeView modalView />);
+  render(<RepresentativeResearch representativeId={1} initialPeriod="all" financeView modalView={modalView} />);
   expect(await screen.findByText("$100.00")).toBeVisible();
   expect(screen.getByRole("region", { name: "Donations by size" })).toBeVisible();
   expect(sizes).toHaveBeenCalledTimes(1);
@@ -442,6 +442,8 @@ it("leaves a fuzzy FEC match pending until the reader selects and confirms a rec
     candidates: [{ name: "GARCIA, JESUS", candidate_id: "H8IL04134", office: "H", state: "IL", district: "04" }],
   } } };
   const posts: string[] = [];
+  let finishRead!: (value: Response) => void;
+  const delayedRead = new Promise<Response>(resolve => { finishRead = resolve; });
   vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
     if (url.includes("csrf")) return Response.json({ csrf_token: "test" });
     if (options?.method === "POST") {
@@ -449,12 +451,17 @@ it("leaves a fuzzy FEC match pending until the reader selects and confirms a rec
       posts.push(String(options.body));
       return Response.json({ id: "next", status: "queued", sections: {} });
     }
+    if (posts.length) return delayedRead;
     return Response.json({ ...empty, run: pending, status: pending.status });
   }));
-  render(<>
-    <RepresentativeResearch representativeId={347} cardName="Jesús García" />
-    <RepresentativeResearch representativeId={347} financeView headerReviewRunId={pending.id} />
-  </>);
+  function Profile() {
+    const [header, setHeader] = React.useState<import("@/lib/representative-research").Research | null>(null);
+    return <>
+      <RepresentativeResearch representativeId={347} cardName="Jesús García" onResearch={setHeader} />
+      <RepresentativeResearch representativeId={347} financeView headerReviewRunId={header?.status === "needs_review" ? header.run?.id : undefined} />
+    </>;
+  }
+  render(<Profile />);
   const review = await screen.findByRole("button", { name: "Review FEC match" });
   await userEvent.click(review);
   expect(await screen.findByRole("button", { name: "Confirm and collect records" })).toBeDisabled();
@@ -464,6 +471,10 @@ it("leaves a fuzzy FEC match pending until the reader selects and confirms a rec
   await userEvent.click(review);
   await userEvent.click(await screen.findByRole("radio", { name: "GARCIA, JESUS" }));
   await userEvent.click(screen.getByRole("button", { name: "Confirm and collect records" }));
+  expect(await screen.findByText("Campaign research queued.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Review FEC match" })).toBeNull();
+  await act(async () => finishRead(Response.json({ ...empty, status: "running", run: { id: "next", status: "running", sections: {} } })));
+  expect(await screen.findByText("Collecting campaign records…")).toBeVisible();
   expect(posts.map(body => JSON.parse(body))).toEqual([{ candidate_id: "H8IL04134" }]);
 });
 

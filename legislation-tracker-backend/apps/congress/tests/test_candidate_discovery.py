@@ -346,7 +346,11 @@ def test_fuzzy_discovery_requires_explicit_cycle_scoped_confirmation(
         assert client.post(url, choice).status_code == 409
         assert resolve_candidate(rep.pk, 2026).status == "needs_review"
         return
-    assert client.post(url, choice).status_code == 202
+    confirmed = client.post(url, choice)
+    assert confirmed.status_code == 202
+    from apps.ingestion.models import IngestionWorkItem
+
+    assert IngestionWorkItem.objects.filter(dedupe_key=f"history:{confirmed.data['id']}").exists()
     assert resolve_candidate(rep.pk, 2026).candidate_ids == ["H8IL04134"]
     assert resolve_candidate(rep.pk, 2024).status == "not_found"
     assert client.post(url, choice).status_code == 409
