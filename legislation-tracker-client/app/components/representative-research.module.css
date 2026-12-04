@@ -125,6 +125,7 @@
 :global(html.dark) .supports { background: #314c3c; color: #d8ebdc; }
 :global(html.dark) .opposes { background: #573b35; color: #f3dcd5; }
 .donationPie { min-height: 0; }
+.donationPie + .contributors { margin-block-start: 1.5rem; }
 .pieHeading { display: flex; align-items: center; gap: .4rem; margin: .35rem 0 .7rem; font-size: .75rem; }
 .pieHeading h3 { margin: 0; font-size: .9rem; }
 .pieHeading > a { margin-left: auto; text-decoration: underline; }
