@@ -325,7 +325,7 @@ function RepresentativeDetailContent() {
           })}
         </>}
         {name === "Votes" && <><VoteSummary scope={scope} fullPage /><FullVotes scope={scope} /></>}
-        {name === "Campaign funding" && <RepresentativeResearch visible={tab === name} key={searchParams.get("period") ?? "current"} representativeId={representative.id} initialPeriod={searchParams.get("period")} financeView />}
+        {name === "Campaign funding" && <RepresentativeResearch visible={tab === name} key={searchParams.get("period") ?? "current"} representativeId={representative.id} initialPeriod={searchParams.get("period")} headerReviewRunId={research?.status === "needs_review" ? research.run?.id : undefined} financeView />}
         {name === "Committees" && congress !== null && <RepresentativeCommittees key={`${representativeId}:${congress}`} representativeId={representativeId} congress={congress} />}
       </div>)}
     </>}

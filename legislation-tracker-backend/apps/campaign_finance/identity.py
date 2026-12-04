@@ -86,7 +86,8 @@ def review_choices(rep, rows):
         family, first = split_name(name)
         if not surname or name_parts(family) != surname:
             continue
-        if not any(
+        # House choices already match a specific district. Senate choices only match a state.
+        if office == "S" and not any(
             SequenceMatcher(None, a, b).ratio() >= 0.8
             for a in given
             for b in name_parts(first)

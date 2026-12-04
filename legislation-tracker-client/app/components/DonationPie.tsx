@@ -9,7 +9,7 @@ import styles from "./representative-research.module.css";
 const colors = ["#b6c8b0", "#638675", "#3f697d", "#a77850"];
 const dollars = (value: string) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(Number(value));
 
-export default function DonationPie({ representativeId, period, snapshot, refreshToken, initialData, supplied }: { supplied?: DonationSizes | null; initialData?: DonationSizes; representativeId: number; period: number; snapshot: string; refreshToken: string }) {
+export default function DonationPie({ representativeId, period, snapshot, refreshToken, initialData, supplied, showRecordsLink = true }: { showRecordsLink?: boolean; supplied?: DonationSizes | null; initialData?: DonationSizes; representativeId: number; period: number; snapshot: string; refreshToken: string }) {
   const [loaded, setData] = useState<DonationSizes | null>(initialData ?? null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -31,7 +31,7 @@ export default function DonationPie({ representativeId, period, snapshot, refres
     return { ...row, share, color: colors[i % colors.length], gradient: `${colors[i % colors.length]} ${start}% ${offset}%` };
   }) ?? [];
   return <section className={styles.donationPie} aria-label="Donations by size">
-    <div className={styles.pieHeading}><h3>Donations by size</h3><CardTooltip text="Slices show dollars, not donor counts, grouped by each donation’s amount. Includes collected itemized contributions only; excludes refunds and outside spending. Collection may be incomplete."><span tabIndex={0} aria-label="About donation sizes">ⓘ</span></CardTooltip><Link href={`/representatives/${representativeId}?tab=funding&period=${period || "all"}`}>View records</Link></div>
+    <div className={styles.pieHeading}><h3>Donations by size</h3><CardTooltip text="Slices show dollars, not donor counts, grouped by each donation’s amount. Includes collected itemized contributions only; excludes refunds and outside spending. Collection may be incomplete."><span tabIndex={0} aria-label="About donation sizes">ⓘ</span></CardTooltip>{showRecordsLink && <Link href={`/representatives/${representativeId}?tab=funding&period=${period || "all"}`}>View records</Link>}</div>
     {error && <p role="alert">Could not load donations. <button onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
     <LoadingSpinner active={!data && !error} label="Loading donations…" />
     {data && total > 0 && <div className={styles.pieLayout}>

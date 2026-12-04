@@ -134,7 +134,7 @@ export default function LegislatorProfileModal({ visible = true, scope, onClose,
       if (next !== null) { event.preventDefault(); selectTab(tabs[next]); document.getElementById(`${titleId}-tab-${next}`)?.focus(); }
     }}>{name}</button>)}</div>
     {tabs.map((name, index) => opened.includes(name) && <div key={name} role="tabpanel" className={name === "Campaign funding" ? styles.fundingPanel : undefined} id={`${titleId}-panel-${index}`} aria-labelledby={`${titleId}-tab-${index}`} hidden={tab !== name}>
-      {name === "Bills" ? <IntroducedBills scope={scope} onOpenBill={onOpenBill} /> : name === "Votes" ? <VotingRecord scope={scope} /> : name === "Committees" ? <RepresentativeCommittees key={profileScopeKey(scope)} representativeId={scope.representativeId} congress={scope.congress} /> : <RepresentativeResearch visible={visible && tab === name} representativeId={scope.representativeId} financeView modalView />}
+      {name === "Bills" ? <IntroducedBills scope={scope} onOpenBill={onOpenBill} /> : name === "Votes" ? <VotingRecord scope={scope} /> : name === "Committees" ? <RepresentativeCommittees key={profileScopeKey(scope)} representativeId={scope.representativeId} congress={scope.congress} /> : <RepresentativeResearch visible={visible && tab === name} representativeId={scope.representativeId} headerReviewRunId={research?.status === "needs_review" ? research.run?.id : undefined} financeView modalView />}
     </div>)}
   </StackDialog>;
 }

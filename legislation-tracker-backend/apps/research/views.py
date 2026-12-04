@@ -338,6 +338,11 @@ class ConfirmCandidateView(APIView):
         )
         resumed.sections = {**run.sections, "finance": {"status": "queued"}}
         resumed.save(update_fields=["sections"])
+        year = timezone.now().year
+        if run.period == year + year % 2:
+            from apps.campaign_finance.history import queue_history
+
+            queue_history(resumed)
         return Response(run_data(resumed), status=202)
 
 

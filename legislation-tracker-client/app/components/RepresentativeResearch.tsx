@@ -7,7 +7,7 @@ import LoadingSpinner from "@/app/components/LoadingSpinner";
 import React, { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { getResearch, startResearch, getContributors, type Research, type Contributors, type FinanceProgress } from "@/lib/representative-research";
-import { watchResearch } from "@/lib/research-poll";
+import { publishConfirmedResearch, watchResearch } from "@/lib/research-poll";
 import styles from "./representative-research.module.css";
 import ContributorExplorer from "./ContributorExplorer";
 import CardTooltip from "./CardTooltip";
@@ -26,12 +26,12 @@ function SourceLink({ url, children, "aria-describedby": description }: { url: s
   return /^https:\/\//.test(url) ? <a href={url} aria-describedby={description} target="_blank" rel="noreferrer">{children}</a> : <span aria-describedby={description}>{children}</span>;
 }
 
-type ResearchProps = { visible?: boolean; representativeId: number; initialPeriod?: string | null; compact?: boolean; profileView?: boolean; financeView?: boolean; modalView?: boolean; cardName?: string; onResearch?: (research: Research) => void; onPortrait?: (portrait: Research["portrait"]) => void };
+type ResearchProps = { headerReviewRunId?: string; visible?: boolean; representativeId: number; initialPeriod?: string | null; compact?: boolean; profileView?: boolean; financeView?: boolean; modalView?: boolean; cardName?: string; onResearch?: (research: Research) => void; onPortrait?: (portrait: Research["portrait"]) => void };
 export default function RepresentativeResearch({ representativeId, compact = false, ...props }: ResearchProps) {
   return <ResearchPanel key={representativeId} representativeId={representativeId} compact={compact} {...props} />;
 }
 
-function ResearchPanel({ visible = true, representativeId, initialPeriod, compact, profileView = false, financeView = false, modalView = false, cardName, onResearch, onPortrait }: ResearchProps) {
+function ResearchPanel({ headerReviewRunId, visible = true, representativeId, initialPeriod, compact, profileView = false, financeView = false, modalView = false, cardName, onResearch, onPortrait }: ResearchProps) {
   const tabVisible = useDocumentVisible();
   const polling = visible && tabVisible;
   const isCard = Boolean(cardName);
@@ -134,8 +134,9 @@ function ResearchPanel({ visible = true, representativeId, initialPeriod, compac
   }
   const review = data?.run?.sections?.finance?.candidates?.length && data.status === "needs_review"
     ? <CandidateReview key={data.run.id} initiallyOpen={initiatedRun === data.run.id} representativeId={representativeId} run={data.run} period={data.period} onConfirmed={run => {
-        setData({ ...data, status: run.status, run });
-        window.dispatchEvent(new CustomEvent("representative-research-updated", { detail: representativeId }));
+        const confirmed = { ...data, status: run.status, run };
+        setData(confirmed);
+        publishConfirmedResearch(representativeId, confirmed);
       }} /> : null;
   if (cardName) return <div className={styles.cardControls}>
     {review || <CardTooltip text={overviewReady && active ? "Overview ready. Detailed donations continue updating in the background." : active ? "Collecting biography, photo and campaign overview." : "Find and save a biography, photo, donations and outside spending."}><button type="button" className={styles.researchButton} aria-label={researching ? `Researching ${cardName}` : hasResearch ? `Refresh research for ${cardName}` : `Research ${cardName}`} disabled={busy || refreshPending} onClick={() => void research()}>{error && !busy ? "Retry research" : researchLabel}</button></CardTooltip>}
@@ -144,17 +145,20 @@ function ResearchPanel({ visible = true, representativeId, initialPeriod, compac
     {data?.status === "failed" && !error && <p role="alert">Research failed. Try again.</p>}
   </div>;
   if (financeView) return <section className={`${styles.panel} ${styles.funding} ${modalView ? styles.modalFunding : ""}`} aria-label="Campaign funding">
-    {review}
+    {data?.run?.id !== headerReviewRunId && review}
     <div className={styles.fundingToolbar} aria-label="Funding controls">
       <div className={styles.recordTabs} aria-label="Funding type"><button aria-pressed={fundingView === "donations"} onClick={() => setFundingView("donations")}>Donations</button><button aria-pressed={fundingView === "outside"} onClick={() => setFundingView("outside")}>Outside spending</button></div>
       {fundingView === "donations" && <label>Period <Dropdown aria-label="Reporting period" disabled={busy || !availablePeriods.length} value={allYears ? "all" : availablePeriods.includes(period) ? period : ""} onChange={event => { const all = event.target.value === "all"; setAllYears(all); if (!all) void selectPeriod(Number(event.target.value)); }}>{!availablePeriods.includes(period) && !allYears && <option value="" disabled>{data ? "No data" : "Choose a period"}</option>}<option value="all">All years</option>{availablePeriods.map(value => <option key={value} value={value}>{value - 1}–{value}</option>)}</Dropdown></label>}
     </div>
     {error && <p role="alert">{error} <button onClick={() => void selectPeriod(period)}>Retry</button></p>}
-    <div className={styles.fundingLoadStatus}><LoadingSpinner active={!data && !error} label="Loading funding…" />{overviewReady && active && <span role="status">Donations updating in background</span>}</div>
+    <div className={styles.fundingLoadStatus}><LoadingSpinner active={!data && !error} label="Loading funding…" />{fundingView === "donations" && overviewReady && active && <span role="status">Donations updating in background</span>}</div>
     <div className={styles.fundingContent} aria-label="Funding results" aria-busy={busy} inert={busy}>
     {fundingView === "outside" ? <OutsideSpendingTable polling={polling} scope={outsideScope} setScope={setOutsideScope} representativeId={representativeId} collecting={active || busy} refreshToken={`${data?.snapshot}:${data?.finance_progress?.pages_loaded}:${active}`} /> : allYears ? data && <AllYearsDonations polling={polling} representativeId={representativeId} modalView={modalView} refreshToken={`${reload}:${data?.snapshot}:${data?.finance_progress?.pages_loaded}:${active}`} /> : <>
       {data?.finance_progress && <CampaignTotals progress={data.finance_progress} concise />}
-      {data?.snapshot ? modalView ? <DonationPie initialData={preparedFunding?.snapshot === data.snapshot ? preparedFunding.sizes : undefined} refreshToken={`${data.finance_progress?.pages_loaded ?? 0}:${active}`} key={`${displayedPeriod}:${data.snapshot}`} representativeId={representativeId} period={displayedPeriod} snapshot={data.snapshot} /> : <ContributorTable initialData={preparedFunding?.snapshot === data.snapshot ? preparedFunding.contributors : undefined} concise refreshToken={`${data.finance_progress?.pages_loaded ?? 0}:${active}`} key={`${displayedPeriod}:${data.snapshot}`} representativeId={representativeId} period={displayedPeriod} snapshot={data.snapshot} /> : data && <p role="status">{active ? data.status === "queued" ? "Campaign research queued." : "Collecting campaign records…" : "No campaign records available for this period."}</p>}
+      {data?.snapshot ? <React.Fragment key={`${displayedPeriod}:${data.snapshot}`}>
+        <DonationPie showRecordsLink={modalView} initialData={preparedFunding?.snapshot === data.snapshot ? preparedFunding.sizes : undefined} refreshToken={`${data.finance_progress?.pages_loaded ?? 0}:${active}`} representativeId={representativeId} period={displayedPeriod} snapshot={data.snapshot} />
+        {!modalView && <ContributorTable initialData={preparedFunding?.snapshot === data.snapshot ? preparedFunding.contributors : undefined} concise refreshToken={`${data.finance_progress?.pages_loaded ?? 0}:${active}`} representativeId={representativeId} period={displayedPeriod} snapshot={data.snapshot} />}
+      </React.Fragment> : data && <p role="status">{active ? data.status === "queued" ? "Campaign research queued." : "Collecting campaign records…" : "No campaign records available for this period."}</p>}
     </>}
     {data?.run?.sections?.finance?.reason && data.run.sections.finance.reason !== "itemized_receipts_only" && <p className={styles.note}>{reasons[data.run.sections.finance.reason] || "Campaign research needs attention."}</p>}
     {data?.run?.error && <p role="alert">{data.run.error}</p>}
@@ -206,7 +210,8 @@ function AllYearsDonations({ polling, representativeId, modalView, refreshToken 
     <CardTooltip text="Collected itemized records across available periods. These are not total campaign receipts; collection may be incomplete."><span tabIndex={0} className={styles.note}>Collected donations ⓘ</span></CardTooltip>
     {error && <p role="alert">Could not load totals. <button onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
     <dl className={styles.fundingTotals}><div><dt>Donations</dt><dd>{dollars(totals?.total)}</dd></div><div><dt>Refunds</dt><dd>{dollars(totals?.refunds)}</dd></div></dl>
-    {modalView ? <DonationPie supplied={totals} representativeId={representativeId} period={0} snapshot="" refreshToken={`${refreshToken}:${revision}`} /> : <ContributorTable concise representativeId={representativeId} period={0} snapshot="" refreshToken={`${refreshToken}:${revision}`} />}
+    <DonationPie showRecordsLink={modalView} supplied={totals} representativeId={representativeId} period={0} snapshot="" refreshToken={`${refreshToken}:${revision}`} />
+    {!modalView && <ContributorTable concise representativeId={representativeId} period={0} snapshot="" refreshToken={`${refreshToken}:${revision}`} />}
   </>;
 }
 
@@ -313,7 +318,6 @@ function ContributorTable({ representativeId, period, snapshot, refreshToken, co
     {error && <p role="alert">{error} <button onClick={() => setRetry(n => n + 1)}>Retry contributors</button></p>}
     <div className={styles.listStatus}><LoadingSpinner active={loading} label="Loading contributors…" /></div>
     <>
-      {data?.status === "collecting" && <CardTooltip text="Records are still being collected. Amounts and rankings may change."><span className={styles.collecting} tabIndex={0}>Updating ⓘ</span></CardTooltip>}
       <ul className={styles.donorList} aria-busy={loading} aria-label={displayed.kind === "refund" ? "Refund records" : "Contribution records"} tabIndex={0}>
         {data?.results.map(row => <li key={row.id}>
           <div className={styles.donorIdentity}><CardTooltip text={`${row.name} · ${row.type} · ${row.committee}. Open the FEC record.`}><SourceLink url={row.source_url}>{row.name}</SourceLink></CardTooltip>

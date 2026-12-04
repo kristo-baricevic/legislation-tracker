@@ -31,6 +31,11 @@ test("Research saves source-backed results and survives reopening", async ({ pag
   await expect(page.getByText("This member serves New York in Congress. The member previously worked in public service.")).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("list", {name:"Contribution records"}).getByText("Education Example PAC", {exact:true})).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("list", {name:/^(Contribution|Refund) records$/}).getByText("$150.00", {exact:true})).toBeVisible();
+  const chart = await page.getByRole("region", { name: "Donations by size" }).boundingBox();
+  const controls = await page.getByLabel("Record type", { exact: true }).boundingBox();
+  expect(chart).not.toBeNull();
+  expect(controls).not.toBeNull();
+  expect(controls!.y - (chart!.y + chart!.height)).toBeGreaterThanOrEqual(24);
   await page.getByRole("button",{name:"Refunds",exact:true}).click();
   await expect(page.getByRole("list", {name:/^(Contribution|Refund) records$/}).getByText("$25.00", {exact:true})).toBeVisible();
   const saved = await page.request.get("http://127.0.0.1:18420/api/representatives/1/research/?period=2026");
