@@ -9,6 +9,7 @@ from apps.legislation.enhancements.citations import REPAIR_INSTRUCTIONS, REPAIR_
 from apps.legislation.enhancements.diagnostics import provider_request_metadata
 from apps.legislation.enhancements.schema import PROVIDER_OUTPUT_SCHEMA
 
+from ..provider_errors import attach_error
 from . import harness
 from .base import (
     CredentialCheck,
@@ -297,6 +298,24 @@ class OpenAIEnhancementProvider:
         except Exception as error:  # noqa: BLE001
             mapped = _mapped_error(error)
             mapped.validation_detail["timeout_seconds"] = timeout_seconds
+            attach_error(mapped, error, key=api_key, stage=request.request_envelope.get("claim_stage") or schema_name)
+            # Private opt-in evidence only; public diagnostics remain allowlisted.
+            # Do not capture headers, credentials, or arbitrary exception strings.
+            from ..private_diagnostics import capture_visible
+
+            body = getattr(error, "body", None)
+            capture_visible(
+                [{"instructions": instructions, "input": input_payload}],
+                _wire_schema(
+                    schema,
+                    unsupported_keywords=self.capabilities.unsupported_schema_keywords,
+                ),
+                json.dumps(body, ensure_ascii=False) if isinstance(body, dict) else "",
+                f"http_{getattr(error, 'status_code', 'unknown')}",
+                mapped.validation_detail.get("provider_request_id", ""),
+                request.requested_model,
+                api_key,
+            )
             raise mapped from None
 
         usage = _usage(response)
@@ -310,7 +329,7 @@ class OpenAIEnhancementProvider:
                 resolved_model=resolved_model,
             )
         if _value(response, "status") != "completed":
-            raise ProviderError(
+            mapped = ProviderError(
                 "invalid_output",
                 validation_detail=provider_request_metadata(
                     _value(response, "_request_id"),
@@ -325,6 +344,11 @@ class OpenAIEnhancementProvider:
                 usage=usage,
                 response_id=response_id,
                 resolved_model=resolved_model,
+            )
+            raise attach_error(
+                mapped, response, key=api_key,
+                stage=request.request_envelope.get("claim_stage") or schema_name,
+                error_fields=_value(response, "error"),
             )
         output_text = _value(response, "output_text", "")
         # The SDK convenience property concatenates commentary and final text.
@@ -355,7 +379,10 @@ class OpenAIEnhancementProvider:
 
         capture_visible(
             [{"instructions": instructions, "input": input_payload}],
-            schema,
+            _wire_schema(
+                schema,
+                unsupported_keywords=self.capabilities.unsupported_schema_keywords,
+            ),
             output_text,
             _value(response, "status", ""),
             response_id,

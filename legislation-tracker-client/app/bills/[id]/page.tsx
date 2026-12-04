@@ -2,8 +2,9 @@
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 
 import { Suspense, useEffect, useRef, useState } from "react";
+import { FollowedTopicsProvider } from "../../components/FollowedTopics";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   getBill,
   getApiBase,
@@ -36,11 +37,14 @@ import { ReaderTabsProvider, ReaderTabBar, ReaderTabPanel } from "./reader-tabs"
 import { isLegalNlpV21ContractSummary } from "@/lib/contracts";
 
 function BillDetailInner({ routeId }: { routeId: string }) {
+  const listQuery = useSearchParams().get("list");
+  const backToBills = listQuery ? `/bills?${new URLSearchParams(listQuery)}` : "/bills";
   const id = parseInt(routeId, 10);
   const [bill, setBill] = useState<BillDetailSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hasAccount, setHasAccount] = useState(false);
+  const [followedTopicIds, setFollowedTopicIds] = useState<number[]>([]);
   const [isTracked, setIsTracked] = useState(false);
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingReady, setTrackingReady] = useState(false);
@@ -164,13 +168,14 @@ function BillDetailInner({ routeId }: { routeId: string }) {
         if (cancelled) return;
         const signedIn = Boolean(session);
         setHasAccount(signedIn);
-        if (!signedIn || Number.isNaN(id)) return;
+        if (!signedIn || Number.isNaN(id)) { setFollowedTopicIds([]); return; }
         const saved = peekDashboardValue<TrackingSummary>("tracking");
         void (saved ? Promise.resolve(saved) : getMyTracking({membershipOnly: true}))
           .then((summary) => {
             if (!cancelled) {
               setIsTracked(summary.bills.some((item) => item.bill.id === id));
               setTrackingReady(true);
+              setFollowedTopicIds(summary.topics?.map(item => item.topic.id) ?? []);
             }
           })
           .catch((e) => {
@@ -248,7 +253,7 @@ function BillDetailInner({ routeId }: { routeId: string }) {
           <div className="w-full">
             <p className="text-red-700 dark:text-red-400">{error ?? "Bill not found"}</p>
             <Link
-              href="/bills"
+              href={backToBills}
               className="mt-4 inline-block cursor-pointer text-blue-900 underline dark:text-green-400"
             >
               ← Back to bills
@@ -267,7 +272,7 @@ function BillDetailInner({ routeId }: { routeId: string }) {
       <div className="min-h-[calc(100vh-4rem)] w-full bg-background px-4 py-6 font-sans text-slate-900 dark:text-green-300 sm:px-6 lg:px-8">
         <div className="w-full">
           <Link
-            href="/bills"
+            href={backToBills}
             className="mb-6 inline-block cursor-pointer text-blue-900 underline hover:text-blue-950 dark:text-green-500 dark:hover:text-green-400"
           >
             ← Back to bills
@@ -470,7 +475,7 @@ function BillDetailInner({ routeId }: { routeId: string }) {
       </div>
     );
   }
-  return <><LoadingSpinner centered active={loading} label="Loading bill…" />{renderContent()}</>;
+  return <FollowedTopicsProvider ids={followedTopicIds}><LoadingSpinner centered active={loading} label="Loading bill…" />{renderContent()}</FollowedTopicsProvider>;
 
 }
 

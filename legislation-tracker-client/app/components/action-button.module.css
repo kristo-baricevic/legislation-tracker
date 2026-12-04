@@ -1,0 +1,6 @@
+@media (hover: hover) {
+  .action:enabled:not([aria-disabled="true"], [aria-busy="true"]):hover {
+    background-color: var(--action-hover-fill, var(--foreground));
+    color: var(--action-hover-ink, var(--paper));
+  }
+}

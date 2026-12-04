@@ -11,8 +11,13 @@ from django.utils import timezone
 
 from apps.changelog.services import record_bill_change
 from apps.congress.models import BillCommittee, BillCosponsor, Committee, Representative
-from apps.ingestion.congress_client import bill_committees, bill_cosponsors
+from apps.ingestion.congress_client import (
+    bill_committees,
+    bill_cosponsors,
+    bill_crs_relationships,
+)
 from apps.ingestion.work_queue import enqueue_ingestion_work
+from apps.legislation.crs_matches import parse_evidence, replace_evidence
 from apps.legislation.models import Bill
 
 
@@ -140,8 +145,14 @@ def sync_bill_relationships(*, bill_id: int) -> RelationshipSyncResult:
             chamber,
         )
 
+    evidence = parse_evidence(
+        bill.session,
+        bill.bill_number,
+        bill_crs_relationships(bill.session, bill_type, bill_number),
+    )
     with transaction.atomic():
         bill = Bill.objects.select_for_update().get(pk=bill_id)
+        evidence_changed = replace_evidence(bill.session, bill.bill_number, evidence)
         existing_cosponsors = {
             relationship.representative.bioguide_id: relationship
             for relationship in BillCosponsor.objects.select_for_update()
@@ -225,7 +236,8 @@ def sync_bill_relationships(*, bill_id: int) -> RelationshipSyncResult:
         cosponsor_count=len(cosponsors),
         committee_count=len(normalized_committees),
         changed=bool(
-            set(cosponsors) != set(existing_cosponsors)
+            evidence_changed
+            or set(cosponsors) != set(existing_cosponsors)
             or set(normalized_committees) != set(existing_committees)
         ),
     )

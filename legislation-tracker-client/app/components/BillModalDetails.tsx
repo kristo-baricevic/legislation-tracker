@@ -1,4 +1,5 @@
 "use client";
+import { ModalButton } from "./ModalControls";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import React from "react";
 import { createPortal } from "react-dom";
@@ -61,12 +62,12 @@ export default function BillModalDetails({ billId, contractId, contractHash, enh
   const currentPage = policy?.length ? policyPage : shownPage;
   const pending = !policy?.length && readerLoading;
   const next = policy?.length ? policyPage * 6 < policy.length : Boolean(reader?.next);
-  const pagination = <nav className={styles.modalPagination} aria-label="Bill explanation pages"><button disabled={pending || currentPage === 1} onClick={() => { setPage(currentPage - 1); setReaderRetry(n => n + 1); }}>Prev</button><span>Page {currentPage}</span><button disabled={pending || !next} onClick={() => { setPage(currentPage + 1); setReaderRetry(n => n + 1); }}>Next</button></nav>;
+  const pagination = <nav className={styles.modalPagination} aria-label="Bill explanation pages"><ModalButton disabled={pending || currentPage === 1} onClick={() => { setPage(currentPage - 1); setReaderRetry(n => n + 1); }}>Prev</ModalButton><span>Page {currentPage}</span><ModalButton disabled={pending || !next} onClick={() => { setPage(currentPage + 1); setReaderRetry(n => n + 1); }}>Next</ModalButton></nav>;
   return <>
     <section className={styles.modalChanges}><h3><Link href={`/bills/${billId}?tab=changes`}>What this bill does <span aria-hidden="true">↗</span></Link></h3>
       {!contractId && !hasPolicy ? <p>A detailed breakdown is not available yet.</p> : <>
         <StableResults page={currentPage} busy={pending} label="Bill explanations">
-        {!hasPolicy && readerError && <p role="alert">Could not load the breakdown. <button disabled={readerLoading} onClick={() => setReaderRetry(n => n + 1)}>Retry breakdown</button></p>}
+        {!hasPolicy && readerError && <p role="alert">Could not load the breakdown. <ModalButton disabled={readerLoading} onClick={() => setReaderRetry(n => n + 1)}>Retry breakdown</ModalButton></p>}
         <LoadingSpinner active={!hasPolicy && !reader && !readerError} label="Loading breakdown…" />
         {policy?.length && document ? <ul className={styles.modalChangeList}>{policy.slice((policyPage - 1) * 6, policyPage * 6).map((item, index) => <li key={index}><strong>{item.title}</strong><ReaderText text={item.text} citation={<Evidence number={(policyPage - 1) * 6 + index + 1} sources={item.cited_sources} documentId={document.id} />} /></li>)}</ul> : reader && contractId && <><ul className={styles.modalChangeList}>{reader.results.map((item, index) => { const copy = changeCopy(item); const saved = resolveReaderExplanation(enhancement, identity, "line_item", item.id, item.display_text); return <li key={item.id}><strong>{copy.title}</strong><ReaderText text={saved?.text || copy.text} citation={saved ? <Evidence number={(shownPage - 1) * 6 + index + 1} sources={saved.cited_sources} documentId={saved.document_id} /> : <SourceEvidence number={(shownPage - 1) * 6 + index + 1} contractId={contractId} lineItemId={item.id} textUrl={document?.text_url} downloadUrl={document?.download_url} />} /></li>; })}</ul>
         {!reader.results.length && <p>No detailed changes have been extracted yet.</p>}
@@ -75,6 +76,6 @@ export default function BillModalDetails({ billId, contractId, contractHash, enh
         {pager ? createPortal(pagination, pager) : pagination}
       </>}
     </section>
-    {votes?.results?.length ? <VotingRecord loading={votesLoading} headingHref={`/bills/${billId}?tab=votes`} votes={votes.results} selectedVote={selected} loadingVoteId={loadingVote} error={voteError} onSelect={id => void selectVote(id)} onCollapse={() => setSelected(null)} page={shownVotePage} hasNext={Boolean(votes.next)} onPrevious={() => { setVotePage(Math.max(1, shownVotePage - 1)); setVoteRetry(n => n + 1); }} onNext={() => { setVotePage(shownVotePage + 1); setVoteRetry(n => n + 1); }} /> : voteError ? <p role="alert">{voteError} <button onClick={() => setVoteRetry(n => n + 1)}>Retry votes</button></p> : null}
+    {votes?.results?.length ? <VotingRecord loading={votesLoading} headingHref={`/bills/${billId}?tab=votes`} votes={votes.results} selectedVote={selected} loadingVoteId={loadingVote} error={voteError} onSelect={id => void selectVote(id)} onCollapse={() => setSelected(null)} page={shownVotePage} hasNext={Boolean(votes.next)} onPrevious={() => { setVotePage(Math.max(1, shownVotePage - 1)); setVoteRetry(n => n + 1); }} onNext={() => { setVotePage(shownVotePage + 1); setVoteRetry(n => n + 1); }} /> : voteError ? <p role="alert">{voteError} <ModalButton onClick={() => setVoteRetry(n => n + 1)}>Retry votes</ModalButton></p> : null}
   </>;
 }

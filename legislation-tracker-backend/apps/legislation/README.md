@@ -12,7 +12,7 @@ This app is the **core “what is a bill?”** data model. It stores the officia
 - **BillContract** is the structured, plain-language interpretation of a document version (`contract_json`), with a hash so we know when the interpretation changed.
 - **EvidenceSpan** ties contract fields back to **exact spans** in the source text (for transparency and citations).
 - **Topic** / **BillTopic** support tagging bills for search and feeds.
-- **BillSimilarity** stores precomputed “related bill” scores for recommendations.
+- **Related bills** combines two candidate sources: the bill’s cached ordinary shortlist (minimum overlap 0.75), and same-Congress bills identified as related or identical by the Congressional Research Service (minimum 0.70). A CRS pair is scored even if it was never cached. Eligible official pairs are shown first, identical before related. Results are deduplicated and capped at 50 total (10 by default); scores are not probabilities. Identical wording alone is not a cutoff exemption. Dashboard recommendations are separate.
 
 The **Django REST Framework (DRF)** exposes read-only **list/detail APIs** for bills (`/api/bills/`) so the **Next.js** frontend can show tables and detail pages.
 
@@ -52,7 +52,13 @@ client projections.
 | `BillContract` | Interpreted “contract” JSON per document. |
 | `EvidenceSpan` | Links contract fields to source text. |
 | `Topic`, `BillTopic` | Policy tags. |
-| `BillSimilarity` | Pairwise similarity between bills. |
+| `BillMatch` | Each bill’s own ranked matches. Database constraints limit each source bill to slots 1–50. |
+| `CRSBillLink` | Official evidence by reporting bill and Congress. Either bill can discover the other, even if the counterpart was ingested later. |
+
+For a new installation, run `python manage.py migrate` and seed the official links with
+`python manage.py import_crs_bill_links --congress 119 hr.zip s.zip` using that Congress’s
+GovInfo BILLSTATUS archives. Regular bill relationship syncs update the reporting bill’s evidence from Congress.gov.
+Older ordinary cache rows are filtered immediately; no corpus-wide rescoring or AI calls are needed for rollout.
 
 Key contract files:
 
@@ -71,3 +77,5 @@ Key contract files:
 ## Who should read this
 
 Anyone changing **bill storage**, **documents**, **contracts**, or the **public bill API**.
+
+Apply migration `0047_crs_reporter_snapshots` before running the updated relationship sync or archive importer. It records which bills have been checked, including bills whose latest snapshot contains no CRS links. Run `refresh_provision_matches --congress <number>` after upgrading to rebuild the provision index with same-line sections.

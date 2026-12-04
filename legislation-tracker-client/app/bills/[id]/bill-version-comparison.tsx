@@ -7,7 +7,7 @@ import Link from "next/link";
 import { StableResults } from "@/app/components/StableResults";
 import { compareBillDocuments, compareBillDocumentPassages, type BillDocumentItem, type DocumentComparison, type DocumentSectionComparison } from "@/lib/api";
 
-const button = "cursor-pointer rounded border border-slate-400 px-3 py-2 text-sm font-semibold hover:bg-slate-100 disabled:cursor-default disabled:opacity-50 dark:border-green-800 dark:hover:bg-green-950";
+const button = "cursor-pointer rounded border border-slate-400 px-3 py-2 text-sm font-semibold enabled:hover:bg-slate-100 disabled:cursor-default disabled:opacity-50 dark:border-green-800 dark:enabled:hover:bg-green-950";
 const PAGE_SIZE = 5;
 
 function sectionLabel(key: string) {

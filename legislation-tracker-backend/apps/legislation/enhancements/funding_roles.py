@@ -50,6 +50,7 @@ _COMPARATORS = {
         "not more than",
         "no more than",
         "not to exceed",
+        "not exceed",
         "not exceeding",
         "at most",
         "up to",
@@ -87,6 +88,25 @@ _BOUND_SUFFIX = re.compile(r"^\s*(or less|or more|at most|at least|exactly)\b", 
 
 
 def _amount_comparator(prefix, suffix):
+    comparison = prefix + "$amount" + suffix
+    wage = re.search(
+        r"\b((?:(?:local|applicable|Federal|State)\s+)?prevailing wage)\b",
+        comparison,
+        re.I,
+    )
+    if wage:
+        if re.search(
+            r"\b(?:higher|greater) of\b|\bwhichever is (?:higher|greater)\b",
+            comparison,
+            re.I,
+        ):
+            return "higher of " + wage[1].lower()
+        if re.search(
+            r"\b(?:lower|lesser) of\b|\bwhichever is (?:lower|lesser)\b",
+            comparison,
+            re.I,
+        ):
+            return "lower of " + wage[1].lower()
     if re.search(r"\bbetween\s*$", prefix, re.I) and re.match(
         r"\s+and\s+\$", suffix, re.I
     ):
@@ -132,7 +152,7 @@ _PROVIDED = re.compile(
     r"\bmakes\s+(?:available\b|[^.;!?]*?\bavailable\b)",
     re.I,
 )
-_OUTLAY = r"(?:allocate|spend|appropriate|disburse|pay|obligate|provide|be\s+(?:allocated|spent|appropriated|disbursed|paid|obligated|provided))"
+_OUTLAY = r"(?:allocate|spend|appropriate|disburse|pay|earn|obligate|provide|be\s+(?:allocated|spent|appropriated|disbursed|paid|obligated|provided))"
 _REQUIRED_OUTLAY = re.compile(rf"\b(?:must|shall|will)\s+(?:both\s+)?{_OUTLAY}\b", re.I)
 _FUNDING_PREDICATE = re.compile(
     rf"\b(?:(?:must|shall|will|may)\s+(?:both\s+)?{_OUTLAY}|"
@@ -214,7 +234,23 @@ def _independent_prefix(text):
 
 
 def funding_scopes(text):
+    # A semicolon between the two numbered operands is not a new decision.
+    # Keep its governing verb and comparison attached to both alternatives.
+    text = re.sub(
+        r"(\b(?:higher|greater|lower|lesser) of[—:\s]*\([a-z0-9]+\)[^;!?]*);"
+        r"(\s*(?:or|and)\s*\([a-z0-9]+\))",
+        r"\1\2",
+        text,
+        flags=re.I,
+    )
     start = 0
+    list_head = ""
+    monetary_item = re.compile(
+        r"^\s*(?:(?:and|or)\s+)?\([0-9a-z]+\)\s*"
+        r"(?:(?:not more than|not less than|up to|at least)\s+)?"
+        r"(?:\$|such sums\b)",
+        re.I,
+    )
     for boundary in re.finditer(r"(?<=[.;!?])\s+|$", text):
         end = boundary.start()
         if end < len(text) and STATUTORY_ABBREVIATION_RE.search(
@@ -223,6 +259,22 @@ def funding_scopes(text):
             continue
         sentence = text[start:end]
         start = boundary.end()
+        # A numbered monetary list inherits its introductory funding verb, not
+        # another item's fiscal years, purpose or conditions.
+        head = re.search(r"[—:]\s*(?=\([0-9a-z]+\))", sentence)
+        if head and monetary_item.match(sentence[head.end() :]):
+            candidate = sentence[: head.end()]
+            list_head = (
+                candidate
+                if "$" not in candidate and _FUNDING_PREDICATE.search(candidate)
+                else ""
+            )
+        elif list_head and monetary_item.match(sentence):
+            sentence = list_head + " " + sentence
+        else:
+            list_head = ""
+        if not sentence.rstrip().endswith(";"):
+            list_head = ""
         prerequisites = set()
         while condition := _CONDITION.search(sentence):
             main = sentence[: condition.start()]
@@ -278,7 +330,9 @@ def _purpose(text):
             re.I | re.S,
         )
     if not match or re.match(
-        r"(?:each of (?:the )?|the )?(?:fiscal |calendar )?years?\b", match[1], re.I
+        r"(?:each(?: of)? (?:the )?|the )?(?:fiscal |calendar )?years?\b",
+        match[1],
+        re.I,
     ):
         return ""
     # Keep the named object. Dates and legal references qualify the clause but
@@ -289,6 +343,20 @@ def _purpose(text):
         maxsplit=1,
         flags=re.I,
     )[0]
+    # These equivalent connectors describe administration of the same section;
+    # retain the rest of the named purpose rather than fuzzy-matching accounts.
+    purpose = re.sub(
+        r"\badministrative costs relating to carrying out\b",
+        "administrative costs of carrying out",
+        purpose,
+        flags=re.I,
+    )
+    purpose = re.sub(
+        r"\badministrative costs of carrying out this section\b",
+        "administrative costs",
+        purpose,
+        flags=re.I,
+    )
     return _words(
         re.sub(
             r"\s+and(?:\s+(?:also\s+)?(?:spend|allocate|disburse|appropriate))?\s*$",
@@ -344,7 +412,7 @@ _NEGATIVE_SUBJECT = re.compile(
 
 _TIMING = re.compile(
     r"\b(?:per (?:fiscal |calendar )?(?:year|month|quarter|day)|annually|monthly|quarterly|"
-    r"(?:for |in )?(?:each of )?(?:fiscal|calendar) years?\s+\d{4}(?:\s*(?:through|to|[-–])\s*\d{4})?)\b",
+    r"(?:for |in )?(?:each(?: of)? )?(?:fiscal|calendar) years?\s+(?:from\s+)?\d{4}(?:\s*(?:through|to|[-–])\s*\d{4})?)\b",
     re.I,
 )
 
@@ -353,10 +421,12 @@ def _funding_period(text):
     periods = set()
     for match in _TIMING.finditer(text):
         phrase = match[0].lower()
-        if (
-            phrase in {"per year", "per fiscal year", "per calendar year", "annually"}
-            or "each of" in phrase
-        ):
+        if phrase in {
+            "per year",
+            "per fiscal year",
+            "per calendar year",
+            "annually",
+        } or re.search(r"\beach\b", phrase):
             periods.add("annual")
         elif phrase in {"monthly", "per month"}:
             periods.add("monthly")
@@ -409,10 +479,18 @@ def _clause_decisions(clause, prerequisites, subordinate):
     if (
         not matches
         and authority != "nonoperative"
-        and _UNQUANTIFIED_MONEY.search(decision)
+        and (
+            _UNQUANTIFIED_MONEY.search(decision)
+            or re.search(r"\bsuch sums\b", decision, re.I)
+        )
     ):
         yield FundingDecision(
-            None, _purpose(decision), authority, prerequisites, wording
+            None,
+            _purpose(decision),
+            authority,
+            prerequisites,
+            wording,
+            timing=_funding_period(decision),
         )
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(decision)
@@ -448,7 +526,9 @@ def funding_decisions(texts):
     return [
         rule
         for text in map(_funding_language, texts)
-        if "$" in text or _UNQUANTIFIED_MONEY.search(text)
+        if "$" in text
+        or _UNQUANTIFIED_MONEY.search(text)
+        or re.search(r"\bsuch sums\b", text, re.I)
         for scope, prerequisites, subordinate in funding_scopes(text)
         for clause in _funding_clauses(scope)
         for rule in _clause_decisions(clause, prerequisites, subordinate)
@@ -484,10 +564,22 @@ def _unsupported(
             or decision.prerequisites != prerequisites
         ):
             continue
+        timing_supported = timing is None or decision.timing == timing
+        if (
+            not timing_supported
+            and amount is None
+            and decision.amount is None
+            and timing
+            and "annual" in decision.timing
+            and tuple(t for t in decision.timing if t != "annual") == timing
+        ):
+            # Unquantified funding during the same years is entailed by annual
+            # funding. Never apply this to a stated dollar total or changed years.
+            timing_supported = True
         if (
             decision.authority not in _SUPPORTED_AUTHORITIES[authority]
             or decision.comparator != comparator
-            or (timing is not None and decision.timing != timing)
+            or not timing_supported
         ):
             continue
         if purpose and decision.purpose and decision.purpose != purpose:

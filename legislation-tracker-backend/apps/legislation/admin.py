@@ -4,7 +4,7 @@ from .models import (
     Bill,
     BillContract,
     BillDocument,
-    BillSimilarity,
+    BillMatch,
     BillTopic,
     EvidenceSpan,
     Topic,
@@ -16,4 +16,4 @@ admin.site.register(BillDocument)
 admin.site.register(BillContract)
 admin.site.register(EvidenceSpan)
 admin.site.register(BillTopic)
-admin.site.register(BillSimilarity)
+admin.site.register(BillMatch)

@@ -1,8 +1,8 @@
 "use client";
+import ActionButton from "./ActionButton";
 import RecommendationFollowButton from "./RecommendationFollowButton";
-import { useDashboardLoading } from "./DashboardLoading";
+import DashboardRowBody from "./DashboardRowBody";
 import DismissRecommendation from "./DismissRecommendation";
-import LoadingSpinner from "@/app/components/LoadingSpinner";
 import React from "react";
 import { capturePersonalizedScope, getMyTracking, isPersonalizedScopeCurrent, trackLegislator, untrackLegislator } from "@/lib/api";
 import { dashboardValue } from "@/lib/dashboard-cache";
@@ -29,7 +29,6 @@ export default function RepresentativeRecommendations({ renderName, filters }: R
     restoreFocus.current = false;
   }, []);
   const state = useRecommendations(`rep-recommendations${filterQuery ? `:${filterQuery}` : ""}`, load, invalidate, true);
-  const dashboardLoading = useDashboardLoading("representatives", state.loading && !state.data);
   const [followed, setFollowed] = React.useState<Set<number>>(new Set());
   const [followedProfiles, setFollowedProfiles] = React.useState<import("@/lib/api").TrackedLegislatorItem[]>([]);
   React.useEffect(() => {
@@ -73,8 +72,8 @@ export default function RepresentativeRecommendations({ renderName, filters }: R
   }
   const visible = state.data?.results.filter(item => !state.dismissed?.has(item.representative_id)) ?? [];
   return <section ref={section} className={cards.section} aria-labelledby="representative-recommendations-title">
-    <div className={cards.heading}><h2 ref={heading} tabIndex={-1} id="representative-recommendations-title">Representatives to discover</h2><button className={styles.action} aria-label="Refresh representative recommendations" aria-disabled={state.loading} aria-busy={state.loading} onClick={state.retry}>Refresh</button></div>
-    {!dashboardLoading && <LoadingSpinner reserveSpace active={state.loading} label="Loading recommendations…" />}
+    <div className={cards.heading}><h2 ref={heading} tabIndex={-1} id="representative-recommendations-title">Representatives to discover</h2><ActionButton className={styles.action} aria-label="Refresh representative recommendations" aria-disabled={state.loading} aria-busy={state.loading} onClick={state.retry}>Refresh</ActionButton></div>
+    <DashboardRowBody kind="legislatorDiscovery" loading={state.loading && !state.data} label="Loading recommended representatives">
     {state.data && <div className="min-h-5 text-sm text-red-700" aria-live="polite">{state.error && <span role="alert">{state.error}</span>}</div>}
     {visible.length && state.data ? <>
       <div className={cards.row} role="region" aria-label="Recommended representatives" tabIndex={0}>{visible.map(item => <LegislatorCard key={item.representative_id} representative={{ ...item.topic_activity_evidence.representative, id: item.representative_id, name: item.name, bioguide_id: item.bioguide_id }} facts={item.card} renderName={renderName} activity={item.topic_activity_evidence}
@@ -86,7 +85,8 @@ export default function RepresentativeRecommendations({ renderName, filters }: R
         })}</div>
       </LegislatorCard>)}</div>
     </> : <RecommendationState {...state} kind="representatives" empty={state.data?.empty_reason ?? "no_matches"} />}
-    {state.data?.has_more ? <button className={styles.action} aria-label="More representative recommendations" disabled={paging === generation} aria-busy={paging === generation} onClick={() => void more()}>{paging === generation ? "Loading more…" : "More recommendations"}</button> : state.data && completedPage === generation ? <button className={styles.action} disabled>All recommendations shown</button> : null}
+    {state.data?.has_more ? <ActionButton className={styles.action} aria-label="More representative recommendations" disabled={paging === generation} aria-busy={paging === generation} onClick={() => void more()}>{paging === generation ? "Loading more…" : "More recommendations"}</ActionButton> : state.data && completedPage === generation ? <ActionButton className={styles.action} disabled>All recommendations shown</ActionButton> : null}
     {error && error.session === state.scope?.sessionGeneration && error.interest === state.scope?.interestGeneration && error.text && <p role="alert">{error.text}</p>}
+    </DashboardRowBody>
   </section>;
 }

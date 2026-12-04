@@ -7,11 +7,26 @@ from django.conf import settings
 
 _target = ContextVar("enhancement_target", default=None)
 _owned_target = ContextVar("enhancement_owned_token_target", default=None)
+_claim_mode = ContextVar("enhancement_claim_reader", default=None)
+
+
+def claim_reader_enabled():
+    pinned = _claim_mode.get()
+    return settings.LLM_CLAIM_READER_ENABLED if pinned is None else pinned
 
 
 def owned_token_target():
     pinned = _owned_target.get()
     return settings.LLM_READER_OWNED_TOKEN_TARGET if pinned is None else pinned
+
+
+def saved_claim_mode(enhancement):
+    return (
+        enhancement.source_manifest_json.get("execution_settings", {}).get(
+            "claim_contract"
+        )
+        == "claims-1"
+    )
 
 
 def saved_owned_token_target(attempt):
@@ -84,15 +99,18 @@ def selectable(pair):
 
 
 @contextmanager
-def planning_for(pair, *, owned_target=None):
+def planning_for(pair, *, owned_target=None, claim_mode=None):
     from .openrouter_catalog import catalog_scope
 
     token = _target.set(pair)
+    mode_token = _claim_mode.set(claim_mode) if claim_mode is not None else None
     chunk_token = _owned_target.set(owned_target) if owned_target is not None else None
     try:
         with catalog_scope():
             yield
     finally:
         _target.reset(token)
+        if mode_token is not None:
+            _claim_mode.reset(mode_token)
         if chunk_token is not None:
             _owned_target.reset(chunk_token)

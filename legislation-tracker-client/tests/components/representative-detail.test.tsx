@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -19,7 +19,7 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "8" }),
   useSearchParams: () => new URLSearchParams(route.query),
 }));
-vi.mock("@/lib/recommendations", () => ({ getRepresentativeTopicActivity: async () => ({ channels: { sponsor: { topics: [] }, active_cosponsor: { topics: [] } } }) }));
+vi.mock("@/lib/recommendations", () => ({ getRepresentativeTopicActivity: async () => ({ channels: { sponsor: { topics: [{topic: {id: 9, name: "Education"}, grouped: {topic_observation_count: 2}}] }, active_cosponsor: { topics: [] } } }) }));
 vi.mock("@/app/components/RepresentativeResearch", () => ({ default: ({ financeView }: { financeView?: boolean }) => financeView ? <div>Campaign funding controls</div> : <button>Research</button> }));
 vi.mock("@/lib/legislator-profile", () => ({
   getVoteSummary: async () => ({ totals: { yes: 6, no: 2, present: 0, not_voting: 2, other: 0 }, topics: [{ id: 9, name: "Education", yes: 6, no: 2 }] }),
@@ -44,13 +44,43 @@ vi.mock("@/lib/api", () => ({
 }));
 
 describe("RepresentativeDetailPage", () => {
+  it("renders the same followed topic link as the cards without opening a tooltip", async () => {
+    vi.mocked(getMyTracking).mockResolvedValue({ bills: [], legislators: [], is_staff: false,
+      topics: [{ id: 1, topic: { id: 9, name: "Education", slug: "education" }, created_at: "2026-01-01" }] });
+    render(<RepresentativeDetailPage />);
+    const topic = await screen.findByRole("link", { name: "Education" });
+    expect(topic).toHaveAttribute("href", "/bills?topic_id=9");
+    await waitFor(() => expect(topic).toHaveAttribute("data-followed-topic", "true"));
+    await userEvent.hover(topic);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+  const historyBill = { id: 123, jurisdiction: "federal", session: 119, bill_number: "HR 123", title: "Existing bill", status: "Introduced", sponsor_name: null, introduced_at: null, last_action_at: null, topics: [] };
+  it("omits both empty bill sections including their filters", async () => {
+    render(<RepresentativeDetailPage />);
+    await screen.findByRole("tab", { name: "Bills" });
+    expect(screen.queryByRole("heading", { name: "Bills introduced" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Bills cosponsored" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /Bills .* topic/ })).not.toBeInTheDocument();
+  });
+  it("keeps the topic control when only the filtered result is empty", async () => {
+    vi.mocked(getRepresentativeSponsoredBills).mockImplementation(async (_id, _congress, _page, topic) => ({
+      count: topic ? 0 : 1, next: null, previous: null, results: topic ? [] : [historyBill],
+    }));
+    render(<RepresentativeDetailPage />);
+    await screen.findByText("Existing bill");
+    const filter = screen.getByRole("combobox", { name: "Bills introduced topic" });
+    await userEvent.selectOptions(filter, "9");
+    expect(await screen.findByText("No bills match this topic.")).toBeVisible();
+    await userEvent.selectOptions(filter, "");
+    expect(await screen.findByText("Existing bill")).toBeVisible();
+  });
   it("releases pending bill filters when the Congress changes", async () => {
     type Page = Awaited<ReturnType<typeof getRepresentativeSponsoredBills>>;
     let finish!: (value: Page) => void;
     const empty = { count: 0, next: null, previous: null, results: [] };
     vi.mocked(getRepresentativeSponsoredBills).mockImplementation(async (_id, congress, page, topic) => {
       if (topic) return new Promise<Page>(resolve => { finish = resolve; });
-      return { ...empty, next: congress === 120 && page === 1 ? "?page=2" : null };
+      return { ...empty, count: 1, results: page === 1 ? [historyBill] : [], next: congress === 120 && page === 1 ? "?page=2" : null };
     });
     const view = render(<RepresentativeDetailPage />);
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Bills introduced topic" }), "9");
@@ -79,14 +109,17 @@ describe("RepresentativeDetailPage", () => {
   });
   it("filters introduced and cosponsored bills independently", async () => {
     const bill = { id: 101, jurisdiction: "federal", session: 119, bill_number: "HR 101", title: "School support", status: "Introduced", sponsor_name: null, introduced_at: null, last_action_at: null, topics: [] };
-    vi.mocked(getRepresentativeSponsoredBills).mockImplementation(async (_id, _congress, _page, topic) => ({ count: topic ? 1 : 0, next: null, previous: null, results: topic ? [bill] : [] }));
+    vi.mocked(getRepresentativeSponsoredBills).mockImplementation(async (_id, _congress, _page, topic) => ({ count: topic ? 1 : 2, next: null, previous: null, results: topic ? [bill] : [bill, historyBill] }));
+    vi.mocked(getRepresentativeCosponsoredBills).mockResolvedValue({count: 1, next: null, previous: null, results: [{
+      bill: {...historyBill, id: 124, title: "Cosponsored bill"}, sponsorship_date: null, is_original_cosponsor: false, withdrawn_at: null,
+    }]});
     render(<RepresentativeDetailPage />);
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Bills introduced topic" }), "9");
     expect(await screen.findByText("School support")).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Bills cosponsored topic" })).toHaveValue("");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Bills introduced topic" }), "");
     await act(async () => {});
-    expect(screen.queryByText("School support")).not.toBeInTheDocument();
+    expect(screen.getByText("Existing bill")).toBeVisible();
   });
   it("keeps vote rows mounted during filter requests and replaces them only when ready", async () => {
     const base = await getRecordedVotes({ representativeId: 8, congress: 119 }, 1);
@@ -102,6 +135,24 @@ describe("RepresentativeDetailPage", () => {
     await act(async () => finish(base));
     expect(screen.queryByText("Existing vote")).not.toBeInTheDocument();
     expect(screen.getByText("No voting records available.")).toBeVisible();
+  });
+  it("retains the displayed vote and page number when the next page fails, then retries that page", async () => {
+    const base = await getRecordedVotes({ representativeId: 8, congress: 119 }, 1);
+    const first = { id: 1, representative_id: 8, vote_id: 1, congress: 119, chamber: "house", session_number: 1, roll_number: 1, vote_date: "2025-01-09T00:00:00Z", question: "First vote", position: "yes", raw_position: "Yea", bill: null, source_url: null, source_link_kind: "unavailable", source_updated_at: null } as const;
+    vi.mocked(getRecordedVotes)
+      .mockResolvedValueOnce({ ...base, next: "?page=2", results: [first] })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ...base, results: [{ ...first, id: 2, question: "Second vote" }] });
+    render(<RepresentativeDetailPage />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Votes" }));
+    await screen.findByText("First vote");
+    await userEvent.click(screen.getByRole("button",{name:"Next"}));
+    const retry = await screen.findByRole("button",{name:"Retry votes"});
+    expect(screen.getByText("First vote")).toBeVisible();
+    expect(screen.getByText("Page 1")).toBeVisible();
+    await userEvent.click(retry);
+    expect(await screen.findByText("Second vote")).toBeVisible();
+    expect(screen.getByText("Page 2")).toBeVisible();
   });
   it("filters voting records by position and topic together", async () => {
     render(<RepresentativeDetailPage />);

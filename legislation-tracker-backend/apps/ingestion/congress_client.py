@@ -371,6 +371,8 @@ def _paginated_bill_collection(congress, bill_type, bill_number, collection, key
             f"bill/{congress}/{bill_type}/{bill_number}/{collection}",
             params={"limit": limit, "offset": offset},
         )
+        if key == "relatedBills" and key not in data:
+            raise CongressAPIError("Congress response missing relatedBills collection")
         raw_page = data.get(key, [])
         if not isinstance(raw_page, list):
             raise CongressAPIError(
@@ -406,6 +408,12 @@ def bill_cosponsors(congress, bill_type, bill_number):
         bill_number,
         "cosponsors",
         "cosponsors",
+    )
+
+
+def bill_crs_relationships(congress, bill_type, bill_number):
+    return _paginated_bill_collection(
+        congress, bill_type, bill_number, "relatedbills", "relatedBills"
     )
 
 

@@ -7,6 +7,7 @@ import { dateLabel, ordinal, readable, topicColor } from "@/lib/bill-format";
 import { enhancementSummary } from "@/lib/reader-enhancements";
 import { stageFor } from "@/lib/bill-stage";
 import styles from "./bill-deck.module.css";
+import { ModalHeader, ModalTitle, ModalCloseButton } from "./ModalControls";
 import StackDialog from "./ModalStack";
 import CardTooltip from "./CardTooltip";
 import RepresentativeAvatarBadge from "./RepresentativeAvatarBadge";
@@ -17,7 +18,7 @@ import BillModalDetails from "./BillModalDetails";
 type BillModalProps = { bill: BillListItem; onClose: () => void; fallbackFocus?: () => void };
 
 export default function BillDeckModal(props: BillModalProps) {
-  return <DashboardBillReader key={props.bill.id} bill={props.bill}>
+  return <DashboardBillReader key={props.bill.id} bill={props.bill} inModal>
     {(_, enhance, feedback, bill) => <BillModal {...props} bill={bill} enhance={enhance} feedback={feedback} />}
   </DashboardBillReader>;
 }
@@ -59,10 +60,10 @@ function BillModal({ bill, onClose, fallbackFocus, enhance, feedback }: BillModa
   const status = detail?.status ?? bill.status;
   const stage = stageFor(status);
   return <StackDialog identity={`bill:${bill.id}`} titleId={titleId} className={`${styles.deck} ${styles.dialog}`} onClose={onClose} fallbackFocus={fallbackFocus}>
-    <div className={styles.modalHeader}><p>{bill.bill_number}, {ordinal(bill.session)} Congress</p><div className={styles.modalHeaderActions}>{enhance}<button autoFocus onClick={onClose} aria-label="Close bill details">Close ✕</button></div></div>
+    <ModalHeader actions={<>{enhance}<ModalCloseButton label="Close bill details" onClose={onClose} /></>}><p>{bill.bill_number}, {ordinal(bill.session)} Congress</p></ModalHeader>
     <div className={styles.modalBody}>
     {feedback}
-    <h2 id={titleId} className={styles.modalTitle}><CardTooltip text="Click the title to open the full bill page."><Link href={`/bills/${bill.id}`}>{bill.title || "Untitled bill"} <span aria-hidden="true">↗</span></Link></CardTooltip></h2>
+    <ModalTitle id={titleId}><CardTooltip text="Click the title to open the full bill page."><Link href={`/bills/${bill.id}`}>{bill.title || "Untitled bill"} <span aria-hidden="true">↗</span></Link></CardTooltip></ModalTitle>
     {stage && <StageTrack stage={stage} color={topicColor(bill.topics[0]?.topic_id ?? 0)} />}
     <LoadingSpinner active={!error && !detail} label="Loading bill details…" />
     {error ? <p role="alert">{error} <button onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : !detail ? null : <>

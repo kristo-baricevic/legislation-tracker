@@ -11,14 +11,22 @@ class ResearchRun(models.Model):
 
     @property
     def effective_status(self):
+        work_status = (
+            self.work_item.status
+            if self.status in {"queued", "running"} and self.work_item_id
+            else None
+        )
+        return self.display_status(self.status, work_status)
+
+    @classmethod
+    def display_status(cls, status, work_status):
         # A finished queue item cannot advance an unfinished research run.
         if (
-            self.status in {"queued", "running"}
-            and self.work_item
-            and self.work_item.status in self.terminal_work_statuses
+            status in {"queued", "running"}
+            and work_status in cls.terminal_work_statuses
         ):
             return "failed"
-        return self.status
+        return status
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     representative = models.ForeignKey(

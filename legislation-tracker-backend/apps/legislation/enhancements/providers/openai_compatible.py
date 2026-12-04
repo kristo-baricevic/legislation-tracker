@@ -8,6 +8,7 @@ from typing import Any
 from apps.legislation.enhancements.citations import REPAIR_INSTRUCTIONS, REPAIR_SCHEMA
 from apps.legislation.enhancements.schema import PROVIDER_OUTPUT_SCHEMA
 
+from ..provider_errors import attach_error
 from . import harness
 from .base import (
     CredentialCheck,
@@ -585,16 +586,22 @@ class OpenAICompatibleEnhancementProvider:
         except Exception as error:  # noqa: BLE001
             mapped = _mapped_error(error)
             mapped.validation_detail = {"timeout_seconds": timeout_seconds}
+            attach_error(mapped, error, key=api_key, stage=request.request_envelope.get("claim_stage") or schema_name)
             raise mapped from None
 
         choices = _value(response, "choices", []) or []
         if not choices:
-            raise ProviderError(
+            mapped = ProviderError(
                 "invalid_output",
                 validation_code="provider_incomplete",
                 usage=ProviderUsage(),
                 response_id="",
                 resolved_model="",
+            )
+            raise attach_error(
+                mapped, response, key=api_key,
+                stage=request.request_envelope.get("claim_stage") or schema_name,
+                error_fields=_value(response, "error"),
             )
         choice = choices[0]
         message = _value(choice, "message")

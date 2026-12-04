@@ -239,6 +239,71 @@ def discovery_sources(text, first_ref, *, xml_sections=(), xml_batch_bytes=18000
     return sources
 
 
+def policy_repair_context(sources, detail):
+    owned = set(policy_passages(sources))
+    selected = owned.intersection(detail.get("policy_coverage_gaps") or owned)
+    return {
+        "passages": [
+            {
+                "source_ref": s["source_ref"],
+                "quote_id": p["quote_id"],
+                "text": p["text"],
+            }
+            for s in sources
+            for p in _supplied_passages(s)
+            if f"{s['source_ref']}:{p['quote_id']}" in selected
+        ],
+        "instruction": (
+            "The listed reviewed passages lack a cited policy explanation or have inconsistent check decisions. "
+            "Explain each substantive rule or condition in policy_changes and cite its exact passage. "
+            "If an existing explanation already covers it, add the supporting citation rather than duplicate the explanation. "
+            "A financial passage must also be explained in policy_changes. Use context only for text with no distinct effect, "
+            "not to omit requirements. Cite parent clauses when they supply mandatory wording, eligibility, or exceptions; "
+            "do not turn a conditional grant requirement into an unconditional payment promise. "
+            "Return the entire required object, retaining other supported explanations."
+        ),
+    }
+
+
+def financial_repair_context(sources, detail):
+    """Build repair evidence from supplied owned passages, never generated prose."""
+    from .reader_integrity import requires_financial_item
+
+    candidates = set(money_candidates(sources))
+    selected = candidates.intersection(
+        detail.get("financial_coverage_gaps") or candidates
+    )
+    return {
+        "version": 2,
+        "passages": [
+            {
+                "source_ref": s["source_ref"],
+                "quote_id": p["quote_id"],
+                "text": p["text"],
+                "financial_required": requires_financial_item(p["text"]),
+            }
+            for s in sources
+            for p in _supplied_passages(s)
+            if f"{s['source_ref']}:{p['quote_id']}" in selected
+        ],
+        "instruction": (
+            "Recheck the classification of these candidate passages against their source text. "
+            "financial_required is the same source-based requirement used by the validator. "
+            "When true, mark the passage financial and provide its cited financial explanation, "
+            "including project-cost thresholds, payment limits, and conditions on grant funds, "
+            "even when the passage does not appropriate money. Preserve at least/up to/higher of "
+            "qualifiers in amount_display as well as the explanation. "
+            "When false and a passage only defines personal or household income eligibility, "
+            "demographics, or review priority, correct money_checks to "
+            "not_financial and preserve its substantive explanation in policy_changes with citations. "
+            "If it contains an actual financial rule, keep financial and add or repair a financial_items "
+            "explanation citing that exact passage, preserving amounts, bases and conditions. "
+            "Never relabel genuine funding as not_financial merely to pass validation. "
+            "Return the complete required object; preserve all other supported explanations."
+        ),
+    }
+
+
 def money_candidates(sources):
     from .reader_integrity import financial_signal_text
 
@@ -493,25 +558,34 @@ def resolve_discovery(
         for item in output["financial_items"]
         for q in item["source_quotes"]
     }
-    if any(
-        value == "financial" and key not in financial_citations
+    missing_financial = [
+        key
         for key, value in output["money_checks"].items()
-    ):
-        raise output_error("reader_coverage_incomplete", ["money_checks"])
+        if value == "financial" and key not in financial_citations
+    ]
+    if missing_financial:
+        error = output_error("reader_coverage_incomplete", ["money_checks"])
+        error.financial_coverage_gaps = missing_financial
+        raise error
     if any(s.get("policy_review") for s in sources):
         cited = {
             f"{q['source_ref']}:{q['quote_id']}"
             for item in output["policy_changes"]
             for q in item["source_quotes"]
         }
-        if any(
-            value == "explained" and key not in cited
+        missing_policy = [
+            key
             for key, value in output["policy_checks"].items()
-        ) or any(
-            value == "financial" and output["policy_checks"].get(key) != "explained"
+            if value == "explained" and key not in cited
+        ] + [
+            key
             for key, value in output["money_checks"].items()
-        ):
-            raise output_error("reader_coverage_incomplete", ["policy_changes"])
+            if value == "financial" and output["policy_checks"].get(key) != "explained"
+        ]
+        if missing_policy:
+            error = output_error("reader_coverage_incomplete", ["policy_changes"])
+            error.policy_coverage_gaps = sorted(set(missing_policy))
+            raise error
         for item in output["policy_changes"]:
             validate_policy_copy(item)
     catalogs = {

@@ -6,13 +6,13 @@ import BillDeck from "@/app/components/BillDeck";
 import { ModalStackProvider } from "@/app/components/ModalStack";
 import {
   createBillEnhancement, getBill, getBillEnhancement, getBillEnhancementEstimate,
-  getMyTracking, getSession, getVotes,
+  getMyTracking, getSession, getVotes, getPublicBillReader,
   type BillDetail, type BillEnhancement, type BillEnhancementEstimate, type BillListItem,
 } from "@/lib/api";
 import { getBillRecommendations } from "@/lib/recommendations";
 
 vi.mock("@/lib/api", async original => ({ ...await original<typeof import("@/lib/api")>(),
-  getSession: vi.fn(), getMyTracking: vi.fn(), getBill: vi.fn(), getVotes: vi.fn(),
+  getSession: vi.fn(), getMyTracking: vi.fn(), getBill: vi.fn(), getVotes: vi.fn(), getPublicBillReader: vi.fn(),
   createBillEnhancement: vi.fn(), getBillEnhancement: vi.fn(), getBillEnhancementEstimate: vi.fn(),
 }));
 vi.mock("@/lib/recommendations", async original => ({ ...await original<typeof import("@/lib/recommendations")>(),
@@ -69,6 +69,7 @@ beforeEach(() => {
     documents: [{ id: 4, is_active_version: true }] } as BillDetail);
   vi.mocked(getVotes).mockResolvedValue({ count: 0, results: [], next: null, previous: null });
   vi.mocked(getBillEnhancement).mockResolvedValue(saved);
+  vi.mocked(getPublicBillReader).mockResolvedValue(saved);
 });
 
 for (const row of ["Followed bills", "Recommended bills"]) {

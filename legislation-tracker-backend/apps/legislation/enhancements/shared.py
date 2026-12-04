@@ -151,7 +151,7 @@ def _source_first_result_valid(saved, inputs):
     )
     # Publications predating per-provision digests still receive the original
     # source, schema, and coverage checks above.
-    for rebuilt, saved_row in zip(projected["provisions"], result["provisions"]):
+    for rebuilt, saved_row in zip(projected["provisions"], result["provisions"], strict=False):
         if "publication_digest" not in saved_row:
             rebuilt.pop("publication_digest", None)
     return projected == result
@@ -162,7 +162,9 @@ def validation_key(saved):
 
     from .reader_cache import VALIDATOR_VERSION
 
-    identity = f"bill-validation:projection-20:{saved.source_fingerprint}:{saved.output_schema_version}:{VALIDATOR_VERSION}:{saved.validation_digest}"
+    # Only the 1.4 readers changed their summary validation rules.
+    projection = 22 if saved.output_schema_version == "1.4" else 21
+    identity = f"bill-validation:projection-{projection}:{saved.source_fingerprint}:{saved.output_schema_version}:{VALIDATOR_VERSION}:{saved.validation_digest}"
     if saved.output_schema_version == "2.0-source-first":
         identity += f":{saved.result_completeness}"
     return hashlib.sha256(identity.encode()).hexdigest()
@@ -302,18 +304,27 @@ def source_compatible(enhancement, bill, *, identity=None):
 
 def shared_enhancement(bill, *, include_active=True):
     # Prefer an already validated result over another user's newer attempt.
-    statuses = [BillEnhancement.Status.SUCCEEDED]
+    statuses = [BillEnhancement.Status.SUCCEEDED, "claim_partial"]
     if include_active:
         statuses += [BillEnhancement.Status.RUNNING, BillEnhancement.Status.PENDING]
     identity = _source_identity(bill)
     for status in statuses:
         rows = (
-            BillEnhancement.objects.filter(bill=bill, status=status)
+            BillEnhancement.objects.filter(bill=bill)
             .defer("result_json", "source_snapshot_json")
             .order_by("-created_at", "-id")
         )
+        if status != "claim_partial":
+            rows = rows.filter(status=status)
         if status == BillEnhancement.Status.SUCCEEDED:
             rows = rows.exclude(result_json=None).exclude(result_completeness="partial")
+        elif status == "claim_partial":
+            rows = rows.filter(
+                published_attempt__isnull=False,
+                result_completeness="partial",
+                source_manifest_json__execution_settings__claim_contract="claims-1",
+                result_json__isnull=False,
+            )
         for saved in rows:
             inputs = None
             if saved.output_schema_version == "2.0-source-first":
@@ -322,9 +333,69 @@ def shared_enhancement(bill, *, include_active=True):
                     continue
             elif not source_compatible(saved, bill, identity=identity):
                 continue
-            if status == BillEnhancement.Status.SUCCEEDED and not _reader_result_valid(
-                saved, source_first_inputs=inputs
-            ):
+            if status in (
+                BillEnhancement.Status.SUCCEEDED,
+                "claim_partial",
+            ) and not _reader_result_valid(saved, source_first_inputs=inputs):
                 continue
+            if status == "claim_partial":
+                saved.status = (
+                    BillEnhancement.Status.SUCCEEDED
+                )  # Publication view; do not write attempt state.
+            elif status == BillEnhancement.Status.SUCCEEDED:
+                return preferred_publications({bill.pk: saved})[bill.pk]
             return saved
     return None
+
+
+def preferred_publications(selected):
+    """Prefer a verified readability upgrade over an older complete claim reader."""
+    from django.db.models import Q
+
+    from .claim_execution import improves_publication
+
+    eligible = Q()
+    remaining = set()
+    for bill_id, saved in selected.items():
+        if (
+            saved.status == BillEnhancement.Status.SUCCEEDED
+            and saved.result_completeness != "partial"
+            and saved.source_manifest_json.get("execution_settings", {}).get(
+                "claim_contract"
+            )
+            == "claims-1"
+        ):
+            remaining.add(bill_id)
+            eligible |= Q(
+                bill_id=bill_id,
+                pk__gt=saved.pk,
+                source_fingerprint=saved.source_fingerprint,
+            )
+    if not eligible:
+        return selected
+    upgrades = BillEnhancement.objects.filter(
+        eligible,
+        status=BillEnhancement.Status.SUCCEEDED,
+        published_attempt__isnull=False,
+        result_completeness="partial",
+        result_json__claim_inventory__reference_pending__0__isnull=False,
+    ).order_by("-pk")
+    preferred = dict(selected)
+    for newer in upgrades.iterator():
+        if newer.bill_id not in remaining:
+            continue
+        saved = selected[newer.bill_id]
+        candidate = newer.result_json
+        if (
+            candidate.get("claim_contract") == "claims-1"
+            and not candidate.get("coverage_gaps")
+            and candidate.get("summary")
+            and not candidate["claim_inventory"].get("summary_pending")
+            and _reader_result_valid(newer)
+            and improves_publication(saved.result_json, candidate)
+        ):
+            preferred[newer.bill_id] = newer
+            remaining.remove(newer.bill_id)
+            if not remaining:
+                break
+    return preferred

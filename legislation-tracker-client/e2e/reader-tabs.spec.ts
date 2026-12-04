@@ -20,7 +20,7 @@ test("reader tabs retain the summary, page all money, and open exact source popo
     await expect(next).toBeFocused();
     expect(Math.abs(await page.evaluate(() => window.scrollY) - scrollY)).toBeLessThanOrEqual(1);
   }
-  await expect(ledger.locator("ol > li")).toHaveCount(1);
+  await expect(ledger.getByRole("table", { name: "Money provisions" }).locator("tbody").getByRole("row")).toHaveCount(1);
   await expect(ledger.getByText("$101,000", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "What this bill does" }).click();
   await expect(ledger).not.toBeVisible();
@@ -68,7 +68,8 @@ test("a keyboard reader can jump to scoped money and return to the changes tab",
   const response = await request.get(`${process.env.E2E_API_URL}/api/bills/?bill_number=HR%20E2E`);
   const bill = (await response.json()).results.find((item: { bill_number: string }) => item.bill_number === "HR E2E");
   await page.goto(`/bills/${bill.id}`);
-  await page.getByRole("button", { name: "Read bill text", exact: true }).first().click();
+  const source = page.getByRole("tabpanel", { name: "What this bill does" }).getByRole("button", { name: "Read bill text", exact: true }).first();
+  await source.click();
   const jump = page.getByRole("button", { name: "Show all 4 money items" });
   await jump.focus();
   await page.keyboard.press("Enter");
@@ -77,6 +78,6 @@ test("a keyboard reader can jump to scoped money and return to the changes tab",
   await expect(page.getByRole("heading", { name: "Money in this provision" })).toBeVisible();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("tab", { name: "What this bill does" })).toBeFocused();
-  await page.getByRole("button", { name: "Read bill text", exact: true }).first().click();
+  await source.click();
   await expect(jump).toBeVisible();
 });

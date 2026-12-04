@@ -1,7 +1,8 @@
 "use client";
+import ActionButton from "@/app/components/ActionButton";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 
-import Link from "next/link";
+import TopicPill from "@/app/components/TopicPill";
 import { StableResults } from "@/app/components/StableResults";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -29,7 +30,7 @@ import {
 import { SourceEvidence } from "./source-evidence";
 import { changeCopy } from "@/lib/reader-copy";
 import { buildGlossary, isReferenceOnlyDefinition, legalDefinition, type GlossaryEntry } from "@/lib/glossary";
-import { ReaderExplanation, ReaderIdentityProvider, ReaderSummary, LegacyReaderChanges, useSummaryCitationCount } from "./reader-explanation";
+import { ReaderExplanation, ReaderIdentityProvider, ReaderSummary, LegacyReaderChanges } from "./reader-explanation";
 
 interface BillBriefProps {
   bill: BillDetailSummary;
@@ -236,11 +237,11 @@ function KeyTerms({ document, contractId, totalCount }: { document: BillDocument
       const all: LegalNlpDefinitionItem[] = [];
       let page = 1;
       while (true) {
-        const response = await getDefinitionItems(contractId, { page, pageSize: 25 });
+        const response = await getDefinitionItems(contractId, { page, pageSize: 100 });
         if (requestId.current !== activeRequest) return;
         all.push(...response.results);
         if (!response.next) break;
-        if (!response.results.length || page * 25 >= response.count) throw new Error("Invalid glossary pagination");
+        if (!response.results.length || all.length >= response.count) throw new Error("Invalid glossary pagination");
         page += 1;
       }
       setItems(all);
@@ -252,26 +253,24 @@ function KeyTerms({ document, contractId, totalCount }: { document: BillDocument
     }
   }, [contractId]);
 
+  const expanded = navigation ? navigation.active === "terms" : open;
   useEffect(() => {
-    if (navigation?.active === "terms" && !open) {
-      setOpen(true);
-      if (!loaded && !loading && !error && totalCount > 0) void load();
-    }
-  }, [navigation?.active, open, loaded, loading, error, totalCount, load]);
+    if (expanded && !loaded && !loading && !error && totalCount > 0) void load();
+  }, [expanded, loaded, loading, error, totalCount, load]);
 
   if (totalCount === 0) return navigation ? <p className="p-4">No key terms were identified in this version.</p> : null;
   const entries = buildGlossary(items.filter(item => !isReferenceOnlyDefinition(item)));
   return (
     <section className="border-t border-slate-300 px-4 py-4 dark:border-green-900">
-      {navigation ? <h3 className="text-lg font-semibold">Key terms{loaded ? ` (${entries.length})` : ""}</h3> : <button type="button" aria-expanded={open} onClick={() => { const next = !open; setOpen(next); if (next && !loaded && !loading) void load(); }} className="inline-flex cursor-pointer items-center gap-2 text-base font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 dark:text-green-400">
+      {navigation ? <h3 className="text-lg font-semibold">Key terms{loaded ? ` (${entries.length})` : ""}</h3> : <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex cursor-pointer items-center gap-2 text-base font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 dark:text-green-400">
         <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}>
           <path d="m7 4 6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         Key terms{loaded ? ` (${entries.length})` : ""}
       </button>}
-      {open && (
+      {expanded && (
         <div className="mt-3">
-          <LoadingSpinner active={loading && entries.length === 0} label="Loading key terms…" />
+          {!loaded && !error && <LoadingSpinner reserveSpace label="Loading key terms…" />}
           {error && <div role="alert" className="text-sm text-red-700 dark:text-red-300"><p>{error}</p><button type="button" disabled={loading} onClick={() => void load()} className="mt-2 border border-current px-2 py-1 font-semibold">Retry key terms</button></div>}
           {loaded && !entries.length && <p className="text-sm text-slate-600 dark:text-green-600">No key terms to show.</p>}
           <dl className="space-y-4">{entries.map((entry, index) => <GlossaryEntryView key={entry.sources[0].id} entry={entry} contractId={contractId} document={document} number={index + 1} />)}</dl>
@@ -282,7 +281,6 @@ function KeyTerms({ document, contractId, totalCount }: { document: BillDocument
 }
 
 function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSummary; contract: LegalNlpV21ContractSummary; onShowAllFinancial: (lineItemId: string) => void }) {
-  const coverageNumber = useSummaryCitationCount() + 1;
   const [summary, setSummary] = useState<string | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -358,7 +356,7 @@ function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSumm
       <div className="px-4 py-4 sm:px-5">
         <h2 className="text-2xl font-semibold text-slate-950 dark:text-green-400">Summary</h2>
         <BillAnalysisBoundary><ReaderSummary>{contract.reader_brief?.summary ? <div className="mt-2 space-y-3">
-          <p className="text-base leading-7">{contract.reader_brief.summary}{contract.reader_brief.source_id && <SourceEvidence contractId={contract.id} lineItemId={contract.reader_brief.source_id} textUrl={document?.text_url} downloadUrl={document?.download_url} number={1} />}</p>
+          <p className="text-base leading-7">{contract.reader_brief.summary}</p>
           {contract.reader_brief.money && <p className="text-base leading-7">{contract.reader_brief.money}</p>}
         </div> : sourceLabel ? (
           <div className="mt-2">
@@ -371,7 +369,6 @@ function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSumm
           </div>
         ) : <div className="mt-2">
           <p className="mt-2 w-full text-base leading-7 text-slate-900 dark:text-green-100">{fallbackOverview}</p>
-          {contract.orientation.purpose_clause && contract.orientation.purpose_line_item_id && <SourceEvidence contractId={contract.id} lineItemId={contract.orientation.purpose_line_item_id} textUrl={document?.text_url} downloadUrl={document?.download_url} label="Read synopsis source text" />}
           {!contract.orientation.purpose_clause && document?.reader_summary && <a href={`/documents/${document.id}`} className="mt-2 inline-block underline">Read summary source text</a>}
         </div>}</ReaderSummary></BillAnalysisBoundary>
       </div>
@@ -379,9 +376,7 @@ function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSumm
       {bill.topics.length > 0 && <div className="rounded-b-lg border-t border-slate-300 bg-slate-50/70 px-4 py-3 dark:border-green-900 dark:bg-black/20 sm:px-5">
         <div aria-label="Topics" className="flex flex-wrap gap-2">
           {bill.topics.map((topic) => (
-            <Link key={topic.topic_id} href={`/bills?topic_id=${topic.topic_id}`} className="inline-flex max-w-full items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-900 transition-colors hover:border-blue-400 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-green-800 dark:bg-green-950/20 dark:text-green-300 dark:hover:border-green-600 dark:hover:bg-green-950/40 dark:focus-visible:outline-green-500">
-              {topic.name}
-            </Link>
+            <TopicPill key={topic.topic_id} id={topic.topic_id} name={topic.name} />
           ))}
         </div>
       </div>}
@@ -390,19 +385,19 @@ function V21Brief({ bill, contract, onShowAllFinancial }: { bill: BillDetailSumm
     <ReaderTabPanel tab="changes">
       <BillAnalysisBoundary>
       <div className="p-4 sm:p-5">
-        <h3 ref={readerHeading} tabIndex={-1} className="mb-3 scroll-mt-4 text-xl font-semibold text-slate-950 dark:text-green-400">What this bill does<SourcePopover number={coverageNumber} label="Analysis coverage"><p>{contract.coverage_note}</p></SourcePopover></h3>
+        <h3 ref={readerHeading} tabIndex={-1} className="mb-3 scroll-mt-4 text-xl font-semibold text-slate-950 dark:text-green-400">What this bill does<SourcePopover number={null} label="Analysis coverage"><p>{contract.coverage_note}</p></SourcePopover></h3>
         <LegacyReaderChanges>
           <div className="mt-4" aria-busy={readerLoading}>
             <StableResults page={page} busy={readerLoading} label="Bill provisions">
             <LoadingSpinner active={readerLoading && items.length === 0} label="Loading bill provisions…" />
             {readerError && <div role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300"><p>{readerError}</p><button type="button" onClick={() => void loadReader(requestedPage, true)} className="mt-2 border border-current px-2 py-1 font-semibold">Retry bill provisions</button></div>}
-            <ul className="mt-2 list-none">{changes.map((item, index) => <ReaderItem key={item.id} hideHeading={index > 0 && changeCopy(changes[index - 1]).title === changeCopy(item).title} sourceNumber={(page - 1) * 6 + items.indexOf(item) + coverageNumber + 1} contractId={contract.id} item={item} document={document} onShowAllFinancial={onShowAllFinancial} />)}</ul>
+            <ul className="mt-2 list-none">{changes.map((item, index) => <ReaderItem key={item.id} hideHeading={index > 0 && changeCopy(changes[index - 1]).title === changeCopy(item).title} sourceNumber={(page - 1) * 6 + index + 1} contractId={contract.id} item={item} document={document} onShowAllFinancial={onShowAllFinancial} />)}</ul>
             {!readerLoading && !readerError && !items.length && <p className="mt-4">No readable provisions on this page. Use Next to continue if more pages are available.</p>}
             </StableResults>
             {readerCount > 0 && <nav aria-label="Bill provision pages" className="mt-5 flex flex-wrap items-center justify-center gap-4">
-              <button type="button" disabled={readerLoading || page === 1} onClick={() => void loadReader(page - 1, true)} className="rounded border border-slate-500 px-3 py-2 text-sm font-semibold disabled:opacity-40">Prev</button>
+              <ActionButton type="button" disabled={readerLoading || page === 1} onClick={() => void loadReader(page - 1, true)} className="rounded border border-slate-500 px-3 py-2 text-sm font-semibold disabled:opacity-40">Prev</ActionButton>
               <span className="text-sm" role="status">Page {page} of {Math.ceil(readerCount / 6)}</span>
-              <button type="button" disabled={readerLoading || !hasMore} onClick={() => void loadReader(page + 1, true)} className="rounded border border-slate-500 px-3 py-2 text-sm font-semibold disabled:opacity-40">Next</button>
+              <ActionButton type="button" disabled={readerLoading || !hasMore} onClick={() => void loadReader(page + 1, true)} className="rounded border border-slate-500 px-3 py-2 text-sm font-semibold disabled:opacity-40">Next</ActionButton>
             </nav>}
           </div>
         </LegacyReaderChanges>

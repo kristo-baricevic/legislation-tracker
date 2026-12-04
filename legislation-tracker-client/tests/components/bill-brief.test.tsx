@@ -165,20 +165,23 @@ describe("BillBrief", () => {
     expect(screen.getAllByText("Its stated definition")[0]).toBeVisible();
   });
 
-  it("shows a cited non-AI synopsis when there is no official summary", async () => {
-    const user = userEvent.setup();
-    vi.mocked(getContractEvidence).mockResolvedValue({ count: 1, next: null, previous: null, results: [{start_char: 0, end_char: 24, quoted_text: "The Secretary shall act.", page_number: null}] });
+  it("keeps saved Original reader briefs free of endnotes even when a source ID is present", () => {
+    const brief = { summary: "Rural hospitals could apply for grants.", money: "The bill sets aside grant funding.", source_id: "line-1" };
+    render(<BillBrief bill={bill} contractSummary={{ ...contract, reader_brief: brief }} onShowAllFinancial={() => undefined} />);
+    expect(screen.getByText(brief.summary).textContent).toBe(brief.summary);
+    expect(screen.getByText(brief.money).textContent).toBe(brief.money);
+  });
+  it("shows a plain non-AI synopsis when there is no official summary", () => {
     render(<BillBrief bill={{...bill, summary_preview: null, summary_source: "", summary_has_more: false}} contractSummary={contract} onShowAllFinancial={() => undefined} />);
     expect(screen.getByText("Creates a rural hospital grant program.")).toBeVisible();
     expect(screen.queryByText(/Rule-based synopsis/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", {name: "Read synopsis source text"}));
-    expect(await screen.findByText("The Secretary shall act.")).toBeVisible();
-    expect(getContractEvidence).toHaveBeenCalledWith(12, expect.objectContaining({lineItemId:"line-1"}));
+    expect(screen.getByRole("heading", {name:"Summary"}).closest("section")!.querySelector("sup, button")).toBeNull();
   });
   it("keeps omitted-definition coverage available even when no key terms remain", async () => {
     const notice = "Some definitions are too long to display; read their full wording in the bill text.";
     render(<BillBrief bill={bill} contractSummary={{ ...contract, coverage_note: notice, reader_stats: { ...contract.reader_stats!, definition_item_count: 0 } }} onShowAllFinancial={() => undefined} />);
     expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Analysis coverage" })).not.toHaveTextContent(/\[\d+\]/);
     await userEvent.click(screen.getByRole("button", { name: "Analysis coverage" }));
     expect(screen.getByText(notice)).toBeVisible();
     expect(screen.queryByRole("link", { name: "Read full bill text" })).not.toBeInTheDocument();

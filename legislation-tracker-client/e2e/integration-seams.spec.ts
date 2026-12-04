@@ -24,9 +24,8 @@ test("recommendation root invalidation closes nested subtree and restores owner 
   await page.screenshot({path: "test-results/integration-nested.png"});
   await changeAccount(page);
   await expect(page.locator("dialog")).toHaveCount(0);
-  // Account revalidation temporarily hides personalized rows. The persistent
-  // dashboard heading remains a visible keyboard destination throughout.
-  await expect(page.locator("[data-dashboard-heading]")).toBeFocused();
+  // The cards reload on account change, but their row heading stays mounted.
+  await expect(page.getByRole("heading", {name: "Bills to discover"})).toBeFocused();
   expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
 });
 test("public bill survives account change and telemetry rollback never ingests", async ({page}) => {

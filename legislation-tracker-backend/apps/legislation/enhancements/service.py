@@ -14,6 +14,7 @@ from .dispatch import request_enhancement_dispatch
 from .model_selection import (
     credential_target,
     planning_for,
+    saved_claim_mode,
     saved_owned_token_target,
     selectable,
 )
@@ -117,6 +118,74 @@ def reader_reconciliation_required(attempt):
     )
 
 
+def unfinished_part_count(saved) -> int:
+    if saved.result_completeness != "partial" or not isinstance(
+        saved.result_json, dict
+    ):
+        return 0
+    result = saved.result_json
+    if result.get("claim_contract") == "claims-1":
+        from .claim_schedule import unfinished_claim_work
+
+        inventory = result.get("claim_inventory")
+        if not isinstance(inventory, dict):
+            return 0
+        # Do not offer a targeted retry when a saved work list is malformed.
+        for field in ("gaps", "copy_pending", "reference_pending"):
+            ids = inventory.get(field, [])
+            if not isinstance(ids, list) or not all(
+                isinstance(k, str) and k for k in ids
+            ):
+                return 0
+        if not isinstance(inventory.get("accepted", []), list) or not isinstance(
+            inventory.get("duplicate_of", {}), dict
+        ):
+            return 0
+        gaps, summary, pending = unfinished_claim_work(inventory)
+        # A wording edit and a reference edit for one explanation are one part.
+        from .financial_claims import fingerprint
+
+        explanations = {fingerprint(claim) for claims in pending.values() for claim in claims}
+        return len(gaps) + len(explanations) + int(summary)
+    if saved.output_schema_version == "2.0-source-first":
+        rows = result.get("provisions")
+        if not isinstance(rows, list):
+            return 0
+        return len({
+            row["unit_id"]
+            for row in rows
+            if isinstance(row, dict)
+            and row.get("status") == "unresolved"
+            and isinstance(row.get("unit_id"), str)
+            and row["unit_id"]
+            and isinstance(row.get("unresolved_reason"), str)
+            and row.get("unresolved_reason")
+            not in {
+                "source_context_unresolved",
+                "unexplained_source",
+                "input_limit",
+                "output_limit",
+            }
+        })
+    return 0
+
+
+def reusable_claim_inventory(saved):
+    """Only budget unfinished work when the worker can reuse the publication."""
+    from .shared import _reader_result_valid
+
+    if (
+        saved
+        and saved.published_attempt_id
+        and saved.result_completeness == "partial"
+        and isinstance(saved.result_json, dict)
+        and saved.result_json.get("claim_contract") == "claims-1"
+        and _reader_result_valid(saved)
+    ):
+        return saved.result_json["claim_inventory"]
+    return None
+
+
 def retry_allowed(attempt: BillEnhancementAttempt | None) -> bool:
     if attempt is None:
         return False
@@ -125,8 +194,7 @@ def retry_allowed(attempt: BillEnhancementAttempt | None) -> bool:
 
         saved = attempt.enhancement
         return (
-            saved.result_completeness == "partial"
-            and saved.output_schema_version == "2.0-source-first"
+            unfinished_part_count(saved) > 0
             or saved.result_json is not None
             and not _reader_result_valid(saved)
         )
@@ -174,6 +242,7 @@ def execution_config(provider, model, credential):
         "credential_id": credential.pk,
         "revision": credential.revision,
         "owned_token_target": owned_token_target(),
+        "claim_schedule": 2,
         "adapter": adapter_for(provider),
         "capabilities": asdict(limits),
         "capability_fingerprint": limits.fingerprint,
@@ -183,6 +252,11 @@ def execution_config(provider, model, credential):
 def confirmation_fingerprint(preflight, credential, rerun_after=None):
     config = execution_config(preflight.provider, preflight.requested_model, credential)
     identity = f"{preflight.request_fingerprint}:{credential.pk}:{credential.revision}:{config['adapter']}:{config['capability_fingerprint']}"
+    if preflight.source_manifest.get("execution_settings", {}).get("claim_contract"):
+        identity += ":first-read-2"
+        budget = preflight.source_manifest.get("budget", {})
+        if "first_read_batches" in budget:
+            identity += f":unfinished:{budget['maximum_calls']}:{budget['maximum_input']}:{budget['first_read_batches']}"
     if rerun_after is not None:
         identity += f":rerun:{rerun_after}"
     return hashlib.sha256(identity.encode()).hexdigest()
@@ -222,11 +296,20 @@ def _require_current_validation(credential: LLMCredential) -> None:
 
 
 def _build_locked_preflight(
-    bill_id: int, credential, *, owned_target=None, reuse_publication=True
+    bill_id: int,
+    credential,
+    *,
+    owned_target=None,
+    claim_mode=None,
+    reuse_publication=True,
 ):
     bill = Bill.objects.select_for_update().get(pk=bill_id)
     try:
-        with planning_for(credential_target(credential), owned_target=owned_target):
+        with planning_for(
+            credential_target(credential),
+            owned_target=owned_target,
+            claim_mode=claim_mode,
+        ):
             return bill, build_enhancement_preflight(
                 bill, reuse_publication=reuse_publication
             )
@@ -427,15 +510,14 @@ def retry_enhancement_attempt(
         latest = enhancement.attempts.order_by("-sequence").first()
         if reader_reconciliation_required(latest):
             raise EnhancementServiceError("reconciliation_required")
-        owned_target = (
-            saved_owned_token_target(latest)
-            if latest and latest.status == "paused"
-            else None
-        )
+        paused = latest and latest.status == "paused"
+        claim_mode = saved_claim_mode(enhancement) if paused else None
+        owned_target = saved_owned_token_target(latest) if paused else None
         _, preflight = _build_locked_preflight(
             locked_bill.pk,
             credential,
             owned_target=owned_target,
+            claim_mode=claim_mode,
             reuse_publication=not enhancement.rerun_after,
         )
         base_fingerprint = preflight.request_fingerprint
@@ -448,10 +530,22 @@ def retry_enhancement_attempt(
             raise EnhancementServiceError("preflight_changed")
         reused_result = reusable_publication(enhancement, credential)
         if reused_result:
-            with planning_for(credential_target(credential), owned_target=owned_target):
+            with planning_for(
+                credential_target(credential),
+                owned_target=owned_target,
+                claim_mode=claim_mode,
+            ):
                 preflight = build_enhancement_preflight(
                     locked_bill, reuse_result=reused_result
                 )
+        inventory = reusable_claim_inventory(enhancement)
+        if inventory is not None:
+            from .claim_schedule import apply_budget, unfinished_budget
+
+            preflight = apply_budget(
+                preflight,
+                unfinished_budget(preflight, inventory),
+            )
         _validate_confirmation(preflight, credential, confirmed)
         _require_current_validation(credential)
 
@@ -460,7 +554,11 @@ def retry_enhancement_attempt(
         if not retry_allowed(latest):
             raise EnhancementServiceError("retry_not_allowed")
 
-        with planning_for(credential_target(credential), owned_target=owned_target):
+        with planning_for(
+            credential_target(credential),
+            owned_target=owned_target,
+            claim_mode=claim_mode,
+        ):
             attempt = _create_attempt(
                 enhancement=enhancement,
                 credential=credential,
@@ -469,6 +567,14 @@ def retry_enhancement_attempt(
                 approved_request_fingerprint=preflight.request_fingerprint,
                 reused_result=reused_result,
             )
+            if inventory is not None:
+                attempt.execution_config = {
+                    **attempt.execution_config,
+                    "unfinished_only": True,
+                    "approved_claim_budget": preflight.source_manifest["budget"],
+                    "baseline_attempt": enhancement.published_attempt_id,
+                }
+                attempt.save(update_fields=["execution_config"])
         if latest.status == BillEnhancementAttempt.Status.PAUSED:
             from apps.legislation.models import BillEnhancementWorkUnit
 

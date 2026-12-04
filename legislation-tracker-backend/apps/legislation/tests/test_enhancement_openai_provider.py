@@ -27,6 +27,30 @@ class FakeResponses:
         return self.result
 
 
+def test_opt_in_capture_preserves_server_error_and_redacts_key():
+    from apps.legislation.enhancements.private_diagnostics import capture_transport
+
+    error = type("InternalServerError", (Exception,), {})()
+    error.status_code = 500
+    error.request_id = "req_test500"
+    error.body = {
+        "error": {"code": "server_error", "message": "Cannot process secret-key"}
+    }
+    captured = []
+    provider = OpenAIEnhancementProvider(
+        client_factory=FakeClientFactory(FakeResponses(error=error))
+    )
+    with capture_transport(captured.append), pytest.raises(ProviderError):
+        provider.enhance_bill(
+            api_key="secret-key", request=_request(), timeout_seconds=30
+        )
+    assert len(captured) == 1
+    assert captured[0]["finish_reason"] == "http_500"
+    assert "server_error" in captured[0]["visible_output"]
+    assert "secret-key" not in json.dumps(captured)
+    assert captured[0]["messages"]
+
+
 def test_reader_transmits_confirmed_bounded_schema_not_generic_schema():
     from apps.legislation.enhancements.reader_citations import bounded_reader_schema
 
@@ -712,6 +736,7 @@ def test_does_not_guess_between_multiple_final_json_objects():
 def test_openai_http_error_saves_support_metadata_only(code, expected, caplog):
     import httpx
     from openai import InternalServerError
+
     from apps.legislation.enhancements.diagnostics import provider_failure_diagnostic
 
     response = httpx.Response(
@@ -757,3 +782,5 @@ def test_unsuccessful_response_with_http_200_retains_openai_identifiers():
     assert detail["provider_request_id"] == "req_failed123"
     assert detail["provider_error_code"] == "server_error"
     assert "private response body" not in json.dumps(detail)
+    assert caught.value.operator_error["message"] == "private response body"
+    assert caught.value.operator_error["code"] == "server_error"

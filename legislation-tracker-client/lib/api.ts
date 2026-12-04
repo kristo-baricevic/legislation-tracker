@@ -1402,6 +1402,7 @@ export interface EnhancementUsage {
 }
 
 export interface EnhancementCitedSource {
+  referenced_laws?: {heading: string; url: string}[];
   source_ref: string;
   label: "Cited source";
   quoted_text: string;
@@ -1465,6 +1466,8 @@ export interface ReaderExplanationItem extends ReaderEnhancementIdentity {
 }
 export interface ReaderEnhancementResult {
   schema_version: "1.4";
+  claim_contract?: "claims-1";
+  coverage_gaps?: { possible_money?: boolean; cited_sources: EnhancementCitedSource[] }[];
   identity: ReaderEnhancementIdentity;
   summary: { text: string; cited_sources: EnhancementCitedSource[] }[];
   explanations: ReaderExplanationItem[];
@@ -1546,6 +1549,8 @@ export interface BillEnhancement {
   result?: EnhancementResult | SourceFirstResult | ReaderEnhancementResult | null;
   published_attempt_id?: number | null;
   result_completeness?: "complete" | "partial" | "none";
+  has_unfinished_parts?: boolean;
+  unfinished_part_count?: number;
   attempts?: EnhancementAttempt[];
   poll_after_seconds?: number | null;
   stale?: boolean;
@@ -1557,6 +1562,7 @@ export interface BillEnhancementEstimate {
   rerun_after?: number;
   cost_status?: "free" | "unknown";
   estimator?: string;
+  claim_review_batches?: number | null;
   reader_coverage?: { total_count: number; selected_count: number; unavailable_count: number; batch_count: number; unavailable: { target_id: string; reason: string }[] } | null;
   feature_available: boolean;
   can_enhance: boolean;
@@ -1580,6 +1586,7 @@ export interface BillEnhancementEstimate {
   coverage_notice?: string | null;
   source_description?: string;
   matching_enhancement?: BillEnhancement | null;
+  unfinished_part_count?: number;
 }
 
 export interface BillEnhancementsPage {

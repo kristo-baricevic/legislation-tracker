@@ -65,7 +65,17 @@ class ProviderError(RuntimeError):
         self.resolved_model = resolved_model
         self.validation_code = validation_code
         self.validation_detail = validation_detail or {}
+        self.operator_error = {}
         self.citation_resolution = {}
+
+    @property
+    def is_prompt_refusal(self):
+        return not self.outcome_unknown and (
+            self.category == "content_refusal" or
+            (self.category == "provider_request_rejected" and
+             (self.operator_error.get("code") or self.validation_detail.get("provider_error_code"))
+             in {"invalid_prompt", "content_policy_violation", "content_filter"})
+        )
 
 
 class EnhancementProvider(Protocol):

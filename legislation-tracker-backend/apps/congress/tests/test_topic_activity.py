@@ -109,6 +109,28 @@ def test_targeted_read_publishes_full_catalog_and_only_fetches_requested_members
         )
 
 
+def test_followed_cards_read_only_topic_previews_and_survive_preview_eviction():
+    from unittest.mock import patch
+
+    from apps.accounts.legislator_cards import cards_for_representatives
+
+    cache.clear()
+    rep = representative()
+    health = topic()
+    bill(1, sponsor=rep, topics=(health,))
+    ids = [rep.pk]
+    first = cards_for_representatives(ids)
+    assert first[rep.pk]["top_topics"] == [
+        {"id": health.pk, "name": health.name, "count": 1}
+    ]
+    with patch.object(cache, "get_many", wraps=cache.get_many) as fetch:
+        assert cards_for_representatives(ids) == first
+    keys = fetch.call_args.args[0]
+    assert len(keys) == 1 and keys[0].endswith(":card-topics")
+    cache.delete(keys[0])
+    assert cards_for_representatives(ids) == first
+
+
 def test_dashboard_reader_joins_an_in_progress_catalog_build():
     from unittest.mock import patch
 

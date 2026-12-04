@@ -1,16 +1,19 @@
 "use client";
+import ActionButton from "./ActionButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { forgetDashboardValue } from "@/lib/dashboard-cache";
 import { enhancementSummary } from "@/lib/reader-enhancements";
+import { useBillEnhancementState } from "@/lib/use-bill-enhancement-state";
 import { plainBillText } from "@/lib/bill-format";
 import { createBillEnhancement, retryBillEnhancement, getBillEnhancementEstimate, getBillEnhancement,
-  type BillListItem, type BillEnhancementEstimate, type BillEnhancement } from "@/lib/api";
+  type BillListItem, type BillEnhancementEstimate } from "@/lib/api";
+import { ModalButton } from "./ModalControls";
 import { EnhancementEstimateDialog, confirmationFromEstimate } from "./EnhancementEstimateDialog";
 
-export default function DashboardBillReader({ bill, children }: { bill: BillListItem; children: (summary: ReactNode, action: ReactNode, feedback: ReactNode, currentBill: BillListItem) => ReactNode }) {
+export default function DashboardBillReader({ bill, children, inModal = false }: { inModal?: boolean; bill: BillListItem; children: (summary: ReactNode, action: ReactNode, feedback: ReactNode, currentBill: BillListItem) => ReactNode }) {
   const [estimate, setEstimate] = useState<BillEnhancementEstimate | null>(null);
-  const [saved, setSaved] = useState<BillEnhancement | null>(null);
+  const [{job: saved, reader}, setSaved] = useBillEnhancementState();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
@@ -39,7 +42,7 @@ export default function DashboardBillReader({ bill, children }: { bill: BillList
     };
     timer = setTimeout(poll, 3000);
     return () => { live = false; clearTimeout(timer); };
-  }, [bill.id, id, status]);
+  }, [bill.id, id, status, setSaved]);
 
   async function act(confirm: boolean) {
     if (lock.current) return;
@@ -67,15 +70,15 @@ export default function DashboardBillReader({ bill, children }: { bill: BillList
     } catch { if (active.current) { setEstimate(null); setError(confirm ? "Couldn’t start enhancement." : "Couldn’t load estimate."); } }
     finally { lock.current = false; if (active.current) setBusy(false); }
   }
-  const reader = saved?.active_reader !== undefined ? saved.active_reader : saved?.status === "succeeded" && (saved.source_compatible ?? !saved.stale) ? saved : null;
   const summary = enhancementSummary(reader) || bill.card_summary;
   const currentBill: BillListItem = reader ? { ...bill, card_summary: summary,
     enhancement_id: reader.id, enhancement_status: "succeeded" } : bill;
   const enhanced = !!reader || (!saved && status === "succeeded");
+  const Action = inModal ? ModalButton : ActionButton;
   return <>{children(summary ? <p className="my-2 line-clamp-4 text-sm leading-relaxed">{plainBillText(summary)}</p> : null, bill.jurisdiction === "federal" && <>
-    <button type="button" className="min-w-[6.5rem] rounded-md border border-slate-400 px-3 py-1.5 text-sm disabled:opacity-65" style={enhanced ? { backgroundColor: "#735099", borderColor: "#735099", color: "#ffffff", opacity: 1 } : undefined} aria-busy={busy} disabled={enhanced || status === "pending" || status === "running"} onClick={() => void act(false)}>
+    <Action type="button" className={inModal ? "min-w-[6.5rem]" : "min-w-[6.5rem] rounded-md border border-slate-400 px-3 py-1.5 text-sm disabled:opacity-65"} style={enhanced ? { backgroundColor: "#735099", borderColor: "#735099", color: "#ffffff", opacity: 1 } : undefined} aria-busy={busy} disabled={enhanced || status === "pending" || status === "running"} onClick={() => void act(false)}>
       {enhanced ? "Enhanced" : status === "pending" ? "Queued" : status === "running" ? "Enhancing" : busy ? "Preparing…" : status === "paused" ? "Continue" : "Enhance"}
-    </button>
+    </Action>
   </>, bill.jurisdiction === "federal" && <div className="min-h-[2lh] text-right text-sm leading-snug text-red-700" aria-live="polite">{error && <span role="alert">{error.includes("Settings") ? <Link className="underline" href="/settings">Check model settings.</Link> : error}</span>}</div>, currentBill)}
     {estimate && <EnhancementEstimateDialog estimate={estimate} title={bill.title} submitting={busy}
       unknownOutcome={estimate.matching_enhancement?.status === "outcome_unknown"} submitEnhancement={() => void act(true)} onCancel={() => setEstimate(null)} />}

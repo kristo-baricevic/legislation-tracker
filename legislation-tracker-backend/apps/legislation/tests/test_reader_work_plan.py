@@ -67,7 +67,19 @@ def test_source_output_budget_scales_with_owned_text_and_preserves_context(setti
             "truncated": False,
         }
     )
+    from apps.legislation.enhancements.reader_discovery import financial_repair_context
+
+    repair = financial_repair_context(p.source_snapshot, {})
+    p.request_envelope["financial_coverage_repair"] = repair
+    p.request_envelope["source_packet"]["financial_coverage_repair"] = repair
     child = select_review_units(p, ids[:2])
+    assert {
+        q["quote_id"]
+        for q in child.request_envelope["source_packet"]["financial_coverage_repair"][
+            "passages"
+        ]
+    } == set(ids[:2])
+    assert len(p.request_envelope["financial_coverage_repair"]["passages"]) > 2
     assert source_output_allowance(child.source_snapshot) < source_output_allowance(
         [source]
     )
@@ -355,7 +367,9 @@ def test_mixed_recovery_retains_work_across_deliveries_and_confirmed_pause(
         else:
             pytest.fail("Recovery did not finish within the finite test work tree")
         assert truncated and partial and paused
-        assert all(count == 1 for count in seen.values()), seen
+        first = next(iter(seen))
+        assert seen[first] == (2 if server_error else 1), seen
+        assert all(count == 1 for key, count in seen.items() if key != first), seen
         assert result.output["summary"]
         review = result.output["source_review"]
         from apps.legislation.enhancements.reader_discovery import policy_passages
@@ -467,6 +481,7 @@ def test_dispatch_budget_is_not_charged_for_a_cached_result(
     with pytest.raises(ReaderBudgetPaused):
         provider.enhance_bill(api_key="offline", request=different, timeout_seconds=1)
     assert len(sent) == 1
+
     assert a.steps.count() == 1
     # Token authorization is independent of the number of requests remaining.
     token_limited = replace(
@@ -481,6 +496,71 @@ def test_dispatch_budget_is_not_charged_for_a_cached_result(
             api_key="offline", request=token_limited, timeout_seconds=1
         )
     assert len(sent) == 1 and a.steps.count() == 1
+
+    # With two authorized dispatches left, merging duplicates must yield
+    # to the whole-bill summary and its source check (bill 1474).
+    from apps.legislation.enhancements.financial_claims import stage_schema
+
+    data = {"candidates": {"c1": {}, "c2": {}}}
+    merge = replace(
+        p,
+        request_envelope={
+            **p.request_envelope,
+            "claim_stage": "consolidate",
+            "source_packet": data,
+            "output_schema": stage_schema("consolidate", data),
+        },
+    )
+    with pytest.raises(ReaderBudgetPaused):
+        DurableReaderProvider(provider.provider, a, "lease", 3).enhance_bill(
+            api_key="offline", request=merge, timeout_seconds=1
+        )
+    assert len(sent) == 1
+
+    class FinalCalls:
+        def enhance_bill(self, *, request, **kw):
+            stage = request.request_envelope["claim_stage"]
+            sent.append(stage)
+            out = (
+                {
+                    "sentences": [
+                        {"text": "Courts must act quickly.", "claim_ids": ["c1"]}
+                    ]
+                }
+                if stage == "summary"
+                else {
+                    "verdicts": [
+                        {
+                            "id": "s1",
+                            "status": "supported",
+                            "field": "",
+                            "evidence": ["p1"],
+                        }
+                    ],
+                    "omitted": [],
+                }
+            )
+            return ProviderResult(out, ProviderUsage(10, 5, 15), stage, "test")
+
+    final = DurableReaderProvider(FinalCalls(), a, "lease", 3)
+    for stage, data in [
+        ("summary", {"claims": {"c1": {}}}),
+        (
+            "summary_audit",
+            {"candidates": {"s1": {}}, "evidence": {"p1": "Expedite cases."}},
+        ),
+    ]:
+        req = replace(
+            p,
+            request_envelope={
+                **p.request_envelope,
+                "claim_stage": stage,
+                "source_packet": data,
+                "output_schema": stage_schema(stage, data),
+            },
+        )
+        final.enhance_bill(api_key="offline", request=req, timeout_seconds=1)
+    assert sent[-2:] == ["summary", "summary_audit"] and a.steps.count() == 3
 
 
 @pytest.mark.django_db

@@ -1,0 +1,9 @@
+{
+  "baseline": {"passages":718,"gaps":144,"unread":41,"reviewed_gaps":103,"conflicting_positive_receipts":27,"accepted":369,"summary_sentences":2,"financial_rows":14},
+  "cases": [
+    {"owner":"src_0212:p0001.2","rule":"Antitrust definition","receipts":[["complete",true]]},
+    {"owner":"src_0217:p0004.5","rule":"When a grant may be revoked or reduced","receipts":[["complete",true],["complete",false]]},
+    {"owner":"src_0220:p0002.3","rule":"Influencing recruiting decisions","receipts":[["missing",true],["complete",false]]},
+    {"owner":"src_0230:p0001.1","rule":"Section 204: local broadcast access","receipts":[]}
+  ]
+}

@@ -129,6 +129,52 @@ function unresolvedReader() {
 }
 
 describe("BillEnhancementPanel", () => {
+  it("does not show the current attempt's checkpoint when arriving mid-run", async () => {
+    const checkpoint = enhancementPayload({published_attempt_id: 12, result_completeness: "partial"});
+    vi.mocked(getLatestBillEnhancement).mockResolvedValue(enhancementPayload({
+      status: "running", latest_attempt: {...unresolvedReader().latest_attempt!, status: "running"},
+      active_reader: checkpoint, result: null,
+    }));
+    vi.mocked(getSession).mockResolvedValue({authenticated: true, user: {email: "reader@example.com"}});
+    render(<AiGlossaryProvider><ActiveReader/><BillEnhancementPanel billId={10} jurisdiction="federal"/></AiGlossaryProvider>);
+    expect(await screen.findByRole("button", {name: "Enhancing…"})).toBeDisabled();
+    expect(screen.getByText("Active reader: none")).toBeVisible();
+    expect(screen.getByRole("button", {name: "Enhanced"})).toBeDisabled();
+  });
+  it.each([false, true])("keeps the initial reading version until the final poll (previous publication: %s)", async (hasPublication) => {
+    vi.useFakeTimers();
+    try {
+      const reader = (id: number, text: string) => enhancementPayload({
+        id, result: {schema_version: "1.1", overview: [{text, source_refs: [], cited_sources: []}],
+          key_impacts: [], obligations: [], funding_and_timing: [], uncertain_language: []},
+      });
+      function ReadingText() {
+        const { enhancement } = useAiGlossary();
+        const result = enhancement?.result;
+        return <p>{result?.schema_version === "1.1" ? result.overview[0]?.text : "Original bill text"}</p>;
+      }
+      const prior = hasPublication ? reader(8, "Previous publication") : null;
+      const baseline = hasPublication ? "Previous publication" : "Original bill text";
+      const running = enhancementPayload({status: "running", result: null, poll_after_seconds: 1});
+      vi.mocked(getSession).mockResolvedValue({authenticated: true, user: {email: "reader@example.com"}});
+      vi.mocked(getLatestBillEnhancement).mockResolvedValue({...running, active_reader: prior});
+      vi.mocked(getBillEnhancement)
+        .mockResolvedValueOnce({...running, active_reader: reader(9, "Work in progress")})
+        .mockResolvedValueOnce({...running, active_reader: null})
+        .mockResolvedValueOnce(reader(9, "Finished publication"));
+      render(<AiGlossaryProvider><ReadingText/><BillEnhancementPanel billId={10} jurisdiction="federal"/></AiGlossaryProvider>);
+      await act(async () => {});
+      expect(screen.getByText(baseline)).toBeVisible();
+      for (let i = 0; i < 2; i++) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(screen.queryByText("Work in progress")).toBeNull();
+        expect(screen.getByText(baseline)).toBeVisible();
+        expect(screen.getByRole("button", {name: "Enhancing…"})).toBeDisabled();
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByText("Finished publication")).toBeVisible();
+    } finally { vi.useRealTimers(); }
+  });
   it("keeps the mounted reader and selected mode when following interests change", async () => {
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
     vi.mocked(getLatestBillEnhancement).mockResolvedValue(enhancementPayload());
@@ -188,6 +234,64 @@ describe("BillEnhancementPanel", () => {
     expect(await screen.findByText("Active reader: 9")).toBeVisible();
     expect(screen.queryByRole("dialog", { name: /Confirm AI/ })).not.toBeInTheDocument();
     expect(createBillEnhancement).not.toHaveBeenCalled();
+  });
+  it("offers a scoped retry alongside a full rerun for a partial publication", async () => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    const base = enhancementPayload();
+    const partial = enhancementPayload({ result_completeness: "partial", has_unfinished_parts: true, unfinished_part_count: 3, latest_attempt: { ...base.latest_attempt!, retry_allowed: true } });
+    vi.mocked(getLatestBillEnhancement).mockResolvedValue(partial);
+    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({ ...estimate, unfinished_part_count: 1, matching_enhancement: { ...partial, unfinished_part_count: 1 } });
+    render(<AiGlossaryProvider><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
+    const retry = await screen.findByRole("button", { name: "Retry unfinished parts" });
+    await userEvent.hover(retry);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("3 unfinished parts");
+    await userEvent.click(retry);
+    expect(getBillEnhancementEstimate).toHaveBeenCalledWith(10);
+    expect(screen.getByRole("button", { name: "Re-run enhancement" })).toBeInTheDocument();
+    expect(retryBillEnhancement).not.toHaveBeenCalled();
+    expect(await screen.findByRole("dialog", {name: "Retry unfinished parts?"})).toBeVisible();
+    expect(within(screen.getByRole("dialog")).getByText("1 unfinished part")).toBeVisible();
+    vi.mocked(retryBillEnhancement).mockResolvedValue(enhancementPayload({status:"pending", active_reader:partial}));
+    await userEvent.click(screen.getByRole("button", {name:"Confirm retry"}));
+    expect(retryBillEnhancement).toHaveBeenCalledWith(10, 9, expect.objectContaining({request_fingerprint:estimate.request_fingerprint}));
+    expect(createBillEnhancement).not.toHaveBeenCalled();
+  });
+  it.each([0, undefined])("does not offer unfinished retry without confirmed work (%s)", async (unfinished_part_count) => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    const base = enhancementPayload();
+    vi.mocked(getLatestBillEnhancement).mockResolvedValue(enhancementPayload({
+      result_completeness: "partial", has_unfinished_parts: true, unfinished_part_count, latest_attempt: { ...base.latest_attempt!, retry_allowed: true },
+    }));
+    render(<AiGlossaryProvider><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
+    await screen.findByRole("button", { name: "Enhanced" });
+    expect(screen.queryByRole("button", { name: "Retry unfinished parts" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Re-run enhancement" }));
+    expect(getBillEnhancementEstimate).toHaveBeenCalledWith(10, true);
+    expect(retryBillEnhancement).not.toHaveBeenCalled();
+  });
+  it("does not offer an older job’s unfinished retry when the displayed reader is complete", async () => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    vi.mocked(getLatestBillEnhancement).mockResolvedValue(enhancementPayload({
+      result_completeness: "partial", unfinished_part_count: 2, has_unfinished_parts: true,
+      latest_attempt: { ...unresolvedReader().latest_attempt!, status: "succeeded", retry_allowed: true },
+      active_reader: enhancementPayload({ id: 12, result_completeness: "complete", unfinished_part_count: 0 }),
+    }));
+    render(<AiGlossaryProvider><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
+    expect(await screen.findByRole("button", { name: "Re-run enhancement" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Retry unfinished parts" })).not.toBeInTheDocument();
+  });
+  it("withdraws a scoped retry if the fresh estimate has no outstanding work", async () => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    const base = enhancementPayload();
+    const partial = enhancementPayload({ result_completeness: "partial", has_unfinished_parts: true, unfinished_part_count: 3, latest_attempt: { ...base.latest_attempt!, retry_allowed: true } });
+    vi.mocked(getLatestBillEnhancement).mockResolvedValue(partial);
+    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({ ...estimate, unfinished_part_count: 0, matching_enhancement: { ...partial, unfinished_part_count: 0 } });
+    render(<AiGlossaryProvider><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
+    await userEvent.click(await screen.findByRole("button", { name: "Retry unfinished parts" }));
+    expect(screen.queryByRole("button", { name: "Retry unfinished parts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(createBillEnhancement).not.toHaveBeenCalled();
+    expect(retryBillEnhancement).not.toHaveBeenCalled();
   });
   it("requires a fresh estimate and confirmation to re-run a published enhancement", async () => {
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
@@ -276,6 +380,29 @@ describe("BillEnhancementPanel", () => {
     await userEvent.click(await screen.findByRole("button", {name: "Confirm and enhance"}));
     expect(await screen.findByRole("button", {name: "Queued"})).toBeDisabled();
     expect(createBillEnhancement).toHaveBeenCalledTimes(1);
+  });
+  it("keeps card and modal data on the original publication while the status is running", async () => {
+    vi.useFakeTimers();
+    try {
+      const bill = { id: 10, bill_number: "HR 1", title: "Example", jurisdiction: "federal", session: 119,
+        status: "introduced", sponsor_name: null, last_action_at: null, introduced_at: null, topics: [],
+        card_summary: "Original summary", enhancement_id: 9, enhancement_status: "running" as const };
+      const published = enhancementPayload({result: {schema_version: "1.1",
+        overview: [{text: "New summary", source_refs: [], cited_sources: []}], key_impacts: [],
+        obligations: [], funding_and_timing: [], uncertain_language: []}});
+      vi.mocked(getBillEnhancement)
+        .mockResolvedValueOnce(enhancementPayload({status: "running", result: null, active_reader: published, poll_after_seconds: 2}))
+        .mockResolvedValueOnce(published);
+      render(<DashboardBillReader bill={bill}>{(summary, button, _, modalBill) =>
+        <article>{summary}{button}<output>{modalBill.enhancement_status}</output></article>}</DashboardBillReader>);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(screen.getByText("Original summary")).toBeVisible();
+      expect(screen.getByText("running")).toBeVisible();
+      expect(screen.getByRole("button", {name: "Enhancing"})).toBeDisabled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(screen.getByText("New summary")).toBeVisible();
+      expect(screen.getByText("succeeded")).toBeVisible();
+    } finally { vi.useRealTimers(); }
   });
   beforeEach(() => {
     vi.clearAllMocks();
@@ -369,7 +496,8 @@ describe("BillEnhancementPanel", () => {
     await user.click(await screen.findByRole("button", { name: "Enhance" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Confirm enhancement" });
-    expect(dialog).toHaveTextContent("600 estimated input tokens");
+    expect(within(dialog).getByText("4,000 maximum output tokens")).toBeVisible();
+    expect(within(dialog).getByText("600 estimated input tokens")).toBeVisible();
     expect(dialog).toHaveTextContent("4,000 maximum output tokens");
     expect(dialog).toHaveTextContent(/provider may charge your account/i);
     expect(dialog).toHaveTextContent(/one additional citation-repair request/i);
@@ -382,6 +510,35 @@ describe("BillEnhancementPanel", () => {
         credential_revision: 2,
       }),
     );
+  });
+
+  it("describes full-text analysis when there are no pre-indexed items", async () => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({
+      ...estimate, claim_review_batches: 2, reader_coverage: null,
+    });
+    render(<BillEnhancementPanel billId={460} jurisdiction="federal" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Enhance" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm enhancement" });
+    expect(dialog).toHaveTextContent("Review the bill text in 2 batches.");
+    expect(dialog).not.toHaveTextContent("0 of 0");
+  });
+
+  it("shows token limits and the external-definition exception alongside the model", async () => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    vi.mocked(getBillEnhancementEstimate).mockResolvedValue({
+      ...estimate, estimated_input_tokens: 3082962,
+      aggregate_budget: { maximum_calls: 41, maximum_input: 3082962, maximum_output: 869000 },
+      reader_coverage: { total_count: 135, selected_count: 129, unavailable_count: 6, batch_count: 24,
+        unavailable: Array.from({ length: 6 }, (_, i) => ({target_id: String(i), reason: "external_definition"})) },
+    });
+    render(<BillEnhancementPanel billId={460} jurisdiction="federal" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Enhance" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Confirm enhancement" }));
+    expect(dialog.getByText(/The bill refers to other laws for 6 definitions/)).toBeVisible();
+    expect(dialog.getByText("3,082,962 estimated input tokens")).toBeVisible();
+    expect(dialog.getByText("869,000 maximum output tokens")).toBeVisible();
+    expect(dialog.getByText(/openai · gpt-5.6-luna/)).toBeVisible();
   });
 
   it("shows the full glossary coverage and aggregate budget before any paid request", async () => {
@@ -431,7 +588,7 @@ describe("BillEnhancementPanel", () => {
     await user.click(screen.getByRole("button", { name: "Enhance" }));
     const refreshedDialog = await screen.findByRole("dialog", { name: "Confirm enhancement" });
     expect(refreshedDialog).toHaveTextContent("700 estimated input tokens");
-    expect(refreshedDialog).toHaveTextContent("Credential revision 3");
+    expect(refreshedDialog).not.toHaveTextContent("Credential revision");
   });
 
   it("renders server-owned citations as cited sources, never verified evidence", async () => {
@@ -504,6 +661,24 @@ describe("BillEnhancementPanel", () => {
     expect(screen.queryByText(/verified evidence/i)).not.toBeInTheDocument();
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
+  });
+
+  it("does not carry a failed bill's retry action onto a bill with no attempts", async () => {
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { email: "reader@example.com" } });
+    const failed = unresolvedReader();
+    failed.status = "failed";
+    failed.latest_attempt = { ...failed.latest_attempt!, status: "failed", failure_category: "invalid_output", retry_allowed: true };
+    let resolveLookup!: (value: null) => void;
+    const pendingLookup = new Promise<null>(resolve => { resolveLookup = resolve; });
+    vi.mocked(getLatestBillEnhancement).mockImplementation(id => id === 10 ? Promise.resolve(failed) : pendingLookup);
+    const { rerender } = render(<BillEnhancementPanel billId={10} jurisdiction="federal" />);
+    expect(await screen.findByRole("button", { name: "Retry AI enhancement" })).toBeEnabled();
+    rerender(<BillEnhancementPanel billId={11} jurisdiction="federal" />);
+    await waitFor(() => expect(getLatestBillEnhancement).toHaveBeenCalledWith(11));
+    expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
+    await act(async () => resolveLookup(null));
+    expect(await screen.findByRole("button", { name: "Enhance" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
   });
 
   it("requires confirmation to continue paused work without showing a failure", async () => {

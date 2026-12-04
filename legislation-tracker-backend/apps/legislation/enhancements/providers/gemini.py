@@ -9,6 +9,7 @@ import httpx
 from apps.legislation.enhancements.citations import REPAIR_INSTRUCTIONS, REPAIR_SCHEMA
 from apps.legislation.enhancements.schema import PROVIDER_OUTPUT_SCHEMA
 
+from ..provider_errors import attach_error
 from . import harness
 from .base import (
     CredentialCheck,
@@ -324,6 +325,7 @@ class GeminiEnhancementProvider:
         except Exception as error:  # noqa: BLE001
             mapped = _mapped_error(error)
             mapped.validation_detail = {"timeout_seconds": timeout_seconds}
+            attach_error(mapped, error, key=api_key, stage=request.request_envelope.get("claim_stage") or schema_name)
             raise mapped from None
 
         usage = _usage(response)

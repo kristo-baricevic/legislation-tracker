@@ -39,6 +39,7 @@ html { scrollbar-gutter: stable; }
   --muted: #5b6862;
   --line: #d5dbd1;
   --wash: #eeefe8;
+  --followed-topic-wash: color-mix(in srgb, var(--wash) 86%, var(--focus));
   --control-line: #7d8981;
   --focus: #35665a;
 }

@@ -1,0 +1,18 @@
+.table :is(th, td) {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+.table th {
+  padding-block: .5rem;
+  border-bottom: 1px solid #cbd5e1;
+  font: 600 .875rem/1.4 var(--font-sans, sans-serif);
+}
+.table td { padding-block: 1rem; }
+.table tr + tr td { border-top: 1px solid #e2e8f0; }
+.table :is(th, td):first-child {
+  width: min(34%, 12rem);
+  padding-right: .75rem;
+}

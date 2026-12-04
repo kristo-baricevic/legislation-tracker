@@ -130,12 +130,15 @@ def test_card_batch_queries_do_not_grow_per_representative_and_topics_are_combin
             }
         }
     }
+    # SQLite probes JSON support once per connection; exclude that capability check.
+    _ = connection.features.has_json_object_function
     with CaptureQueriesContext(connection) as single:
         cards_for_representatives([reps[0].pk], activities)
     with CaptureQueriesContext(connection) as multiple:
         cards = cards_for_representatives([rep.pk for rep in reps], activities)
     assert len(multiple) == len(single)
-    assert len(multiple) <= 2
+    # Latest run status is a scalar card fact, not a second load of run history.
+    assert len(multiple) == 1
     assert cards[reps[0].pk]["portrait"]["url"] == (
         f"/api/representatives/{reps[0].pk}/portraits/{portraits[0].pk}/"
     )

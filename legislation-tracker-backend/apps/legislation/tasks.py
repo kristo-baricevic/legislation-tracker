@@ -66,12 +66,14 @@ from apps.legislation.topic_taxonomy import (
     TOPICS,
 )
 
+from .match_policy import ORDINARY_FLOOR, feature_score
+
 logger = logging.getLogger(__name__)
 
 CONTRACT_SCHEMA_VERSION = LEGACY_SCHEMA_VERSION
 STUB_SCHEMA_VERSION = CONTRACT_SCHEMA_VERSION
 SIMILARITY_METHOD = "deterministic-v1"
-SIMILARITY_MIN_SCORE = 0.2
+SIMILARITY_MIN_SCORE = ORDINARY_FLOOR
 SIMILARITY_DELIVERY_SECONDS = 10
 
 WORK_KIND_DOCUMENT_CONTRACT = "document_contract"
@@ -362,9 +364,7 @@ def _jaccard(left, right):
 def compute_bill_similarity_score(left_bill, right_bill):
     left = _bill_similarity_features(left_bill)
     right = _bill_similarity_features(right_bill)
-    topic_score = _jaccard(left["topics"], right["topics"])
-    token_score = _jaccard(left["tokens"], right["tokens"])
-    return round((topic_score * 0.6) + (token_score * 0.4), 6)
+    return feature_score(left, right)
 
 
 def _ordered_bill_pair(left_id, right_id):
@@ -1129,6 +1129,9 @@ def recompute_similarity_batch(session=None, batch_size=None):
     result = {"enqueued": enqueued, "session": session}
     if batch_size is not None:
         result["batch_size"] = batch_size
+    else:
+        from .provision_index import refresh
+        refresh(int(session))
     return result
 
 
@@ -1240,7 +1243,7 @@ def _claim_enhancement_attempt(attempt_id, dispatch_token):
         attempt.lease_expires_at = now + timedelta(
             seconds=settings.LLM_ENHANCEMENT_RUN_LEASE_SECONDS
         )
-        attempt.started_at = now
+        attempt.started_at = attempt.started_at or now
         attempt.save(
             update_fields=[
                 "status",
@@ -1270,6 +1273,7 @@ def _finish_enhancement_attempt(
     resolved_model="",
     citation_resolution=None,
     cached_preflight=None,
+    milestone=False,
 ):
     usage = usage or ProviderUsage()
     now = timezone.now()
@@ -1334,6 +1338,26 @@ def _finish_enhancement_attempt(
                 attempt_status = BillEnhancementAttempt.Status.FAILED
                 failure_category = publication_failure or "outcome_unknown"
                 result_json = None
+        def improves_claim_reader(candidate, *, allow_equal=False):
+            from .enhancements.claim_execution import improves_publication
+            from .enhancements.shared import _reader_result_valid
+
+            prior = enhancement.result_json if enhancement.published_attempt_id else None
+            if prior and enhancement.published_attempt_id != attempt.pk and not _reader_result_valid(enhancement):
+                prior = None
+            return improves_publication(prior, candidate, allow_equal=allow_equal)
+
+        if milestone:
+            if not result_json or attempt_status != BillEnhancementAttempt.Status.SUCCEEDED:
+                return False
+            if improves_claim_reader(result_json):
+                attempt.result_json=result_json
+                attempt.save(update_fields=["result_json","updated_at"])
+                enhancement.published_attempt=attempt
+                enhancement.result_json=result_json
+                enhancement.result_completeness="partial"
+                enhancement.save(update_fields=["published_attempt","result_json","result_completeness","updated_at"])
+            return True
         attempt.status = attempt_status
         attempt.failure_category = failure_category
         attempt.failure_detail = failure_detail or {}
@@ -1342,7 +1366,8 @@ def _finish_enhancement_attempt(
         attempt.total_tokens = usage.total_tokens
         attempt.provider_response_id = provider_response_id
         attempt.resolved_model = resolved_model
-        attempt.result_json = result_json
+        if result_json is not None or enhancement.published_attempt_id != attempt.pk:
+            attempt.result_json = result_json
         attempt.citation_resolution_json = citation_resolution or {}
         attempt.completed_at = now
         attempt.lease_expires_at = None
@@ -1391,7 +1416,30 @@ def _finish_enhancement_attempt(
             and enhancement.output_schema_version != "2.0-source-first"
         ):
             enhancement.successful_attempt = attempt
-            enhancement.result_json = result_json
+            if not enhancement.published_attempt_id:
+                enhancement.result_json = result_json
+        if (
+            result_json
+            and result_json.get("claim_contract") == "claims-1"
+            and attempt_status == BillEnhancementAttempt.Status.SUCCEEDED
+        ):
+            if improves_claim_reader(result_json, allow_equal=enhancement.published_attempt_id == attempt.pk):
+                enhancement.published_attempt = enhancement.successful_attempt = attempt
+                enhancement.result_json = result_json
+                enhancement.result_completeness = (
+                    "partial"
+                    if result_json["coverage_gaps"]
+                    or not result_json["summary"]
+                    or result_json["claim_inventory"].get("summary_pending")
+                    or result_json["claim_inventory"].get("reference_pending")
+                    or result_json["claim_inventory"].get("copy_pending")
+                    else "complete"
+                )
+        if (
+            enhancement.published_attempt_id
+            and (enhancement.result_json or {}).get("claim_contract") == "claims-1"
+        ):
+            enhancement.status = BillEnhancementAttempt.Status.SUCCEEDED
         _refresh_enhancement_usage(enhancement)
         enhancement.save(
             update_fields=[
@@ -1452,6 +1500,7 @@ def _require_quota_revalidation(attempt):
 def _worker_preflight(attempt, cached_preflight=None):
     from .enhancements.model_selection import (
         planning_for,
+        saved_claim_mode,
         saved_owned_token_target,
         selectable,
     )
@@ -1472,7 +1521,11 @@ def _worker_preflight(attempt, cached_preflight=None):
             != resolve_capabilities(*pair).fingerprint
         ):
             return None, None, "preflight_changed"
-    with planning_for(pair, owned_target=saved_owned_token_target(attempt)):
+    with planning_for(
+        pair,
+        owned_target=saved_owned_token_target(attempt),
+        claim_mode=saved_claim_mode(attempt.enhancement),
+    ):
         return _selected_worker_preflight(attempt, cached_preflight)
 
 
@@ -1504,6 +1557,9 @@ def _selected_worker_preflight(attempt, cached_preflight=None):
             )
     except PreflightUnavailable as exc:
         return None, None, exc.reason
+    if "approved_claim_budget" in attempt.execution_config:
+        from .enhancements.claim_schedule import apply_budget
+        preflight=apply_budget(preflight,attempt.execution_config["approved_claim_budget"])
     identity = (
         preflight.request_fingerprint
         == (attempt.approved_request_fingerprint or enhancement.request_fingerprint)
@@ -1619,6 +1675,15 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
                     raise ProviderError(
                         "outcome_unknown", outcome_unknown=True, usage=usage
                     )
+
+            def publish_progress(output):
+                validated = validate_enhancement_output(output,preflight.source_snapshot,expected_version="1.4")
+                if not _finish_enhancement_attempt(attempt_id=attempt.pk,run_token=run_token,
+                    attempt_status=BillEnhancementAttempt.Status.SUCCEEDED,result_json=validated,
+                    cached_preflight=preflight,milestone=True):
+                    raise ProviderError("preflight_changed")
+
+            provider.publish_progress = publish_progress
 
             try:
                 result = execute_reader_batches(
@@ -1845,7 +1910,7 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
                 glossary_checkpoint,
             )
     except ProviderError as exc:
-        from .enhancements.diagnostics import provider_failure_diagnostic
+        from .enhancements.diagnostics import stored_provider_failure
 
         if exc.category in {"invalid_credentials", "model_access_denied"}:
             _invalidate_rejected_credential(attempt)
@@ -1864,7 +1929,7 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
             run_token=run_token,
             attempt_status=terminal_status,
             failure_category=exc.category,
-            failure_detail=provider_failure_diagnostic(exc),
+            failure_detail=stored_provider_failure(exc),
             usage=exc.usage,
             provider_response_id=exc.response_id,
             resolved_model=exc.resolved_model,

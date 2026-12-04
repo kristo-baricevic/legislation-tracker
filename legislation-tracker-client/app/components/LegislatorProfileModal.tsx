@@ -7,10 +7,12 @@ import { getIntroducedBills, getLegislatorProfile, getVoteSummary, profileHref, 
 import { getRepresentativeTopicActivity } from "@/lib/recommendations";
 import { topRepresentativeTopics } from "@/lib/representative-card";
 import CardTooltip from "./CardTooltip";
+import TopicPill from "./TopicPill";
 import type { Research } from "@/lib/representative-research";
 import RepresentativeResearch from "./RepresentativeResearch";
 import DashboardBillCard, { useDashboardBillTracking } from "./DashboardBillCard";
 import deckStyles from "./bill-deck.module.css";
+import { ModalHeader, ModalTitle, ModalCloseButton } from "./ModalControls";
 import StackDialog from "./ModalStack";
 import styles from "./legislator-profile.module.css";
 import { representativeTabKey } from "@/lib/use-url-tab";
@@ -115,18 +117,15 @@ export default function LegislatorProfileModal({ visible = true, scope, onClose,
   const displayName = name.replace(/^(Rep\.|Sen\.)\s*/, "").replace(/\s*\[.*\]$/, "").replace(/^([^,]+),\s*(.+)$/, "$2 $1");
   const topics = topRepresentativeTopics(activity.data?.channels ? activity.data : null);
   return <StackDialog identity={`profile:${profileScopeKey(scope)}`} titleId={titleId} className={styles.dialog} onClose={onClose}>
-    <header className={styles.header}>
-      <span className={styles.avatar}>{portrait && portrait.url !== failedPortrait ? <img src={portrait.url} alt={`${name} portrait`} onError={() => setFailedPortrait(portrait.url)} /> : <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="8" r="4" /><path d="M4 22v-3a8 8 0 0 1 16 0v3" /></svg>}</span>
-      <div className={styles.headerIdentity}><h2 id={titleId}><CardTooltip text="Open the full representative page"><a href={`${profileHref(scope)}&tab=${representativeTabKey(tab)}`}>{displayName}<span aria-hidden="true"> ↗</span></a></CardTooltip></h2>
-      {data && <small>{data.identity.latest_affiliation.chamber === "house" ? "House" : data.identity.latest_affiliation.chamber === "senate" ? "Senate" : data.identity.latest_affiliation.chamber} · {data.identity.latest_affiliation.state} · {({ D: "Democrat", R: "Republican", I: "Independent" } as Record<string, string>)[data.identity.latest_affiliation.party] || data.identity.latest_affiliation.party}{data.identity.latest_affiliation.district ? ` · District ${data.identity.latest_affiliation.district}` : ""}</small>}</div>
-      {/* Set the native autofocus target before showModal() runs. */}
-      <button ref={button => { if (button) button.autofocus = true; }} onClick={onClose} aria-label="Close legislator profile">✕</button>
-    </header>
+    <ModalHeader actions={<ModalCloseButton label="Close legislator profile" onClose={onClose} />} leading={<span className={styles.avatar}>{portrait && portrait.url !== failedPortrait ? <img src={portrait.url} alt={`${name} portrait`} onError={() => setFailedPortrait(portrait.url)} /> : <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="8" r="4" /><path d="M4 22v-3a8 8 0 0 1 16 0v3" /></svg>}</span>}>
+      <ModalTitle id={titleId}><CardTooltip text="Open the full representative page"><a href={`${profileHref(scope)}&tab=${representativeTabKey(tab)}`}>{displayName}<span aria-hidden="true"> ↗</span></a></CardTooltip></ModalTitle>
+      {data && <small>{data.identity.latest_affiliation.chamber === "house" ? "House" : data.identity.latest_affiliation.chamber === "senate" ? "Senate" : data.identity.latest_affiliation.chamber} · {data.identity.latest_affiliation.state} · {({ D: "Democrat", R: "Republican", I: "Independent" } as Record<string, string>)[data.identity.latest_affiliation.party] || data.identity.latest_affiliation.party}{data.identity.latest_affiliation.district ? ` · District ${data.identity.latest_affiliation.district}` : ""}</small>}
+    </ModalHeader>
     <LoadingSpinner active={profile.loading} label="Loading profile…" />
     {profile.error && <p role="alert">Could not load this profile. <button onClick={profile.retry}>Retry profile</button></p>}
     {research?.biography && <p className={styles.biography}>{research.biography.text}</p>}
     <div className={styles.profileTools}>
-      <div className={styles.topics}>{topics.map(topic => <a key={topic.id} href={`/bills?topic_id=${topic.id}`}>{topic.name}</a>)}{activity.error && <button onClick={activity.retry}>Retry topics</button>}</div>
+      <div className={styles.topics}>{topics.map(topic => <TopicPill key={topic.id} id={topic.id} name={topic.name} />)}{activity.error && <button onClick={activity.retry}>Retry topics</button>}</div>
       <RepresentativeResearch visible={visible} representativeId={scope.representativeId} cardName={name} onResearch={setResearch} />
     </div>
     <div className={styles.tabs} role="tablist" aria-label="Representative information">{tabs.map((name, index) => <button key={name} id={`${titleId}-tab-${index}`} role="tab" aria-selected={tab === name} aria-controls={`${titleId}-panel-${index}`} tabIndex={tab === name ? 0 : -1} onClick={() => selectTab(name)} onKeyDown={event => {

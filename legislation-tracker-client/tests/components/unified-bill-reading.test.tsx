@@ -126,7 +126,7 @@ describe("unified reader", () => {
     expect(screen.getByText('States receive grants to help eligible people buy homes.')).toBeVisible();
     expect(screen.queryByText('Page 1 of 19')).not.toBeInTheDocument();
     expect(screen.queryByText('Other changes')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Source 3' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Source 1' }));
     expect(screen.getByRole('link', { name: 'Read bill text' })).toHaveAttribute('href', '/documents/4?start=0&end=23');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Original' }));
@@ -152,13 +152,31 @@ describe("unified reader", () => {
       <ReaderExplanation kind="financial_item" itemId="authorization" original="Authorizes such sums as necessary." />
     </ReaderIdentityProvider>;
   }
+  it("never footnotes a fallback summary with unresolved passages", () => {
+    const result = saved.result;
+    if (result?.schema_version !== "1.4") throw new Error("Expected a staged reader");
+    render(<AiGlossaryProvider><Content enhancement={{ ...saved, result: { ...result, claim_contract: "claims-1", summary: [], coverage_gaps: [{ cited_sources: result.summary[0].cited_sources }] } }} /></AiGlossaryProvider>);
+    expect(screen.getByText("Original summary.")).toBeVisible();
+    expect(screen.queryByText(/Partial enhancement · See bill text/)).not.toBeInTheDocument();
+  });
+  it("keeps the whole-bill summary free of endnotes even when it has many supporting passages", async () => {
+    const result = saved.result;
+    if (result?.schema_version !== "1.4") throw new Error("Expected a staged reader");
+    const cited_sources = Array.from({length:6},(_,i)=>({...result.summary[0].cited_sources[0],quoted_text:"Paid leave ".repeat(80),start_char:1000*i,end_char:1000*i+880}));
+    const summary = [{...result.summary[0], cited_sources}];
+    render(<AiGlossaryProvider><Content enhancement={{...saved,result:{...result,claim_contract:"claims-1",summary}}}/></AiGlossaryProvider>);
+    expect(screen.getByText(summary[0].text)).toHaveTextContent(/^Protects workers from harassment\.$/);
+    expect(screen.getByText(summary[0].text).querySelector("button, a, sup")).toBeNull();
+    await userEvent.click(screen.getByRole("button", {name:"Original"}));
+    expect(screen.getByText("Original summary.")).toBeVisible();
+  });
   it("shows both cited summary paragraphs when one ends without punctuation", () => {
     const result = saved.result;
     if (result?.schema_version !== "1.4") throw new Error("Expected a staged reader");
     const texts = ["The bill supports maternal health through grants", "It authorizes funding for three fiscal years."];
     const summary = texts.map(text => ({ ...result.summary[0], text }));
     render(<AiGlossaryProvider><Content enhancement={{ ...saved, result: { ...result, summary } }} /></AiGlossaryProvider>);
-    for (const text of texts) expect(screen.getByText(text)).toBeVisible();
+    for (const text of texts) expect(screen.getByText(text).textContent).toBe(text);
     expect(screen.queryByText("Original summary.")).not.toBeInTheDocument();
   });
   it("switches the whole reading view without hiding controls or starting another request", async () => {
@@ -187,7 +205,7 @@ describe("unified reader", () => {
       </ReaderIdentityProvider>;
     }
     render(<AiGlossaryProvider><Legacy /></AiGlossaryProvider>);
-    expect(screen.getByText("Saved AI summary.")).toBeVisible();
+    expect(screen.getByText("Saved AI summary.").textContent).toBe("Saved AI summary.");
     expect(screen.getByText("Employers must publish policies.")).toBeVisible();
     expect(screen.queryByText("Original provisions.")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Original" }));

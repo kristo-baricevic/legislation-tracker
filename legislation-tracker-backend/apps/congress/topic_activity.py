@@ -730,12 +730,30 @@ def _passage_evidence(positions, bills, topics, tags, uncertain, cross_chamber):
     }
 
 
+def card_topics(activity):
+    """The three topics displayed on a card, from an existing activity snapshot."""
+    topics = {}
+    for channel in ("sponsor", "active_cosponsor"):
+        for metric in (
+            (activity or {}).get("channels", {}).get(channel, {}).get("topics", [])
+        ):
+            count = metric["grouped"]["topic_observation_count"]
+            if count > 0:
+                topic = metric["topic"]
+                entry = topics.setdefault(
+                    topic["id"], {"id": topic["id"], "name": topic["name"], "count": 0}
+                )
+                entry["count"] += count
+    return sorted(topics.values(), key=lambda item: (-item["count"], item["id"]))[:3]
+
+
 def representative_activity_catalog(
     *,
     captured_at=None,
     policy=None,
     refresh_before=0,
     representative_ids=None,
+    card_topics_only=False,
     wait_for_build=False,
     revision=None,
 ):
@@ -776,8 +794,33 @@ def representative_activity_catalog(
         keys = cached["members"]
         if requested is not None:
             keys = {pk: keys[pk] for pk in requested if pk in keys}
+        if card_topics_only and keys:
+            previews = {pk: key + ":card-topics" for pk, key in keys.items()}
+            found = cache_call("get_many", list(previews.values()))
+            if all(key in found for key in previews.values()):
+                return {
+                    **cached["metadata"],
+                    "representatives": {pk: found[key] for pk, key in previews.items()},
+                }
         members = cache_call("get_many", list(keys.values())) if keys else {}
         if all(member_key in members for member_key in keys.values()):
+            if card_topics_only and keys:
+                members = {
+                    key: card_topics(value["activity"])
+                    for key, value in members.items()
+                }
+                # Old manifests or evicted previews can still serve authoritative data.
+                # Each preview is tied to this exact catalog build and expiration.
+                remaining = int(cached["expires_at"] - timezone.now().timestamp())
+                if remaining > 0:
+                    try:
+                        cache_call(
+                            "set_many",
+                            {k + ":card-topics": v for k, v in members.items()},
+                            timeout=remaining,
+                        )
+                    except RecommendationError:
+                        pass
             return {
                 **cached["metadata"],
                 "representatives": {
@@ -803,6 +846,8 @@ def representative_activity_catalog(
             _checkpoint(deadline)
             member_key = f"{key}:{token}:member:{rep_id}"
             members[member_key] = bounded_json(item, 16 * 1024 * 1024)
+            if card_topics_only and (requested is None or rep_id in requested):
+                members[member_key + ":card-topics"] = card_topics(item["activity"])
         if time.monotonic() >= deadline or cache_call("get", key + ":gate") != token:
             raise RecommendationError()
         remaining = int(result["expires_at"] - timezone.now().timestamp())
@@ -823,6 +868,15 @@ def representative_activity_catalog(
             },
         }
         cache_call("set", key, manifest, timeout=remaining)
+        if card_topics_only:
+            return {
+                **result,
+                "representatives": {
+                    pk: members[f"{key}:{token}:member:{pk}:card-topics"]
+                    for pk in result["representatives"]
+                    if requested is None or pk in requested
+                },
+            }
         if requested is not None:
             records = result["representatives"]
             return {

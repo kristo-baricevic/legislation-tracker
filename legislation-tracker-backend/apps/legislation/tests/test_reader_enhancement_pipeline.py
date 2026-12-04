@@ -18,6 +18,461 @@ from apps.legislation.tests.test_enhancement_service import (
 from apps.legislation.tests.test_enhancement_tasks import _pending_attempt
 
 
+@pytest.mark.django_db(transaction=True)
+def test_provider_rejection_keeps_private_reason_with_capture_off(
+    source_bill, enhancement_owner, enhancement_settings, monkeypatch, settings,
+):
+    import json
+
+    import httpx
+    from openai import BadRequestError
+
+    from apps.legislation.enhancements.providers.openai import OpenAIEnhancementProvider
+    from apps.legislation.models import BillEnhancementDiagnostic
+
+    from .test_enhancement_openai_provider import FakeClientFactory, FakeResponses
+
+    settings.LLM_CLAIM_READER_ENABLED = True
+    settings.LLM_DIAGNOSTIC_RETENTION_DAYS = 0
+    install_reader(source_bill, count=0)
+    error = BadRequestError(
+        "SDK dump not for storage",
+        response=httpx.Response(400, request=httpx.Request("POST", "https://example.test"),
+                                headers={"x-request-id": "req_test8"}),
+        body={"error": {"message": "Unsupported response format. Bearer other-secret",
+                        "param": "text.format", "code": "invalid_prompt",
+                        "input": "never persist the prompt"}},
+    )
+    provider = OpenAIEnhancementProvider(client_factory=FakeClientFactory(FakeResponses(error=error)))
+    monkeypatch.setattr("apps.legislation.tasks.get_provider", lambda _: provider)
+    with enhancement_settings:
+        attempt = _pending_attempt(enhancement_owner, source_bill)
+        run_bill_enhancement_attempt(attempt.pk, attempt.dispatch_token)
+    attempt.refresh_from_db()
+    step = attempt.steps.get()
+    assert attempt.status == step.status == "failed"
+    for detail in (step.diagnostics, attempt.failure_detail):
+        reason = detail["operator_error"]
+        assert reason["message"] == "Unsupported response format. Bearer [redacted]"
+        assert reason["parameter"] == "text.format"
+        assert reason["stage"] == "extract"
+        assert detail["provider_request_id"] == "req_test8"
+        assert detail["provider_error_code"] == "invalid_prompt"
+        assert "other-secret" not in json.dumps(detail)
+        assert "never persist" not in json.dumps(detail)
+    assert not BillEnhancementDiagnostic.objects.filter(step=step).exists()
+    payload = enhancement_payload(attempt.enhancement, detail=True, viewer=enhancement_owner)
+    assert "operator_error" not in json.dumps(payload, default=str)
+    assert "Unsupported response format" not in json.dumps(payload, default=str)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("partial", [True, False, "refused_copy"])
+@pytest.mark.parametrize("delivery_limit", [1, 20])
+def test_partial_claim_reader_publishes_only_supported_money(
+    source_bill,
+    enhancement_owner,
+    enhancement_settings,
+    monkeypatch,
+    settings,
+    partial,
+    delivery_limit,
+):
+    from django.contrib.auth.models import AnonymousUser
+
+    from apps.accounts.dashboard_bill_cards import add_card_summaries
+    from apps.legislation.enhancements.shared import shared_enhancement
+
+    settings.LLM_CLAIM_READER_ENABLED = True
+    settings.LLM_READER_CALLS_PER_DELIVERY = delivery_limit
+    paid_requests = []
+    monkeypatch.setattr(
+        "apps.legislation.tasks.dispatch_bill_enhancement_attempts.delay", lambda: None
+    )
+    install_reader(source_bill, count=0)
+    doc = source_bill.documents.get()
+    doc.extracted_text = "SEC. 1. Grants\nThe city may spend $30 on training. The city must publish a report."
+    doc.save()
+
+    class Provider:
+        def enhance_bill(self, *, request, **kwargs):
+            env = request.request_envelope
+            stage = env.get("claim_stage")
+            assert stage
+            assert (
+                request.request_bytes not in paid_requests
+            ), "A completed step was billed again"
+            paid_requests.append(request.request_bytes)
+            packet = env["source_packet"]
+            if stage == "summary":
+                return ProviderResult(
+                    {
+                        "sentences": [
+                            dict(
+                                text="The city has to report its work.",
+                                claim_ids=list(packet["claims"]),
+                            )
+                        ]
+                    },
+                    ProviderUsage(10, 5, 15),
+                    "summary",
+                    "test",
+                )
+            if stage == "section_copy":
+                if partial == "refused_copy":
+                    from apps.legislation.enhancements.providers.base import (
+                        ProviderError,
+                    )
+                    error = ProviderError("provider_request_rejected")
+                    error.operator_error = {"code": "invalid_prompt", "stage": stage}
+                    raise error
+                return ProviderResult(
+                    {"edits": [
+                        {"id": k, "text": v["text"], "kind": v["money"]["kind"]}
+                        for k, v in packet["candidates"].items()
+                    ]},
+                    ProviderUsage(10, 5, 15), "section-copy", "test",
+                )
+            if stage in {"summary_audit", "section_audit"}:
+                return ProviderResult(
+                    {
+                        "verdicts": [
+                            dict(
+                                id=k,
+                                status="supported",
+                                field="",
+                                evidence=v["evidence"],
+                            )
+                            for k, v in packet["candidates"].items()
+                        ],
+                        "omitted": [],
+                    },
+                    ProviderUsage(10, 5, 15),
+                    "summary-check",
+                    "test",
+                )
+            owner = packet["owned"][0]
+            if stage == "audit":
+                out = {
+                    "verdicts": [
+                        dict(id=k, status="supported", field="", evidence=v["evidence"])
+                        for k, v in packet["candidates"].items()
+                    ],
+                    "omitted": [],
+                    "coverage": [
+                        dict(owner=key, status="complete") for key in packet["owned"]
+                    ],
+                }
+                if packet.get("coverage_version")==2:
+                    del out["omitted"]
+                    for row in out["coverage"]:
+                        row["explained_by"]=[k for k,c in {**packet["active_explanations"],**packet["candidates"]}.items() if row["owner"] in c["evidence"]]
+                        row["remaining_rules"]=["Permission to use $30 for training"] if partial is True else []
+                        if row["remaining_rules"]:
+                            row["status"]="missing"
+                        if packet.get("outstanding_rules"):
+                            row["resolutions"]=[]
+            else:
+
+                def entry(text, anchor):
+                    return dict(
+                        owner=owner,
+                        anchor=anchor,
+                        title="City rule",
+                        text=text,
+                        evidence=[owner],
+                        actor="city",
+                        recipient=None,
+                        modality="required",
+                        money=None,
+                        conditions=[],
+                        exceptions=[],
+                    )
+
+                bad = entry(
+                    "The city must spend $900.", "The city may spend $30 on training."
+                )
+                good = entry(
+                    "The city must publish a report.", "The city must publish a report."
+                )
+                funded = entry(
+                    "The city may spend $30 on training.",
+                    "The city may spend $30 on training.",
+                )
+                funded.update(
+                    modality="permitted",
+                    money=dict(
+                        kind="payment",
+                        value="30",
+                        measure="USD",
+                        comparator="at_most",
+                        unit=None,
+                        period=None,
+                        base=None,
+                        benchmark=None,
+                        recurrence=None,
+                        purpose="training",
+                    ),
+                )
+                bad["money"] = {**funded["money"], "value": "900"}
+                out = {
+                    "claims": (
+                        [bad]
+                        if stage == "repair"
+                        else [bad if partial is True else funded, good]
+                    )
+                }
+            return ProviderResult(out, ProviderUsage(10, 5, 15), "receipt", "test")
+
+    monkeypatch.setattr("apps.legislation.tasks.get_provider", lambda _: Provider())
+    with enhancement_settings:
+        attempt = _pending_attempt(enhancement_owner, source_bill)
+        result = run_bill_enhancement_attempt(attempt.pk, attempt.dispatch_token)
+        if delivery_limit == 1:
+            assert result == {"status": "pending", "resumable": True}
+            for _ in range(10):
+                attempt.refresh_from_db()
+                result = run_bill_enhancement_attempt(
+                    attempt.pk, attempt.dispatch_token
+                )
+                if result["status"] != "pending":
+                    break
+    attempt.refresh_from_db()
+    assert result["status"] == "succeeded", (
+        attempt.failure_detail,
+        list(attempt.steps.values_list("status", "diagnostics")),
+    )
+    shared = shared_enhancement(source_bill)
+    assert shared.result_completeness == ("partial" if partial else "complete")
+    packet = enhancement_payload(shared, detail=True, viewer=AnonymousUser())
+    assert packet["attempts"] == []
+    visible = packet["result"]
+    assert "$900" not in str(visible)
+    assert "claim_inventory" not in visible
+    card = add_card_summaries([{"bill": {"id": source_bill.pk}}])[0]["bill"]
+    assert card["enhancement_id"] == shared.pk
+    if partial == "refused_copy":
+        assert shared.result_json["claim_inventory"]["copy_pending"]
+        assert visible["summary"][0]["text"] == "The city has to report its work."
+        assert visible["source_review"]["financial_items"][0]["text"] == "The city may spend $30 on training."
+        assert attempt.steps.filter(status="failed").count() == 1
+    elif partial:
+        assert visible["summary"][0]["text"] == "The city has to report its work."
+        assert visible["summary"][0]["cited_sources"]
+        assert "$900" not in card["card_summary"]
+        assert (
+            visible["source_review"]["policy_changes"][0]["text"]
+            == "The city must publish a report."
+        )
+        assert visible["coverage_gaps"][0]["cited_sources"][0]["start_char"] == 0
+        assert visible["coverage_gaps"][0]["possible_money"] is True
+        assert "$30" in visible["coverage_gaps"][0]["cited_sources"][0]["quoted_text"]
+    else:
+        assert (
+            card["card_summary"]
+            == visible["summary"][0]["text"]
+            == "The city has to report its work."
+        )
+        assert visible["coverage_gaps"] == []
+        assert (
+            visible["source_review"]["financial_items"][0]["text"]
+            == "The city may spend $30 on training."
+        )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("financial", [False, True, "project_threshold"])
+def test_financial_repair_pipeline_publishes_corrected_classification_or_explanation(
+    source_bill, enhancement_owner, enhancement_settings, monkeypatch, financial
+):
+    from apps.legislation.tests.test_financial_coverage_repair import PASSAGE
+
+    install_reader(source_bill, count=0)
+    document = source_bill.documents.get()
+    document.extracted_text = (
+        "SEC. 1. Applications\n" + PASSAGE
+        if not financial
+        else "SEC. 1. Training\nThe Secretary shall reserve 5 percent of grant funds for training."
+    )
+    if financial == "project_threshold":
+        document.extracted_text = "SEC. 1. Labor\nFor projects costing at least $25 million, contractors must consent to a project labor agreement."
+    document.save()
+    calls = []
+
+    class Provider:
+        def enhance_bill(self, *, request, **kwargs):
+            calls.append(request.request_envelope)
+            ref = request.source_snapshot[0]["source_ref"]
+            quote = {"source_ref": ref, "quote_id": "p0001"}
+            text = (
+                "The Secretary must review qualifying housing applications promptly."
+                if not financial
+                else "The Secretary must reserve 5 percent of grant funds for training."
+            )
+            if financial == "project_threshold":
+                text = "Contractors must consent to a project labor agreement for projects costing at least $25 million."
+            if request.request_envelope.get("source_review"):
+                repaired = request.request_envelope.get("financial_coverage_repair")
+                if repaired:
+                    assert (
+                        request.request_envelope["source_packet"][
+                            "financial_coverage_repair"
+                        ]
+                        == repaired
+                    )
+                    assert repaired["passages"][0]["source_ref"] == ref
+                    assert repaired["passages"][0]["quote_id"] == "p0001"
+                    assert repaired["passages"][0]["financial_required"] is bool(
+                        financial
+                    )
+                output = {
+                    "financial_items": (
+                        [
+                            {
+                                "label": (
+                                    "Project threshold"
+                                    if financial == "project_threshold"
+                                    else "Training"
+                                ),
+                                "amount_display": (
+                                    "At least $25 million"
+                                    if financial == "project_threshold"
+                                    else "5%"
+                                ),
+                                "text": text,
+                                "fiscal_years": [],
+                                "source_quotes": [quote],
+                            }
+                        ]
+                        if financial and repaired
+                        else []
+                    ),
+                    "additional_changes": [],
+                    "money_checks": {
+                        ref
+                        + ":p0001": (
+                            "financial"
+                            if (financial and repaired)
+                            or (not repaired and financial != "project_threshold")
+                            else "not_financial"
+                        )
+                    },
+                    "policy_checks": {ref + ":p0001": "explained"},
+                    "policy_changes": [
+                        {
+                            "title": "Training" if financial else "Review applications",
+                            "text": text,
+                            "source_quotes": [quote],
+                        }
+                    ],
+                }
+            else:
+                output = {
+                    "schema_version": "1.4",
+                    "summary": [{"text": text, "source_quotes": [quote]}],
+                    "explanations": [],
+                }
+            return ProviderResult(
+                output, ProviderUsage(10, 5, 15), "test-repair", "test"
+            )
+
+    monkeypatch.setattr("apps.legislation.tasks.get_provider", lambda _: Provider())
+    with enhancement_settings:
+        attempt = _pending_attempt(enhancement_owner, source_bill)
+        outcome = run_bill_enhancement_attempt(attempt.pk, attempt.dispatch_token)
+    assert outcome["status"] == "succeeded"
+    attempt.enhancement.refresh_from_db()
+    review = attempt.enhancement.result_json["source_review"]
+    assert len(review["financial_items"]) == int(bool(financial))
+    assert review["policy_changes"]
+    assert len([r for r in calls if r.get("source_review")]) == 2
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("failure", ["once", "persistent", "timeout", "policy"])
+def test_reader_recovers_one_explicit_server_error_or_targeted_policy_gap(
+    source_bill, enhancement_owner, enhancement_settings, monkeypatch, failure
+):
+    from apps.legislation.enhancements.providers.base import ProviderError
+
+    install_reader(source_bill, count=0)
+    requests = []
+
+    class Provider:
+        def enhance_bill(self, *, request, **kwargs):
+            requests.append(request)
+            env = request.request_envelope
+            ref = request.source_snapshot[0]["source_ref"]
+            quote = {"source_ref": ref, "quote_id": "p0001"}
+            text = "The Secretary must publish a report within 90 days."
+            if env.get("source_review"):
+                if failure != "policy" and (
+                    failure != "once" or not env.get("provider_server_retry")
+                ):
+                    raise ProviderError(
+                        (
+                            "outcome_unknown"
+                            if failure == "timeout"
+                            else "provider_unavailable"
+                        ),
+                        outcome_unknown=failure == "timeout",
+                        validation_code=(
+                            "provider_timeout" if failure == "timeout" else ""
+                        ),
+                        validation_detail=(
+                            {}
+                            if failure == "timeout"
+                            else {
+                                "provider_http_status": 500,
+                                "provider_error_code": "server_error",
+                            }
+                        ),
+                    )
+                repaired = env.get("source_packet", {}).get("policy_coverage_repair")
+                if repaired:
+                    assert repaired["passages"][0]["quote_id"] == "p0001"
+                output = {
+                    "financial_items": [],
+                    "additional_changes": [],
+                    "money_checks": {},
+                    "policy_checks": {ref + ":p0001": "explained"},
+                    "policy_changes": (
+                        []
+                        if failure == "policy" and not repaired
+                        else [
+                            {
+                                "title": "Publish a report",
+                                "text": text,
+                                "source_quotes": [quote],
+                            }
+                        ]
+                    ),
+                }
+            else:
+                output = {
+                    "schema_version": "1.4",
+                    "summary": [{"text": text, "source_quotes": [quote]}],
+                    "explanations": [],
+                }
+            return ProviderResult(output, ProviderUsage(10, 5, 15), "test", "test")
+
+    monkeypatch.setattr("apps.legislation.tasks.get_provider", lambda _: Provider())
+    with enhancement_settings:
+        attempt = _pending_attempt(enhancement_owner, source_bill)
+        outcome = run_bill_enhancement_attempt(attempt.pk, attempt.dispatch_token)
+    attempt.enhancement.refresh_from_db()
+    if failure in {"once", "policy"}:
+        assert outcome["status"] == "succeeded"
+        assert attempt.enhancement.result_json["source_review"]["policy_changes"]
+        assert len(requests) == 3
+    else:
+        assert outcome["status"] == (
+            "outcome_unknown" if failure == "timeout" else "failed"
+        )
+        assert attempt.enhancement.result_json is None
+        assert len(requests) == (1 if failure == "timeout" else 2)
+
+
 def install_reader(bill, count=10):
     document = bill.documents.get()
     text = document.extracted_text
@@ -273,6 +728,9 @@ def test_reader_preflight_pins_contract_and_exposes_all_targets(
         "policy_repair_period_yield",
         "policy_repair_pattern",
         "policy_repair_pattern_yield",
+        "policy_repair_language",
+        "policy_repair_language_yield",
+        "policy_repair_language_persistent",
         "split_yield",
         "split_deep_yield",
         "summary_repair",
@@ -298,12 +756,16 @@ def test_reader_pipeline_publishes_only_complete_current_targets(
             if request.request_envelope.get("source_review"):
                 ref = request.source_snapshot[0]["source_ref"]
                 bad_copy = (
-                    "."
-                    if "period" in mode
+                    "The government must نشر a report within 90 days."
+                    if "language" in mode
                     else (
-                        "Missing sentence ending"
-                        if "pattern" in mode
-                        else "Cite p0001 for the report."
+                        "."
+                        if "period" in mode
+                        else (
+                            "Missing sentence ending"
+                            if "pattern" in mode
+                            else "Cite p0001 for the report."
+                        )
                     )
                 )
                 return ProviderResult(
@@ -321,7 +783,12 @@ def test_reader_pipeline_publishes_only_complete_current_targets(
                                 "text": (
                                     bad_copy
                                     if mode.startswith("policy_repair")
-                                    and not request.request_envelope.get("policy_retry")
+                                    and (
+                                        "persistent" in mode
+                                        or not request.request_envelope.get(
+                                            "policy_retry"
+                                        )
+                                    )
                                     else "The government must publish a report within 90 days."
                                 ),
                                 "source_quotes": [
@@ -428,6 +895,13 @@ def test_reader_pipeline_publishes_only_complete_current_targets(
                     break
     a.refresh_from_db()
     a.enhancement.refresh_from_db()
+    if mode == "policy_repair_language_persistent":
+        assert outcome["status"] == "failed"
+        assert a.failure_detail["code"] == "unsupported_language_in_reader"
+        assert a.enhancement.result_json is None
+        assert len(requests) == 3  # One target batch, rejected review, one repair.
+        assert a.total_tokens == 45
+        return
     if mode.startswith("policy_repair") or mode in {
         "success",
         "split",
@@ -448,6 +922,14 @@ def test_reader_pipeline_publishes_only_complete_current_targets(
             )
         )
         assert len(requests) == expected_calls
+        if "language" in mode:
+            reviews = [r for r in requests if r.request_envelope.get("source_review")]
+            assert len(reviews) == 2
+            assert reviews[0].source_snapshot == reviews[1].source_snapshot
+            assert "English" in reviews[1].request_envelope["instructions"]
+            assert (
+                len([r for r in requests if snapshot_targets(r.source_snapshot)]) == 1
+            )
         # The final summary must be based on the completed source review, not
         # a prefix selected before the rest of the bill was processed.
         assert not requests[-1].request_envelope.get("source_review")

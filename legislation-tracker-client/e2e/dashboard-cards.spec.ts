@@ -500,7 +500,7 @@ for (const width of [1280, 390, 320]) test(`card actions stay side by side at th
   }
 });
 
-test("estimate modal keeps its outer dimensions when details expand", async ({page}) => {
+test("estimate modal shows coverage, tokens and model together", async ({page}) => {
   await fixtures(page);
   await page.route("**/enhancements/estimate/", route => route.fulfill({json:{
     can_enhance:true, feature_available:true, credential_revision:1, source_fingerprint:"source", request_fingerprint:"request",
@@ -511,9 +511,9 @@ test("estimate modal keeps its outer dimensions when details expand", async ({pa
   await page.getByRole("button", {name:"Enhance",exact:true}).first().click();
   const modal = page.locator("dialog:modal");
   await expect(modal).toBeVisible();
-  const before = await modal.boundingBox();
-  await modal.getByText("Items that will keep their original explanation",{exact:true}).click();
-  expect(await modal.boundingBox()).toEqual(before);
+  await expect(modal.getByText("20 will keep their original wording.", {exact:false})).toBeVisible();
+  await expect(modal.getByText("100 estimated input tokens")).toBeVisible();
+  await expect(modal.getByText("fixture", {exact:true})).toBeVisible();
 });
 
 test("dashboard to bill and back reuses unchanged cards without loading the directory", async ({ page }) => {

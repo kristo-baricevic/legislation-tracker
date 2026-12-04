@@ -269,9 +269,12 @@ describe("recommendation rows", () => {
     expect(badge).not.toHaveTextContent("Katie Boyd Britt");
     expect(await screen.findByRole("img", { name: "Katie Boyd Britt" })).toHaveAttribute("src", "https://www.congress.gov/img/member/b001319_200.jpg");
     expect(screen.getAllByRole("link", { name: "Health" })).toHaveLength(1);
-    fireEvent.focus(screen.getByRole("link", { name: "Health" }));
-    expect(screen.getByRole("tooltip")).toHaveTextContent("HR 2");
-    fireEvent.blur(screen.getByRole("link", { name: "Health" }));
+    const topic = screen.getByRole("link", { name: "Health" });
+    fireEvent.mouseEnter(topic);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    fireEvent.focus(topic);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(topic).not.toHaveAttribute("title");
     expect(screen.queryByText(/Actively cosponsored by/)).not.toBeInTheDocument();
   });
   it("shows cold-start, recoverable error and retry states", async () => {

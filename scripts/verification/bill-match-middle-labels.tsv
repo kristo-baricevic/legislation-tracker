@@ -1,0 +1,145 @@
+token	source	target	verdict	rationale
+027b9204	HR 7785	HR 4176	useful	Immigration officer identification is a specific part of the broader ICE accountability bill (HR 7785 sec. 3).
+037f4af9	HR 7567	HR 1952	useful	Farm bill sec. 7105 includes the narrower education grants and fellowships.
+05cf8352	HR 2526	HR 3848	different	Bus Parity and Clarity Act vs CLOUD Aircraft Act: no shared specific policy identified.
+06cbb962	HR 9105	S 2344	useful	Warn veterans about predatory claims agents vs penalize agents for unauthorized fees.
+0796ea85	HR 5933	HR 9861	different	HSAs For Heroes Act vs Veteran’s Surviving Spouse Parity Act of 2026: no shared specific policy identified.
+07a6196b	HR 10897	HR 6734	different	Sami’s Law vs Auto Data Privacy and Autonomy Act: no shared specific policy identified.
+0c6ffed4	S 5196	S 3408	different	No Trump Immunity Act vs Change Corruption Act: no shared specific policy identified.
+0e071c5a	HR 5371	HR 4121	useful	Consolidated funding vs stand-alone FY2026 agriculture appropriations.
+0e88a98b	HR 8208	S 5162	useful	Keep the taxpayer advocate operating vs strengthen the same office’s powers.
+0ec693ff	HR 2560	S 891	useful	Broader health bill includes lifespan respite care in sec. 706.
+1028c132	S 2745	S 4784	useful	Defense authorization includes screening services for firefighters.
+11225e84	HR 6644	HR 6132	useful	Broader housing bill sec. 106 addresses the narrower multifamily loan limits.
+11cc9427	HR 10062	HR 4330	different	Promoting National Service and Reducing Unemployment Act vs To amend the Internal Revenue Code of 1986 to establish the Early Childhood Education Trust Fund consisting of amounts paid for the estate tax and made available to fund child care services, and for other purposes.: no shared specific policy identified.
+13e57b1b	S 4215	HR 9378	different	AFFIRM Act of 2026 vs Grocery Affordability Act: no shared specific policy identified.
+15fecac2	HR 2526	HR 7526	different	Bus Parity and Clarity Act vs Safe Skies Act of 2026: no shared specific policy identified.
+16235aef	S 2197	HR 4163	useful	Retroactive joint filing for same-sex couples vs the same relief plus broader equal tax treatment.
+1664ef47	HR 9641	HR 4277	different	Essential Caregivers Act of 2026 vs Rural Emergency Hospital Financial Stability Act: no shared specific policy identified.
+16a14069	HR 9276	S 4899	different	Federal Cryptocurrency Theft Enforcement and Coordination Act vs Securing Partner Supply Chains Act: no shared specific policy identified.
+16ff7847	HR 9641	HR 6766	near-same	Same apparent substantive rule; distinct mechanism not established.
+1785192f	HR 1663	HR 9861	different	VSAFE Act of 2025 vs Veteran’s Surviving Spouse Parity Act of 2026: no shared specific policy identified.
+17acf87f	HR 9375	HR 7327	different	Honor Their Service Act vs Empowering Young Readers Act of 2026: no shared specific policy identified.
+1891069c	HR 9276	S 672	unclear	Insufficient evidence of specific policy overlap.
+1b976ab0	HR 10062	HR 2584	different	Promoting National Service and Reducing Unemployment Act vs Protect TANF Resources for Families Act: no shared specific policy identified.
+1cf1b809	HR 10897	HR 8510	different	Sami’s Law vs PRICE Act: no shared specific policy identified.
+1fbdeb3a	HR 1768	HR 2092	unclear	Insufficient evidence of specific policy overlap.
+222fa28e	HR 3587	HR 10173	different	Investing in Digital Skills Act vs NSF REU Act of 2026: no shared specific policy identified.
+29c6f45b	S 2997	HR 4763	different	Right to Override Act vs PTO Act: no shared specific policy identified.
+2b2080a6	HR 1723	HR 4154	useful	Broader labor law bill also changes coverage of tribal enterprises.
+2c30355d	HR 9121	HR 8304	different	Manufacturing Jobs for Veterans Act of 2026 vs CREATES Act: no shared specific policy identified.
+2c5c548d	HR 7514	HR 8145	useful	Two funding routes for rural health facilities to upgrade services and technology.
+2ea81731	HR 7567	HR 4400	useful	Both address the Farm and Ranch Stress Assistance Network; one is a multi-program farm bill.
+314023f4	HR 11026	HR 2436	different	To amend title 37, United States Code, to authorize the Secretary of Defense to make contributions to Trump Accounts as a bonus for a member of the Armed Forces who commits to continued service in the Armed Forces and to amend the Internal Revenue Code of 1986 to treat any such contribution in the same manner as a contribution made pursuant to an employer Trump account contribution program. vs To amend the Internal Revenue Code of 1986 to treat distributions from health savings accounts for funeral expenses of the account beneficiary as qualified distributions.: no shared specific policy identified.
+333d2539	HR 4176	HR 7785	useful	Immigration officer identification is a specific part of the broader ICE accountability bill (HR 7785 sec. 3).
+342d20ba	HR 8171	HR 8607	different	FAST Housing Act vs Equitable Transit Oriented Development Support Act: no shared specific policy identified.
+37cc376c	S 5196	HR 6926	different	No Trump Immunity Act vs Federal Property Integrity Act: no shared specific policy identified.
+37ce0552	HR 7567	HR 5866	useful	Farm bill expressly includes the Black River State Forest reversion.
+3cca16d4	HR 5315	HR 10947	different	FAIR Act vs Monitor Microplastics Now Act: no shared specific policy identified.
+3f9cafe8	HR 8800	HR 6383	unclear	Insufficient evidence of specific policy overlap.
+4019e6e9	S 2997	S 5280	different	Right to Override Act vs Guaranteed Paid Vacation Act: no shared specific policy identified.
+4239ccca	S 3454	HR 5466	near-same	Same apparent substantive rule; distinct mechanism not established.
+461aa5f9	S 672	HR 6508	different	Protect America’s Innovation and Economic Security from CCP Act of 2025 vs NATO Act: no shared specific policy identified.
+469bea5f	HR 10192	HR 4974	different	GRANT Reform Act of 2026 vs DETECT Act of 2025: no shared specific policy identified.
+48b27243	HR 5191	HR 3838	useful	Defense authorization specifically addresses procurement barriers to biobased products.
+4aa87bd7	HR 2526	HR 5897	different	Bus Parity and Clarity Act vs Public Access to Defibrillation in Transportation Facilities Act of 2025: no shared specific policy identified.
+4b349d70	HR 4842	HR 10305	different	SBIR Commercialization Improvement Act vs Strengthening Oversight in Public Buildings Act: no shared specific policy identified.
+4f2de76d	S 2222	HR 2052	different	Critical Undersea Infrastructure Resilience Initiative Act vs Combating Houthi Threats and Aggression Act: no shared specific policy identified.
+51f91730	HR 9311	HR 5889	different	Build Housing Affordably Act vs Eviction Helpline Act: no shared specific policy identified.
+541846f1	S 184	S 5526	useful	Farm bill discusses defining natural cheese; narrower bill directly defines it.
+548d3082	HR 10897	S 4401	different	Sami’s Law vs PRICE Act: no shared specific policy identified.
+5d0b3a34	HR 7514	HR 6141	different	Rural Health Care Facilities Revitalization Act vs Fair Access to Justice for Union Members Act: no shared specific policy identified.
+5f0e5611	HR 6955	HR 3379	useful	Broader banking changes cover the CAMELS bank rating system.
+5fa82378	HR 6040	HR 6019	near-same	Same apparent substantive rule; distinct mechanism not established.
+6044dc69	HR 3494	HR 554	unclear	Insufficient evidence of specific policy overlap.
+60b0320c	HR 5371	HR 4273	useful	Broader funding bill expressly includes the OTC monograph user fee amendments.
+63ac38fe	HR 10014	S 3005	different	Restoring Accountability in Appropriations Act vs Non-Essential Workers Transparency Act: no shared specific policy identified.
+6414eb77	HR 4157	S 2178	near-same	Same apparent substantive rule; distinct mechanism not established.
+657d2879	HR 3587	S 4163	different	Investing in Digital Skills Act vs Advancing Regional Quantum Hubs Act of 2026: no shared specific policy identified.
+69d58c2b	HR 3494	HR 2942	different	VA Hospital Inventory Management System Authorization Act vs What Works for Preventing Veteran Suicide Act: no shared specific policy identified.
+6c06d4da	HR 1709	HR 4240	useful	Wireless network security assessment vs reporting on risks from untrusted telecom suppliers.
+6ce35406	HR 5315	HR 3993	different	FAIR Act vs Preserving Great Americans’ Legacies Act of 2025: no shared specific policy identified.
+70496e75	HR 11026	HR 2500	different	To amend title 37, United States Code, to authorize the Secretary of Defense to make contributions to Trump Accounts as a bonus for a member of the Armed Forces who commits to continued service in the Armed Forces and to amend the Internal Revenue Code of 1986 to treat any such contribution in the same manner as a contribution made pursuant to an employer Trump account contribution program. vs Abandoned Vessel Prevention Act: no shared specific policy identified.
+7083fa5e	S 3450	HR 3838	useful	Defense authorization includes National Guard state disaster response duty.
+7133aeeb	HR 9041	HR 3936	useful	Bicycle infrastructure and use vs employer tax benefits for bicycle commuting.
+72a499a6	HR 1019	S 891	useful	Broader health bill specifically covers reliability of Medicaid addresses.
+732c5df7	HR 2953	HR 6354	different	ALERT Act vs Cut the Burden, Keep the Benefits Act: no shared specific policy identified.
+766ce59a	HR 8235	HR 4859	different	Books Save Lives Act vs DEAL Act of 2025: no shared specific policy identified.
+7ca9903b	S 672	HR 8661	different	Protect America’s Innovation and Economic Security from CCP Act of 2025 vs Foreign Military Financing Loan Authorization Act of 2026: no shared specific policy identified.
+7d271cf3	S 2222	S 2657	different	Critical Undersea Infrastructure Resilience Initiative Act vs STOP China and Russia Act of 2025: no shared specific policy identified.
+7d4135d0	HR 10062	HR 2748	different	Promoting National Service and Reducing Unemployment Act vs First Time Homeowner Savings Plan Act: no shared specific policy identified.
+7e1821bd	HR 9276	HR 6262	different	Federal Cryptocurrency Theft Enforcement and Coordination Act vs Taiwan Interpol Endorsement and Inclusion Act: no shared specific policy identified.
+7f646c3c	HR 2953	S 5697	useful	Publish information on proposed rules vs publish the factual evidence behind rules.
+80e61152	S 2222	HR 2622	different	Critical Undersea Infrastructure Resilience Initiative Act vs Russia-North Korea Cooperation Sanctions Act: no shared specific policy identified.
+831e8da2	HR 6938	HR 5342	useful	Consolidated funding vs standalone Commerce/Justice/Science FY2026 appropriations.
+85dcee7e	HR 4082	HR 9916	different	Industrial Certification for Coast Guard Veterans Act vs Lowering CAR Insurance Act: no shared specific policy identified.
+85ead64b	HR 108	HR 5584	different	Space Research Innovation Act vs LIFT AI Act: no shared specific policy identified.
+8649244d	S 2436	S 5526	useful	Broader farm legislation covers point-of-use/entry filtration equipment.
+86f1e504	S 4802	S 2437	different	Hurricane Hunter Aircraft Recapitalization Act vs Snow Water Supply Forecasting Program Reauthorization Act of 2026: no shared specific policy identified.
+88b2a20d	S 4802	S 5213	different	Hurricane Hunter Aircraft Recapitalization Act vs SMASH 2.0 Act: no shared specific policy identified.
+8c45d79c	HR 7830	S 5066	unclear	Insufficient evidence of specific policy overlap.
+8e15c280	S 2997	S 3547	different	Right to Override Act vs Part-Time Worker Bill of Rights Act: no shared specific policy identified.
+8e9bea90	HR 3951	S 4744	useful	Broad veterans bill addresses access to benefits exams in rural areas.
+8f17f745	S 4161	S 4784	useful	Defense authorization sec. 124 covers the same F-14 transfer within a much broader bill.
+8fc9316f	HR 1394	S 5526	useful	Farm bill discusses defining natural cheese; narrower bill directly defines it.
+9013360b	S 5196	HR 7016	different	No Trump Immunity Act vs No Funds for NATO Invasion Act: no shared specific policy identified.
+901749e7	S 891	S 932	useful	Broader health bill specifically covers molecularly targeted pediatric cancer drugs.
+90f48c45	HR 8364	S 4530	near-same	Same apparent substantive rule; distinct mechanism not established.
+918873c2	HR 3633	HR 3690	useful	Digital-asset market bill includes the SEC fintech hub in sec. 502.
+94506867	HR 3838	HR 6009	useful	Defense authorization contains a Department of Defense biotechnology strategy.
+94999ae1	HR 2988	S 3083	useful	Rules on retirement plan investment factors vs mandatory investment risk notices.
+9572e15f	HR 9641	S 3492	near-same	Same apparent substantive rule; distinct mechanism not established.
+9588e6af	HR 10265	HR 8741	different	White House Fellows Program Authorization Act vs Philadelphia Campaign Two Hundred and Fiftieth Commemoration Commission Act: no shared specific policy identified.
+971173ae	S 2990	HR 10761	near-same	Same apparent substantive rule; distinct mechanism not established.
+9b14a071	HR 11120	S 4771	different	Protect Our Neighbors Act vs Protecting Asylum Integrity Act: no shared specific policy identified.
+9f1d739f	HR 6900	S 2402	useful	Broader tax bill sec. 13001 includes a first-time homebuyer credit.
+9f5ecd7b	HR 4082	HR 2328	unclear	Insufficient evidence of specific policy overlap.
+9f764604	HR 4213	HR 2729	useful	DHS appropriations contains a specific immigration provision for mobile entertainment providers.
+9f93444d	HR 1262	S 532	useful	Despite its pediatric cancer title, HR 1262 section 8 addresses the organ network fee authority covered in S 532 section 2.
+a14ff18d	HR 8903	HR 6962	different	Renter Resource Center Act vs Families First Housing Act of 2026: no shared specific policy identified.
+a3791783	HR 1102	HR 11114	useful	Comparable proposals for new national history museums; study vs establishment, different communities.
+a55de053	HR 10192	HR 7387	different	GRANT Reform Act of 2026 vs Stop Settlement Slush Funds Act of 2026: no shared specific policy identified.
+aa911e7d	HR 4889	HR 5426	useful	Both limit mid-decade redistricting; one also requires independent commissions.
+aaa51e9b	HR 7973	HR 8153	useful	Maternal health package title XIV includes maternal vaccine awareness and equity.
+ac23b016	S 3669	HR 5867	near-same	Same apparent substantive rule; distinct mechanism not established.
+aedbb0d1	HR 7514	HR 10580	different	Rural Health Care Facilities Revitalization Act vs LABEL Act: no shared specific policy identified.
+b0590df3	HR 6910	S 1071	useful	Defense authorization changes Development Finance Corporation officer/mandate rules.
+b1b5896d	HR 696	S 1589	useful	Different restrictions on temporary US immigration relief: protected status vs parole.
+b204f9fd	HR 11026	HR 2993	different	To amend title 37, United States Code, to authorize the Secretary of Defense to make contributions to Trump Accounts as a bonus for a member of the Armed Forces who commits to continued service in the Armed Forces and to amend the Internal Revenue Code of 1986 to treat any such contribution in the same manner as a contribution made pursuant to an employer Trump account contribution program. vs ESOP Funding for SBA Position Act of 2025: no shared specific policy identified.
+b2fa805f	S 1071	S 3291	useful	Defense authorization includes intelligence transparency measures for the pandemic.
+b5012940	HR 7148	S 2751	useful	Funding act sec. 6502 specifically addresses the organ transplantation network.
+b65e8e89	S 4159	HR 2657	near-same	Same apparent substantive rule; distinct mechanism not established.
+b850dfcd	HR 9281	S 934	useful	Rental vouchers for homeless people vs supply-side affordable rental housing assistance.
+baeb02ce	HR 5315	HR 2056	different	FAIR Act vs District of Columbia Federal Immigration Compliance Act of 2025: no shared specific policy identified.
+bcb8f90f	HR 10072	HR 548	useful	One expands HSA contributions for Medicare Part A; the other includes that reform in a broader HSA bill.
+bea23e74	HR 8235	S 1928	different	Books Save Lives Act vs Gerald E. Connolly Esophageal Cancer Awareness Act of 2025: no shared specific policy identified.
+bfe2555e	HR 8864	HR 1255	useful	Different changes to tax-favored bonds financing public infrastructure.
+cd09047c	HR 4842	HR 3733	different	SBIR Commercialization Improvement Act vs Make DOGE Permanent Act: no shared specific policy identified.
+cd1c1348	HR 7148	HR 1843	useful	Funding act sec. 6703 explicitly covers transparency in generic drug applications.
+cd4311f2	HR 4082	HR 9039	different	Industrial Certification for Coast Guard Veterans Act vs PANA Act of 2026: no shared specific policy identified.
+d2ebfd59	HR 7148	S 1015	useful	Funding act sec. 5004 extends the National Flood Insurance Program.
+d91e510b	HR 10132	HR 5220	useful	Congressional emergency approval vs related reporting/oversight of emergency powers and funding.
+db72d2cb	HR 116	HR 61	useful	Both address treatment of immigrant children at the border, with distinct rules for custody and processing.
+e191f6dc	S 2344	S 4646	useful	Warn veterans about predatory claims agents vs penalize agents for unauthorized fees.
+e1c26273	HR 9375	S 5430	different	Honor Their Service Act vs South Asian Heart Health Awareness and Research Act of 2026: no shared specific policy identified.
+e309676a	HR 10192	S 4978	different	GRANT Reform Act of 2026 vs Stop Settlement Slush Funds Act of 2026: no shared specific policy identified.
+e5f65efc	HR 2953	HR 6329	useful	Publish information on proposed rules vs publish the factual evidence behind rules.
+e5f69aa3	HR 9375	HR 10520	different	Honor Their Service Act vs South Asian Heart Health Awareness and Research Act of 2026: no shared specific policy identified.
+e884ea30	S 5338	HR 4626	near-same	Same apparent substantive rule; distinct mechanism not established.
+ef80e723	S 672	S 2174	different	Protect America’s Innovation and Economic Security from CCP Act of 2025 vs NATO Act: no shared specific policy identified.
+f1752a57	S 520	HR 4040	near-same	Same apparent substantive rule; distinct mechanism not established.
+f3194b99	S 5005	HR 9694	near-same	Same apparent substantive rule; distinct mechanism not established.
+f4657998	HR 8541	S 1232	useful	Long-term care workforce bill subtitle C incorporates workplace violence prevention.
+f5411619	HR 251	HR 4393	useful	Comprehensive immigration bill includes mandatory employment eligibility verification.
+f5601854	HR 3587	HR 6351	different	Investing in Digital Skills Act vs Advancing Regional Quantum Hubs Act: no shared specific policy identified.
+f940311a	HR 8800	HR 7274	useful	Defense bill includes changes to the Federal Acquisition Security Council.
+f94a1c29	S 4802	HR 4246	different	Hurricane Hunter Aircraft Recapitalization Act vs Essential Air Service Reliability Act of 2025: no shared specific policy identified.
+f98cee10	HR 4842	HR 10622	useful	Small-business federal contracting: training buyers vs auditing subcontracting plans.
+fb2b67d4	HR 3494	HR 6022	different	VA Hospital Inventory Management System Authorization Act vs Sgt. Walter F. Hartnett IV Green Star Veterans Service Act: no shared specific policy identified.
+fb4a0e14	S 5059	S 1414	unclear	Insufficient evidence of specific policy overlap.
+fc88d4c6	HR 6644	S 2391	useful	Broader housing package includes HUD environmental review exclusions.
+fcd19834	S 311	S 152	useful	Broader education tax bill includes expanded 529 expenses.
+fcf1d70a	HR 10265	HR 9089	different	White House Fellows Program Authorization Act vs Commission on Sustaining Medicare and Social Security Act of 2026: no shared specific policy identified.
+ff4fdadb	HR 972	S 1005	useful	Broader Nevada conservation bill sec. 209 also adjusts Sloan Canyon’s boundary.
+ff74e077	HR 1598	S 891	unclear	Insufficient evidence of specific policy overlap.
+ffcd87d1	HR 8235	S 3746	different	Books Save Lives Act vs Stopping Transfers of Public Funds Abroad Act: no shared specific policy identified.

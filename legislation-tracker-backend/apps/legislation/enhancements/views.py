@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from django.conf import settings
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
@@ -18,6 +18,7 @@ from .model_selection import (
     credential_target,
     planning_for,
     reasoning_effort,
+    saved_claim_mode,
     saved_owned_token_target,
 )
 from .prompts import TRUNCATED_COVERAGE_NOTICE
@@ -30,6 +31,7 @@ from .service import (
     reader_reconciliation_required,
     retry_allowed,
     retry_enhancement_attempt,
+    reusable_claim_inventory,
     reusable_publication,
 )
 from .shared import shared_enhancement, source_compatible
@@ -106,7 +108,14 @@ def resumable_rerun(user, bill):
     latest = BillEnhancement.objects.filter(bill=bill).order_by("-pk").first()
     if (
         latest
-        and latest.rerun_after
+        and (
+            latest.rerun_after
+            or (
+                latest.status == "succeeded"
+                and latest.result_completeness == "partial"
+                and (latest.result_json or {}).get("claim_contract") == "claims-1"
+            )
+        )
         and latest.user_id == user.pk
         and latest.status not in {"pending", "running"}
         and retry_allowed(latest.attempts.order_by("-sequence").first())
@@ -151,9 +160,9 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                     }
                 )
             base["rerun_after"] = latest_row.pk
-        elif continuation:
+        elif continuation and continuation.rerun_after:
             base["rerun_after"] = continuation.rerun_after
-        elif shared is not None:
+        elif shared is not None and not continuation:
             return Response(
                 {
                     **base,
@@ -214,7 +223,11 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
             and not rerun
             and (not continuation or paused.enhancement_id == continuation.pk)
         ):
-            with planning_for(pair, owned_target=saved_owned_token_target(paused)):
+            with planning_for(
+                pair,
+                owned_target=saved_owned_token_target(paused),
+                claim_mode=saved_claim_mode(paused.enhancement),
+            ):
                 try:
                     candidate = build_enhancement_preflight(
                         bill, reuse_publication=reuse_publication
@@ -251,7 +264,7 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                 base["rerun_after"] = continuation.pk
                 rerun = True
             else:
-                base.pop("rerun_after")
+                base.pop("rerun_after", None)
                 try:
                     with planning_for(pair):
                         preflight = build_enhancement_preflight(bill)
@@ -295,11 +308,23 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
         if reused and not rerun:
             with planning_for(credential_target(credential)):
                 preflight = build_enhancement_preflight(bill, reuse_result=reused)
+        inventory = None if rerun else reusable_claim_inventory(matching)
+        if inventory is not None:
+            from .claim_schedule import apply_budget, unfinished_budget
+
+            preflight = apply_budget(
+                preflight,
+                unfinished_budget(preflight, inventory),
+            )
         from .model_capabilities import resolve_capabilities
         from .openrouter_catalog import zero_price
 
         capabilities = resolve_capabilities(
             preflight.provider, preflight.requested_model
+        )
+        claim_reader = (
+            preflight.source_manifest.get("execution_settings", {}).get("claim_contract")
+            == "claims-1"
         )
         return Response(
             {
@@ -309,6 +334,9 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                     if capabilities.pricing and zero_price(capabilities.pricing)
                     else "unknown"
                 ),
+                "unfinished_part_count": matching_payload["unfinished_part_count"]
+                if matching_payload and not rerun and (reused or inventory is not None)
+                else 0,
                 "estimator": "Conservative UTF-8 byte estimate",
                 "can_enhance": True,
                 "provider": preflight.provider,
@@ -337,7 +365,11 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                 ),
                 "aggregate_budget": preflight.source_manifest.get("budget"),
                 "glossary_coverage": preflight.source_manifest.get("glossary"),
-                "reader_coverage": preflight.source_manifest.get("reader"),
+                "reader_coverage": None if claim_reader else preflight.source_manifest.get("reader"),
+                "claim_review_batches": (
+                    preflight.source_manifest.get("budget", {}).get("first_read_batches", len(preflight.reader_batches))
+                    if claim_reader else None
+                ),
                 "source_coverage": preflight.source_manifest.get("coverage"),
                 "unresolved_unit_ids": preflight.source_manifest.get(
                     "unresolved_unit_ids", []
@@ -417,7 +449,10 @@ class BillEnhancementLatestView(PrivateEnhancementMixin, APIView):
         shared = shared_enhancement(bill)
         active_rerun = (
             BillEnhancement.objects.filter(
-                bill=bill, rerun_after__isnull=False, status__in=["pending", "running"]
+                Q(rerun_after__isnull=False)
+                | Q(user=request.user, published_attempt__isnull=False),
+                bill=bill,
+                status__in=["pending", "running"],
             )
             .order_by("-pk")
             .first()
@@ -494,7 +529,7 @@ class BillEnhancementRetryView(PrivateEnhancementMixin, APIView):
         payload = enhancement_payload(
             result.enhancement, detail=True, viewer=request.user
         )
-        if result.enhancement.rerun_after:
+        if result.enhancement.rerun_after or result.enhancement.published_attempt_id:
             payload["active_reader"] = _active_reader_payload(request.user, bill)
         return Response(
             payload,

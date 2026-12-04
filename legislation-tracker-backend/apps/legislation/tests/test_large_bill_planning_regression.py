@@ -371,3 +371,21 @@ def test_full_pinned_s1071_has_executable_complete_bounded_plan(
     )
     record_property("large_bill_plan", json.dumps(report, sort_keys=True))
     print(json.dumps(report, sort_keys=True))
+
+
+@pytest.mark.django_db
+def test_product_claim_reader_plans_entire_pinned_large_bill(
+    tmp_path, offline_large_bill_settings, pinned_s1071_source, settings
+):
+    settings.LLM_CLAIM_READER_ENABLED = True
+    raw, text = pinned_s1071_source
+    document = _stored_document(raw, tmp_path, text=text)
+    with planning_for(("openai", "offline-large-bill"), owned_target=0):
+        plan = build_document_preflight(document, reuse_publication=False)
+        report = _assert_complete_bounded_plan(
+            plan, text, stored_xml_sections(document, text)
+        )
+    assert plan.source_manifest["execution_settings"]["claim_contract"] == "claims-1"
+    assert report["sections"] == 1134
+    assert plan.source_manifest["budget"]["summary_call_reserve"] > 0
+    print(json.dumps(report, sort_keys=True))

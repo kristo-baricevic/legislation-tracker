@@ -6,17 +6,21 @@
 .avatar { width: 90px; height: 90px; flex: 0 0 90px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--wash); font-size: 1.5rem; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .badges, .topics { display: flex; flex-wrap: wrap; gap: .5rem; }
-.badges span, .topics a { font-size: .8rem; border-radius: 999px; background: var(--wash); padding: .3rem .7rem; }
+.badges span { font-size: .8rem; border-radius: 999px; background: var(--wash); padding: .3rem .7rem; }
 .bio { max-width: 75ch; line-height: 1.65; margin: 1.5rem 0; }
 .topics { margin: 1rem 0 1.5rem; }
-.topics a:hover { text-decoration: underline; }
 .tabBar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); padding-bottom: .75rem; }
 .tabBar > div { display: flex; flex-wrap: wrap; gap: .3rem; }
 .page button { cursor: pointer; }
 .tabBar button { border-radius: 7px; padding: .6rem .85rem; color: var(--muted); }
 .tabBar button[aria-selected="true"] { background: var(--foreground); color: var(--paper); }
+@media (hover: hover) {
+  .tabBar button[aria-selected="false"]:enabled:hover { background-color: var(--wash); }
+}
 .tabBar > span, .note { color: var(--muted); font-size: .8rem; }
 .panel { min-height: 32rem; padding-top: 1.5rem; }
+.billsPanel { min-height: 0; }
+.billsPanel:empty { padding-top: 0; }
 .panel > section { margin-bottom: 2rem; }
 .panel h2 { font-size: 1.2rem; font-weight: 650; margin-bottom: 1rem; }
 .pagination { display: flex; justify-content: center; align-items: center; gap: 1rem; padding: 1rem; }
@@ -31,7 +35,6 @@
 .voteFilters { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
 .voteStatus { min-height: 2.25rem; font-size: .85rem; }
 .voteViewport { height: 28rem; overflow-y: auto; scrollbar-gutter: stable; overflow-anchor: none; }
-.pendingVotes { opacity: .55; }
 .voteFilters label { display: grid; gap: .35rem; font-size: .85rem; }
 .voteFilters select { min-width: 9rem; max-width: 100%; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--foreground); }
 .records a:hover { text-decoration: underline; }
