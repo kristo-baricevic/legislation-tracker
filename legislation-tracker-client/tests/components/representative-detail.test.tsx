@@ -231,6 +231,9 @@ describe("RepresentativeDetailPage", () => {
   });
 
   it("keeps the profile concise and separates bills, voting, funding and committees", async () => {
+    vi.mocked(getRepresentativeCommittees).mockResolvedValueOnce({count: 1, next: null, previous: null, results: [
+      {committee: {id: 42, system_code: "ssfi", name: "Finance", chamber: "senate"}, congress: 118, rank: null, role: "member", is_current: false},
+    ]});
     render(<RepresentativeDetailPage />);
     expect(await screen.findByRole("heading", { name: "Representative Example" })).toBeVisible();
     expect(screen.getByRole("tab", { name: "Bills" })).toHaveAttribute("aria-selected", "true");
@@ -242,6 +245,8 @@ describe("RepresentativeDetailPage", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Campaign funding" }));
     expect(screen.getByText("Campaign funding controls")).toBeVisible();
     expect(screen.getByRole("tab", { name: "Campaign funding" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("tab", { name: "Committees" }));
+    expect(await screen.findByRole("link", {name: "Finance"})).toHaveAttribute("href", "/committees?congress=118&committee=42&search=Finance#committee-42");
   });
 
   it("resets loaded panels when the Congress scope changes", async () => {

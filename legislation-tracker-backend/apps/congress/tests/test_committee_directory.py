@@ -24,6 +24,10 @@ def test_same_named_committees_have_a_unique_pagination_order():
     assert [row["id"] for row in first["results"] + second["results"]] == [
         committee.pk for committee in committees
     ]
+    featured = committees[-1]
+    url = f"/api/committees/?featured={featured.pk}&page_size=2"
+    pages = client.get(url).data["results"] + client.get(url + "&page=2").data["results"]
+    assert [row["id"] for row in pages] == [featured.pk, committees[0].pk, committees[1].pk]
 
 
 def test_directory_scopes_members_and_bills():

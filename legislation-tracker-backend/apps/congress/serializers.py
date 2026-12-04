@@ -147,6 +147,7 @@ class CommitteeSerializer(serializers.ModelSerializer):
 
 
 class CommitteeDirectoryQuerySerializer(PaginatedQuerySerializer):
+    featured = serializers.IntegerField(min_value=1, required=False)
     topic_id = serializers.IntegerField(min_value=1, required=False)
     congress = serializers.IntegerField(min_value=1, required=False)
     chamber = serializers.ChoiceField(

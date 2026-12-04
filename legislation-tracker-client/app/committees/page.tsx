@@ -1,6 +1,7 @@
 "use client";
 import { Dropdown, SearchInput } from "@/app/components/FilterControls";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { committeeRequest, type Committee, type CommitteeBill } from "@/lib/committees";
 import { getTopics, type TopicItem } from "@/lib/api";
 import RepresentativeAvatarBadge from "@/app/components/RepresentativeAvatarBadge";
@@ -87,6 +88,18 @@ function Directory({query,topic,initial,onReady,controls}:{query:string;topic:st
 }
 
 export default function CommitteesPage(){
+  return <Suspense fallback={<LoadingSpinner centered label="Loading committees…"/>}><CommitteeRoute/></Suspense>;
+}
+
+function CommitteeRoute() {
+  const params = useSearchParams();
+  const featured = params?.get("committee") ?? "";
+  const congress = params?.get("congress") ?? "";
+  const initialSearch = params?.get("search") ?? "";
+  return <CommitteeDirectory key={`${congress}:${featured}:${initialSearch}`} initialSearch={initialSearch} featured={/^[1-9]\d*$/.test(featured) ? featured : ""} congress={/^[1-9]\d*$/.test(congress) ? congress : ""}/>;
+}
+
+function CommitteeDirectory({featured, congress, initialSearch}: {featured:string; congress:string; initialSearch:string}){
   const controls = useDashboardBillTracking({ membershipOnly: true });
   const [directoryReady, setDirectoryReady] = useState(false);
   const firstPageLoaded = useCallback(() => setDirectoryReady(true), []);
@@ -94,10 +107,12 @@ export default function CommitteesPage(){
   const [topic,setTopic]=useState(""),[topics,setTopics]=useState<TopicItem[] | null>(null);
   const [topicError,setTopicError]=useState(false),[topicRevision,setTopicRevision]=useState(0);
   useEffect(()=>{let active=true;setTopicError(false);getTopics().then(items=>{if(!Array.isArray(items))throw new Error("Invalid topics");if(active)setTopics(items);}).catch(()=>{if(active){setTopics([]);setTopicError(true);}});return()=>{active=false;};},[topicRevision]);
-  const [search,setSearch]=useState(""),[member,setMember]=useState(""),[level,setLevel]=useState("");
-  const [text,setText]=useState({search:"",member:""});
+  const [search,setSearch]=useState(initialSearch),[member,setMember]=useState(""),[level,setLevel]=useState("");
+  const [text,setText]=useState({search:initialSearch.trim(),member:""});
   useEffect(()=>{const timer=setTimeout(()=>setText({search:search.trim(),member:member.trim()}),300);return()=>clearTimeout(timer);},[search,member]);
   const params=new URLSearchParams();
+  if(featured)params.set("featured",featured);
+  if(congress)params.set("congress",congress);
   if(chamber)params.set("chamber",chamber);
   if(text.search)params.set("search",text.search);
   if(text.member)params.set("member",text.member);
@@ -106,6 +121,12 @@ export default function CommitteesPage(){
   const query=params.toString();
   function clear(){setChamber("");setSearch("");setMember("");setLevel("");setTopic("");setText({search:"",member:""});}
   const initialLoading = !directoryReady || !controls.ready || topics === null;
+  useEffect(() => {
+    if (!initialLoading && featured) {
+      const heading = document.getElementById(`committee-${featured}`);
+      heading?.scrollIntoView();
+    }
+  }, [initialLoading, featured]);
   return <>
     {initialLoading && <LoadingSpinner centered label="Loading committees…"/>}
     <main hidden={initialLoading} className={styles.page}><div className={styles.toolbar}><h1 className="tracker-heading text-ink">Committees</h1></div>

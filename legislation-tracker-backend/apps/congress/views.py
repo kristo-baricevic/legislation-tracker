@@ -1,6 +1,6 @@
 from dataclasses import asdict
 
-from django.db.models import F, Prefetch, Q
+from django.db.models import Case, F, Prefetch, Q, When
 from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -357,12 +357,20 @@ class CommitteeViewSet(viewsets.ReadOnlyModelViewSet):
             .select_related("representative")
             .order_by(F("rank").asc(nulls_last=True), "representative__name", "id")
         )
-        qs = super().get_queryset().filter(is_current=True)
+        qs = super().get_queryset()
         if chamber:
             qs = qs.filter(chamber=chamber)
         query = CommitteeDirectoryQuerySerializer(data=self.request.query_params)
         query.is_valid(raise_exception=True)
         filters = query.validated_data
+        featured = filters.get("featured")
+        visible = Q(is_current=True)
+        if featured:
+            visible |= Q(pk=featured)
+            qs = qs.order_by(Case(When(pk=featured, then=0), default=1), *qs.query.order_by)
+        elif self.detail and filters.get("congress"):
+            visible |= Q(pk__in=CommitteeMembership.objects.filter(congress=congress).values("committee_id"))
+        qs = qs.filter(visible)
         for token in filters.get("search", "").split():
             qs = qs.filter(name__icontains=token)
         if filters.get("level"):
