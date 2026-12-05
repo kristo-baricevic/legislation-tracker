@@ -1,6 +1,6 @@
 # Federal bill ingestion
 
-The poller discovers changed bills on Congress.gov. Separate jobs fetch their metadata, text, relationships and votes. A completed discovery poll means the changes are durably queued; a document or reader contract may still be processing.
+Beat schedules Congress discovery every ten minutes and a separate tracked-bill poll every five minutes. Separate jobs fetch their metadata, text, relationships and votes. A completed discovery poll means the changes are durably queued; a document or reader contract may still be processing.
 
 | Stage | Input and output |
 | --- | --- |
@@ -24,4 +24,4 @@ assert discovery_from_date_time(cursor) == "2026-01-01T11:55:00Z"
 
 To investigate missing bills, distinguish absence from the upstream inventory, absence from the local catalog, and incomplete downstream processing. From the backend, `python manage.py check_ingestion_readiness --congress 119 --json` observes Congress.gov inventory and local coverage without enqueuing bill work. Congress requests share a credential-scoped cooldown so independently running workers respect provider throttling.
 
-[Discovery and job handlers](tasks.py) · [Cursor semantics](discovery_semantics.py) · [Congress client](congress_client.py) · [Document download](document_download.py) · [Storage](../../docs/FILE_STORAGE.md) · [Worker management](../../../docs/worker-management/README.md) · [Deterministic extraction](../legislation/extraction/README.md)
+[Beat schedule](../../config/celery.py) · [Discovery and job handlers](tasks.py) · [Cursor semantics](discovery_semantics.py) · [Congress client](congress_client.py) · [Document download](document_download.py) · [Storage](../../docs/FILE_STORAGE.md) · [Worker management](../../../docs/worker-management/README.md) · [Deterministic extraction](../legislation/extraction/README.md)

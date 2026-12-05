@@ -4,6 +4,8 @@ The research pipeline normalizes two different inputs. A **candidate match** dec
 
 ### Candidate discovery
 
+Collection first checks saved candidate mappings for the requested cycle. A confirmed choice is usable only while its mapping remains verified with evidence for that cycle. Discovery uses these rules when it needs to identify a candidate.
+
 1. Strip recognized titles and affiliation suffixes for the provider search. For comparison, decompose accents, case-fold and compare sorted name tokens. Exact automatic verification requires one distinct candidate ID for a current member in the current cycle, matching name tokens, office, state and House district. The discovery worker also checks that the search results fit on one page.
 2. When exact verification fails, search by surname and combine the results. Review choices must match the normalized surname, office and state. House candidates must also match the numeric district (`3` equals `03`). A different given name is allowed. For Senate choices, at least one pair of given-name tokens of length two or more must reach a `SequenceMatcher` ratio of 0.8.
 3. The worker presents the remaining candidate IDs for confirmation. It does not silently join “Mike” to “Michael.” The API reruns the review rule against the saved candidates, excludes rejected mappings and rejects stale reviews. A new confirmation records the chosen candidate, reviewer and cycle.
@@ -22,7 +24,7 @@ assert review_choices(rep, rows)[0]["candidate_id"] == "H2AL03032"
 
 ### Receipts, refunds and outside spending
 
-`normalize_receipt` validates the reporting committee ID, source record ID, date and decimal amount, then classifies the Schedule A line. A memo, transfer, loan, negative adjustment or unresolved earmark can retain source evidence while being excluded from contribution totals. Committee contributors with a valid FEC ID can be linked across records. Individual identities stay source-scoped to avoid joining unrelated donors who share a name.
+`normalize_receipt` validates the reporting committee ID, source record ID, decimal amount and any supplied receipt date, then classifies the Schedule A line. A memo, transfer, loan, negative adjustment or unresolved earmark can retain source evidence while being excluded from contribution totals. Committee contributors with a valid FEC ID can be linked across records. Individual identities stay source-scoped to avoid joining unrelated donors who share a name.
 
 ```python
 from apps.campaign_finance.normalization import normalize_receipt

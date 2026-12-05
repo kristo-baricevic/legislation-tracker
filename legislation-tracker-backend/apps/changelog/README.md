@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This app is the **event log** for the product: every meaningful change to a bill (status, new document version, new contract, topic change, vote) gets recorded as one row. That powers **“what changed?”** timelines, future **RSS feeds**, and **email digests** without re-scanning the whole database.
+The ingestion and contract workers record bill changes so the bill history and tracking feed can read events in time order.
 
 ## How it works (plain English + tech)
 

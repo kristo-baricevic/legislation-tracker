@@ -40,21 +40,9 @@ line; broader account or program provisions appear once at section level.
 Readers can load evidence text, deadlines/effective dates, definitions, full
 official summaries, and the complete grouped voting record on demand.
 
-Older `1.1-deterministic` and `2.0-legal-nlp` contracts retain their compatible
-renderers. A malformed or unavailable 2.1 projection fails back to that safe
-legacy display rather than exposing internal contract data.
+### AI enhancement
 
-### Optional AI enhancement UI
-
-When the backend enables user-owned AI enhancement, authenticated users can
-save and validate their own OpenAI key at `/settings`. Eligible federal bill
-pages then show a confirmation flow, asynchronous status, source-cited result,
-and paginated private history. State bills explain the current federal-only
-scope without making private credential or enhancement requests.
-
-The browser never receives a saved key from the API. See the backend
-[AI enhancement guide](../legislation-tracker-backend/docs/LLM_ENHANCEMENTS.md)
-for the complete API, security, execution, and test contracts.
+Settings lets a signed-in reader select a provider and model and validate their credential. On an eligible federal bill, the reader confirms a bounded estimate before the worker starts. The page polls progress. A published enhancement can also be read while signed out. The API keeps credentials and attempt history private. See the [claim reader pipeline](../docs/bill-enhancement/README.md).
 
 ### Representative browser journey on PostgreSQL
 
@@ -76,9 +64,3 @@ The E2E API bootstrap reads that URL, migrates the database, and seeds the
 bill, member, committee, and roll-call evidence used by the journey. Tear the
 database down with `docker compose -f docker-compose.e2e-postgres.yml down -v`
 from `legislation-tracker-backend/` when it is no longer needed.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## govinfo api docs
-
-<https://github.com/usgpo/api>

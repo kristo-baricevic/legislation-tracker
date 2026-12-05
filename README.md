@@ -44,7 +44,7 @@ Their pool sizes can be overridden with `SIMILARITY_WORK_CONCURRENCY`,
 `RESEARCH_WORK_CONCURRENCY`, and `ENHANCEMENT_WORK_CONCURRENCY`.
 Each ingestion stage admits at most two dispatched/running durable jobs by
 default (`INGESTION_STAGE_IN_FLIGHT`); a backlog in one stage cannot fill
-another stage's slots. Already-queued legacy messages drain without purging.
+another stage's slots.
 
 For an existing installation, set `EXISTING_VOLUMES=true` and the volume names in `.env.docker` to the
 existing volumes **before starting**. Stop the old app workers, scheduler, and
@@ -185,10 +185,7 @@ celery -A config beat -l info
 
 The Django app alone will run without Celery; **polling Congress, downloading documents, and generating contracts** only run when the worker (and usually Beat) are up.
 
-The current reader contract writer is deliberately gated. Leave
-`LEGAL_NLP_V21_WRITE_ENABLED=False` until the compatible API and frontend have
-been deployed and verified; see the
-**[contract rollout guide](legislation-tracker-backend/docs/PHASE_5_CONTRACT.md)**.
+Compose enables the `2.1-legal-nlp` writer. For the same deterministic reader output in a native installation, set `LEGAL_NLP_V21_WRITE_ENABLED=True` in the backend environment. See the [extraction guide](legislation-tracker-backend/apps/legislation/extraction/README.md).
 
 ---
 
@@ -207,14 +204,13 @@ The client expects the API at **http://localhost:8000** by default. To change th
 
 ### Optional user-owned AI enhancements
 
-The feature is federal-only, available to signed-in users, and disabled by
-default. Users save and validate their own provider key under `/settings`, then
+Generating an enhancement requires a signed-in user and an eligible federal bill. Published readers are public. Enhancement is disabled by default. Users save and validate their own provider key under `/settings`, then
 explicitly confirm a bounded request from an eligible bill page. Results include
 server-owned cited-source text and paginated private history; they never modify
 the deterministic contract or trigger automatically during ingestion.
 
 See the [bill enhancement pipeline](docs/bill-enhancement/README.md) for request
-planning, provider dispatch, source-first preflight reuse, and recovery.
+planning, claim extraction and audit, publication, and recovery.
 
 Enabling the feature requires a dedicated Fernet key ring, the Django API,
 Celery worker and Beat processes, secure production transport, and explicit
