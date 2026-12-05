@@ -4,9 +4,9 @@ A bill’s matches answer “which other bills share language or provisions with
 
 | Evidence | How a pair qualifies |
 | --- | --- |
-| Whole bill | Compare topic slugs and distinct tokens from the title, summary and latest contract. Each overlap is a Jaccard score: the size of the intersection divided by the size of the union. Empty sets contribute zero. |
-| Shared provision | Search active texts for overlapping windows of up to 56 tokens, advancing 32 tokens at a time. Rare three-token sequences and local U.S. Code citations retrieve candidates. Shared substantive words must corroborate the match. |
-| Official relationship | For federal House and Senate bills in the same Congress, retain CRS-reported “identical bill” and “related bill” links. Compare the pair even if it missed the ordinary shortlist. |
+| Whole bill | Compare topic slugs and distinct tokens from the title, summary and latest contract. Each overlap is a Jaccard score: the size of the intersection divided by the size of the union. Empty sets contribute zero. [Calculate overlap](https://github.com/kristo-baricevic/legislation-tracker/blob/cab634cf2bdd7172c5ad85659585d4ce7b713b63/legislation-tracker-backend/apps/legislation/match_policy.py#L8-L14) |
+| Shared provision | Search active texts for overlapping windows of up to 56 tokens, advancing 32 tokens at a time. Rare three-token sequences and local U.S. Code citations retrieve candidates. Shared substantive words must corroborate the match. [Build text windows](https://github.com/kristo-baricevic/legislation-tracker/blob/cab634cf2bdd7172c5ad85659585d4ce7b713b63/legislation-tracker-backend/apps/legislation/provision_scoring.py#L34-L56) |
+| Official relationship | For federal House and Senate bills in the same Congress, retain CRS-reported “identical bill” and “related bill” links. Compare the pair even if it missed the ordinary shortlist. [Prioritize CRS pairs](https://github.com/kristo-baricevic/legislation-tracker/blob/cab634cf2bdd7172c5ad85659585d4ce7b713b63/legislation-tracker-backend/apps/legislation/match_policy.py#L25-L36) |
 
 The whole-bill score weights topics at 60% and text at 40%.
 
