@@ -10,10 +10,10 @@ PostgreSQL records what work is owed. Redis carries Celery messages to worker pr
 
 ### Lifecycle of a durable ingestion job
 
-1. Enqueue with a kind, logical key and source revision. The database enforces uniqueness on those three fields. For the same logical key, a newer revision can supersede unattempted pending work. The dispatch notification runs after commit.
-2. The dispatcher claims eligible `pending` rows within stage capacity and marks them `dispatched`. The worker checks the dispatch token before entering `processing`. A lease is the time window during which that delivery owns the row.
-3. Success marks the row `succeeded`. A retryable failure can return it to `pending` with a future `available_at`. Missing dependencies can put it in `blocked` until the required identities arrive. Exhausted jobs become `dead`.
-4. Recovery checks expired claims. Handlers that write checkpoints verify ownership before committing. This matters when a worker resumes after another worker has already taken over.
+1. Enqueue with a kind, logical key and source revision. The database enforces uniqueness on those three fields. For the same logical key, a newer revision can supersede unattempted pending work. The dispatch notification runs after commit. [Persist then request dispatch](https://github.com/kristo-baricevic/legislation-tracker/blob/aede2e63b9259099da94df57756ba739c5be032b/legislation-tracker-backend/apps/ingestion/work_queue.py#L53-L66)
+2. The dispatcher claims eligible `pending` rows within stage capacity and marks them `dispatched`. The worker checks the dispatch token before entering `processing`. A lease is the time window during which that delivery owns the row. [Check ownership and claim the row](https://github.com/kristo-baricevic/legislation-tracker/blob/aede2e63b9259099da94df57756ba739c5be032b/legislation-tracker-backend/apps/ingestion/tasks.py#L1256-L1285)
+3. Success marks the row `succeeded`. A retryable failure can return it to `pending` with a future `available_at`. Missing dependencies can put it in `blocked` until the required identities arrive. Exhausted jobs become `dead`. [Record blocked work](https://github.com/kristo-baricevic/legislation-tracker/blob/aede2e63b9259099da94df57756ba739c5be032b/legislation-tracker-backend/apps/ingestion/tasks.py#L1297-L1315) · [Finish the owned job](https://github.com/kristo-baricevic/legislation-tracker/blob/aede2e63b9259099da94df57756ba739c5be032b/legislation-tracker-backend/apps/ingestion/tasks.py#L1508-L1522)
+4. Recovery checks expired claims. Handlers that write checkpoints verify ownership before committing. This matters when a worker resumes after another worker has already taken over. [Find expired leases](https://github.com/kristo-baricevic/legislation-tracker/blob/aede2e63b9259099da94df57756ba739c5be032b/legislation-tracker-backend/apps/ingestion/tasks.py#L1639-L1661)
 
 ### Inspecting a backlog
 
