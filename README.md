@@ -9,7 +9,7 @@ The Django API ingests Congress.gov bills and builds cited, deterministic reader
 | [Bill ingestion](legislation-tracker-backend/apps/ingestion/README.md) | Discovery cursors, metadata updates, document storage and downstream work |
 | [Queues and worker management](docs/worker-management/README.md) | Dispatch, concurrency, leases, retries and backlog diagnosis |
 | [NLP before enhancement](legislation-tracker-backend/apps/legislation/extraction/README.md) | How source text becomes claims, evidence spans, topics and a reader contract |
-| [Bill enhancement pipelines](docs/bill-enhancement/README.md) | Estimate, confirmation, path selection, staged generation, validation and publication |
+| [Bill enhancement pipeline](docs/bill-enhancement/README.md) | Claim reader, estimates, evidence audits and publication |
 | [Bill look-alikes](docs/bill-matching/README.md) | Whole-bill overlap, shared provisions and official CRS relationships |
 | [Dashboard recommendations](docs/recommendations/README.md) | How follows and topic overlap rank bills and representatives |
 | [Representative research](legislation-tracker-backend/apps/research/README.md) | Profile sources, campaign collection, snapshots and history jobs |
