@@ -1,33 +1,27 @@
-# `ingestion` app
+# Federal bill ingestion
 
-## Purpose
+The poller discovers changed bills on Congress.gov. Separate jobs fetch their metadata, text, relationships and votes. A completed discovery poll means the changes are durably queued; a document or reader contract may still be processing.
 
-This app is the **pipeline** that pulls data from **Congress.gov** into our database: it keeps a **polling cursor**, runs **background jobs** to fetch bills, versions, and votes, and records **failures** when something breaks after retries. You can think of it as the automated “newsroom wire” that keeps our copy of federal legislation up to date.
+| Stage | Input and output |
+| --- | --- |
+| Discover | `poll_congress` pages through House bills (`hr`) and Senate bills (`s`) in the selected Congress, 250 per page. It deduplicates bill keys and keeps the newest observed upstream timestamp. |
+| Commit | The poller locks the jurisdiction/Congress cursor, persists the discovered work and advances the cursor in one transaction. A repeated page raises an error before the cursor advances. Dispatch happens after persistence. |
+| Hydrate | The bill worker fetches detail, resolves the sponsor and compares metadata hashes. It records material changes, updates topics and schedules versions, votes, relationships and search-index work. |
+| Store text | Version processing creates document records. Download processing stores the original file, hashes it and extracts text. The document contract worker can then build a source-backed reader. Metadata-only contracts support bills without usable document text. |
+| Project | Downstream jobs maintain roll calls and member positions, committee relationships, topics, search and bill matches. Independent vote discovery can discover roll calls apart from bill updates. |
 
-## How it works
+### Why the cursor overlaps
 
-- **Celery** is a **task queue**: work is scheduled on **Redis** (the message broker). **Celery Beat** runs on a schedule (e.g. every 10 minutes) and **Celery workers** execute the tasks.
-- **`congress_client.py`** talks to the **Congress.gov REST API v3** over **HTTPS** using **Python requests**; the API key comes from Django settings (`CONGRESS_API_KEY` in `.env`).
-- **`poll_congress`** asks for recently updated bills (House and Senate types), **paginates** the Congress bill list in pages of 250 (`offset`), updates **`IngestionState`** (last poll time, last “update seen” date), and queues **one task per bill** seen across all pages.
-- **`backfill_process_bill_versions_for_all_bills`** (optional `session=`): enqueues **`process_bill_versions`** for **every `Bill` row** in the database so you can download text for all ingested bills without waiting on the poll batch.
-- **`process_bill`** loads full bill metadata, **hashes** key fields to skip unchanged work, updates **`Bill`** and **`ChangeLog`**, then queues **versions** and **votes** tasks.
-- **`process_bill_versions`** loads text-version metadata and creates **`BillDocument`** rows; **`download_document`** fetches the file from **`source_url`**, uploads to **MinIO** (S3-compatible, free locally) or **`local_media/`** (filesystem), sets **`content_hash`** and optional **`extracted_text`**, then enqueues **`generate_contract`** in `legislation.tasks`.
-- **`process_bill_votes`** creates **`Vote`** / **`VoteRecord`** / **`Representative`** rows and **`ChangeLog`** entries for new votes.
+Incremental discovery starts five minutes before the last observed update. Re-reading an upstream revision is safe because durable work is keyed by kind, bill key and source revision. This example uses the same helper as the poller:
 
-If a task fails repeatedly, **`IngestionTaskFailure`** stores a **dead-letter** record (task id, bill id, error message) so operators can debug without losing context.
+```python
+from datetime import datetime, timezone
+from apps.ingestion.discovery_semantics import discovery_from_date_time
 
-## What you’ll find here
+cursor = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+assert discovery_from_date_time(cursor) == "2026-01-01T11:55:00Z"
+```
 
-| Piece | Role |
-|--------|------|
-| `IngestionState` | Cursor per jurisdiction/congress so we don’t re-fetch everything every run. |
-| `IngestionTaskFailure` | Failed task log after retries. |
-| `congress_client.py` | HTTP client for Congress.gov. |
-| `tasks.py` | Celery task definitions (`poll_congress`, `process_bill`, `download_document`, …). |
-| `document_download.py` | HTTP download, hashing, PDF/XML text extraction, S3/MinIO bucket ensure, upload via Django **STORAGES**. |
+To investigate missing bills, distinguish absence from the upstream inventory, absence from the local catalog, and incomplete downstream processing. From the backend, `python manage.py check_ingestion_readiness --congress 119 --json` observes Congress.gov inventory and local coverage without enqueuing bill work. Congress requests share a credential-scoped cooldown so independently running workers respect provider throttling.
 
-## Who should read this
-
-Anyone changing **polling**, **Congress API** behavior, **Celery** configuration, or **retry/dead-letter** handling.
-
-**Document file storage (MinIO/S3/disk):** see **[docs/FILE_STORAGE.md](../../docs/FILE_STORAGE.md)**.
+[Discovery and job handlers](tasks.py) · [Cursor semantics](discovery_semantics.py) · [Congress client](congress_client.py) · [Document download](document_download.py) · [Storage](../../docs/FILE_STORAGE.md) · [Worker management](../../../docs/worker-management/README.md) · [Deterministic extraction](../legislation/extraction/README.md)

@@ -1,6 +1,21 @@
 # Legislation Tracker
 
-Monorepo: **Django** API (`legislation-tracker-backend`) + **Next.js** app (`legislation-tracker-client`). Bills from Congress.gov, documents, deterministic plain-language bill briefs, change history, voting records, and (with Celery running) background ingestion. The reader-first brief explains the bill in source order, exposes every recognized financial provision without inventing a grand total, and keeps exact official text available on demand. An optional, disabled-by-default AI layer lets signed-in users enhance individual federal bills with their own OpenAI API key without changing the canonical contract.
+The Django API ingests Congress.gov bills and builds cited, deterministic reader briefs. The Next.js client displays bills, related legislation, votes and representative research. Signed-in readers can confirm an optional AI enhancement using their configured provider. Compatible published readers can be shared.
+
+## Table of contents
+
+| Guide | Start here to understand |
+| --- | --- |
+| [Bill ingestion](legislation-tracker-backend/apps/ingestion/README.md) | Discovery cursors, metadata updates, document storage and downstream work |
+| [Queues and worker management](docs/worker-management/README.md) | Dispatch, concurrency, leases, retries and backlog diagnosis |
+| [NLP before enhancement](legislation-tracker-backend/apps/legislation/extraction/README.md) | How source text becomes claims, evidence spans, topics and a reader contract |
+| [Bill enhancement pipelines](docs/bill-enhancement/README.md) | Estimate, confirmation, path selection, staged generation, validation and publication |
+| [Bill look-alikes](docs/bill-matching/README.md) | Whole-bill overlap, shared provisions and official CRS relationships |
+| [Dashboard recommendations](docs/recommendations/README.md) | How follows and topic overlap rank bills and representatives |
+| [Representative research](legislation-tracker-backend/apps/research/README.md) | Profile sources, campaign collection, snapshots and history jobs |
+| [Research normalization](legislation-tracker-backend/apps/campaign_finance/README.md) | Candidate confirmation, donor identity and financial record classification |
+
+[Docker setup](#run-the-complete-app-in-docker) · [Local development](#run-everything-locally-no-docker) · [Operations and further reading](#more-documentation)
 
 ---
 

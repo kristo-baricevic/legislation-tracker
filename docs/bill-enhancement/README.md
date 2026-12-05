@@ -17,10 +17,25 @@ The rules below run in order. “Source-first” refers specifically to schema `
 | --- | --- |
 | No partial result is being reused, and the document exceeds the inline limit or an owned-token planning target is set | **Batched reader (1.4).** Plan batches across the document, using aligned XML sections when available. |
 | `LLM_SOURCE_FIRST_ENABLED` is enabled | **Source-first (2.0).** Build a graph of pinned passages and provision units. Plan generation for eligible units and account for accepted units on a partial retry. |
-| The document has a reader contract | **Batched reader (1.4).** Use the contract's targets for item explanations alongside the full-source review. |
+| Claim-reader mode is enabled or the document has a reader contract | **Batched reader (1.4).** Review source passages; use contract targets when the selected reader mode calls for them. |
 | Otherwise | **Legacy enhancement.** Select complete source sections within the request limit and plan glossary batches when definition targets exist. |
 
 The [planner](../../legislation-tracker-backend/apps/legislation/enhancements/source_packet.py) owns this precedence. Enabling source-first alone does not route every bill to schema 2.0.
+
+### Inspect the plan before generation
+
+The estimate endpoint is an authenticated GET. In a Django API test with an authenticated DRF `client` and an eligible `bill`, inspect the response before submitting a confirmation:
+
+```python
+estimate = client.get(f"/api/bills/{bill.pk}/enhancements/estimate/").json()
+if estimate["can_enhance"]:
+    print(estimate["provider"], estimate["requested_model"])
+    print(estimate["source_fingerprint"], estimate["aggregate_budget"])
+else:
+    print(estimate["unavailable_reason"])
+```
+
+A shared result can satisfy the request without a new estimate. For new work, the confirmation serializer checks the request body on POST to `/api/bills/{id}/enhancements/`. The endpoint returns 202 for a new attempt or 200 for reuse. The confirmation fields are `source_fingerprint`, `request_fingerprint`, `credential_revision` and, for a rerun when supplied, `rerun_after`. The public reader is served separately at `GET /api/bills/{id}/reader/`. [API views](../../legislation-tracker-backend/apps/legislation/enhancements/views.py)
 
 ## What runs after confirmation
 
@@ -30,6 +45,8 @@ For staged readers the estimate reserves the planned map and synthesis calls, bo
 
 In strict schema mode, the four provider adapters send a nonrecursive schema for staged maps and decode JSON-encoded conditions and exceptions. OpenRouter’s JSON-object and prompt-only modes also accept native condition trees and exception arrays. All modes check condition depth before recursive schema validation. If local validation fails after the provider responds, the worker records the response ID and reported usage as a known failure. Reconciliation consumes the validated trees. Public readers receive the reviewed prose and citations.
 
+**Claim-reader mode.** The batched planner can pin `claims-1` in the execution settings. This path extracts claims per owned passage and audits them against their evidence before drafting reader copy. It can resolve references, recheck rejected claims and audit section explanations and the final summary. Large inputs use bounded batches; their estimates include review and recovery work. The worker chooses the executor from the saved manifest so an attempt can resume under the rules it confirmed. [Batch planner](../../legislation-tracker-backend/apps/legislation/enhancements/reader_batches.py) · [Claim execution and saved-result validation](../../legislation-tracker-backend/apps/legislation/enhancements/claim_execution.py)
+
 **Source-first.** The worker generates provision explanations from the planned units, validates evidence and conditions locally, and can spend the reserved calls on targeted repair and a synopsis. Unresolved units remain visible in coverage. Before displaying or reusing a saved partial reader, the API rechecks its explanations against the source and current validation rules. A confirmed partial retry must preserve accepted explanations and reduce the unresolved set. If revalidation rejects the saved reader, a retry can still reuse its individually verified provisions. A complete, validated regeneration for the same document can replace the rejected result. Mechanical validation establishes source linkage and coverage of inventoried units. Legal accuracy still requires semantic review. See the [source-first execution contract](../../legislation-tracker-backend/docs/SOURCE_FIRST_ANALYSIS.md).
 
 **Funding in both readers.** Each dollar claim in the public summary must match its cited decision on purpose, spending authority, amount and any prerequisite. An authorization permits future funding. An appropriation makes funds available. A duty to spend needs its own support. A ceiling or floor must remain qualified in the summary even when a structured claim elsewhere gives the correct range.
@@ -37,6 +54,8 @@ In strict schema mode, the four provider adapters send a nonrecursive schema for
 **Reading saved results.** The detail view checks explained provisions and their evidence, the recorded unresolved dispositions, coverage and synopsis against the pinned document. Reading a partial result requires no generation budget. Only a confirmed retry plans further work.
 
 **Source-first preflight reuse.** A worker delivery builds its initial plan from current inputs. Before another dispatch and before publication, it reads the inputs again and compares a guard covering document ID and version, text and XML digests, provider, model and planning limits, reasoning effort, reused provisions, and prompt and schema versions. A match lets it skip XML alignment, graph construction and planning. A mismatch rebuilds the plan and checks it against the approved request. Feature availability, model eligibility and capabilities, credential revision, worker lease and request identity are still checked. A later delivery builds its own initial plan. See the [guard](../../legislation-tracker-backend/apps/legislation/enhancements/source_first_preflight.py) and [dispatch checkpoints](../../legislation-tracker-backend/apps/legislation/enhancements/source_first_worker.py).
+
+**Legacy.** The worker sends the main source packet, resolves citations against the pinned source, processes any planned glossary batches and validates the combined result before saving it. This path still matters for attempts planned under older settings. [Execution branches](../../legislation-tracker-backend/apps/legislation/tasks.py)
 
 ## When a provider may already have charged
 

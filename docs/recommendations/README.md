@@ -1,13 +1,13 @@
 # Explicit-follow recommendations
 
-Implemented on the verified dashboard baseline `4c5302bcbd36c19fb1d04dcb1c4adb27fe38b4f7` using the existing Django/DRF/PostgreSQL and Next/React stack. There are no new dependencies, migrations, external recommendation services, embeddings, or model API calls. The approved specifications contain the source investigation and preimplementation decisions:
+The dashboard builds a personal discovery list from explicit follows. For the public list of bills similar to a single bill, see [bill look-alikes](../bill-matching/README.md). The original design and evaluation are recorded here:
 
 - [Bill discovery specification](../superpowers/specs/2026-10-10-follow-recommendations-design.md)
 - [Representative activity and discovery specification](../superpowers/specs/2026-10-10-representative-topic-recommendations-design.md)
 - [Integration contracts and source review map](INTEGRATION.md)
 - [Evaluation, independent review, and measured limits](EVALUATION.md)
 
-The dashboard has a separate, reversible browser preference, `legislation-tracker-recommendations`. Only the exact stored value `true` enables it; the default is off. “Show recommendations on this browser” enables bill and representative rows inside the card dashboard. Disabling it removes the rows and closes only a recommendation-owned bill dialog. The existing card dashboard rollback remains available. Near-white cards, off-white surfaces, and muted navy/burgundy/green bars use a dedicated CSS module.
+The dashboard displays separate rows for bills and representatives. Following changes the saved interest profile. Dismissing a result excludes it from future suggestions. Temporary filters narrow the current request.
 
 ## Research catalog
 
@@ -40,9 +40,22 @@ For each candidate, use the strongest match within each facet:
 
 Normalization depends on available profile facets; a candidate missing a configured facet earns no match for it. A single explicit facet scores 0.8. With both profile facets present, topic plus followed sponsor scores 1.0, topic plus active followed cosponsor 0.87, topic alone 0.48, sponsor alone 0.32, and two seed-derived facets 0.35. Additional matching topics or representatives within one facet do not add weight. Explanations show at most the strongest topic and representative relationship, with the followed seed bill named when applicable.
 
-Eligibility is already-ingested federal/state bills with positive session and nonblank title/number, at least one usable interest match, and exclusion of every bill the requesting user follows. This introduces no ingestion work and no arbitrary current-Congress restriction. Before diversity, tie order is score numerator descending, last action descending/null last, introduction descending/null last, then bill ID ascending. Freshness acts as a deterministic tie break, not an unproven relevance feature.
+Eligibility is already-ingested federal/state bills with positive session and nonblank title/number and at least one usable interest match. Followed and dismissed bills are excluded. This introduces no ingestion work and no arbitrary current-Congress restriction. Before diversity, tie order is score numerator descending, last action descending/null last, introduction descending/null last, then bill ID ascending. Freshness acts as a deterministic tie break, not an unproven relevance feature.
 
 The query fetches at most 501 candidates, retains the first 500, then batches topic and active-followed-cosponsor metadata. Greedy MMR selects at most 60: `0.9 × S - 0.1 × maximum_similarity_to_selected`. Similarity is `0.7 × topic Jaccard + 0.3 × same_known_sponsor`. Empty topic sets and missing sponsors contribute zero. Exact fractions decide rankings; a six-decimal score is diagnostic only. MMR ties use the original base order. Candidate truncation and ranking limits are disclosed in the DTO.
+
+The diversity step penalizes a candidate for duplicating an already selected card. For two cards with the same topics and different sponsors, the redundancy term is 0.7:
+
+```python
+from fractions import Fraction
+from apps.accounts.recommendations import metadata_similarity
+
+first = {"topics": {1, 2}, "sponsor": 17}
+second = {"topics": {1, 2}, "sponsor": 23}
+assert metadata_similarity(first, second) == Fraction(7, 10)
+```
+
+[Profile construction and ranking](../../legislation-tracker-backend/apps/accounts/recommendations.py) · [Request filters](../../legislation-tracker-backend/apps/accounts/recommendation_filters.py)
 
 ## Public activity and representative discovery
 
@@ -56,13 +69,13 @@ Passage evidence first selects the latest allowlisted passage roll per bill/cham
 
 For representative discovery, sponsor and active-cosponsor grouped topic vectors have weights 0.6/0.4, normalized only over channels with observations. Untagged observations reduce mass. Explicit followed topics and the equal average of eligible followed-representative vectors form the request profile; followed-bill metadata is not used for this separate row. A reference needs at least 5 tagged union evidence units. Current, unfollowed candidates need at least 5 union units, 3 matched units, and positive overlap. Former followed representatives can remain references.
 
-Let `T` be candidate vector mass on explicit followed topics and `C` be cosine similarity to the mean reference vector. With active-facet indicators `aT/aC`, `base = 0.8 × (0.7T + 0.3C)/(0.7aT + 0.3aC) + 0.2 × min(T,C)`; the crossover term is zero unless both facets exist. `E = tagged_union_units/(all_union_units + 20)`. The score is `base × E`, half-even quantized to millionths. `E` is an evidence discount, not confidence or probability. Greedy 0.9/0.1 MMR uses maximum topic-vector cosine to select five. Ties use score, explicit matched-topic count, tagged evidence count, Bioguide ID, then numeric ID. Reasons cite actual shared topic/channel evidence; votes, party, and voting agreement contribute zero ranking weight.
+Let `T` be candidate vector mass on explicit followed topics and `C` be cosine similarity to the mean reference vector. With active-facet indicators `aT/aC`, `base = 0.8 × (0.7T + 0.3C)/(0.7aT + 0.3aC) + 0.2 × min(T,C)`; the crossover term is zero unless both facets exist. `E = tagged_union_units/(all_union_units + 20)`. The score is `base × E`, half-even quantized to millionths. `E` is an evidence discount, not confidence or probability. Greedy 0.9/0.1 MMR uses maximum topic-vector cosine to select up to six. Ties use score, explicit matched-topic count, tagged evidence count, Bioguide ID, then numeric ID. Reasons cite actual shared topic/channel evidence; votes, party, and voting agreement contribute zero ranking weight.
 
 ## API consistency, privacy, and failures
 
-`GET /api/tracking/recommendations/` accepts only optional `page_size` (1–12; default 6) and `cursor`. The initial request captures the persisted profile and ranking in a PostgreSQL read-only repeatable-read transaction. A bounded per-user cache entry stores up to 60 cards for 300 seconds, with profile fingerprint and random snapshot nonce. Signed cursors bind user, nonce, offset, and page size. Continuation rereads the profile and page eligibility in the same isolation level, then checks that the cache slot still belongs to that nonce. Other users' cursors are 400, including expired ones; a changed profile/replaced snapshot is 409; an expired owned snapshot is 410. Newly ingested candidates do not silently reorder an existing page sequence. Refresh starts a new snapshot.
+`GET /api/tracking/recommendations/` accepts optional `page_size` (1–12; default 6), `cursor`, and the dashboard filters `q`, `topic_id`, `sponsor`, `state`, `status` and `sort`. The initial request captures the persisted profile and ranking in a PostgreSQL read-only repeatable-read transaction. A bounded per-user cache entry stores up to 60 cards for 300 seconds, with profile fingerprint and random snapshot nonce. Signed cursors bind user, nonce, offset, and page size. Continuation rereads the profile and page eligibility in the same isolation level, then checks that the cache slot still belongs to that nonce. Other users' cursors are 400, including expired ones; a changed profile/replaced snapshot is 409; an expired owned snapshot is 410. Newly ingested candidates do not silently reorder an existing page sequence. An initial request can reuse a valid snapshot for the same user, filters, profile, page size and activity revision.
 
-`GET /api/tracking/representative-recommendations/` accepts no query parameters. It reads the requester's explicit follows consistently, then uses a public catalog captured within five minutes. `GET /api/representatives/{id}/topic-activity/` is a public, strict-no-query profile integration route supplied by the separately reviewed profile branch.
+`GET /api/tracking/representative-recommendations/` accepts dashboard filters and `shown` for previously displayed representatives. Bill sort does not reorder people. It reads the requester's explicit follows consistently, then uses a public catalog captured within five minutes. `GET /api/representatives/{id}/topic-activity/` is a public, strict-no-query profile integration route supplied by the separately reviewed profile branch.
 
 Personalized responses and handled errors are private/no-store, vary on cookies and authorization, require authentication, and use existing DRF throttling at 30 requests/minute per endpoint. The bill snapshot is capped at 1 MiB; the public activity catalog at 16 MiB of strict compact JSON. Cache/database failures or overbound results return 503 with Retry-After rather than partial/truncated evidence. The catalog has a best-effort 30-second cache-add build gate, a cooperative 20-second deadline, PostgreSQL statement timeouts, and ownership validation before publication. This uses existing cache infrastructure; cross-process single-flight requires that deployment's cache backend to support shared atomic add. Large production corpus resource costs remain a measured limitation.
 
