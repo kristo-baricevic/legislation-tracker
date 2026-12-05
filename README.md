@@ -15,6 +15,15 @@ The Django API ingests Congress.gov bills and builds cited, deterministic reader
 | [Representative research](legislation-tracker-backend/apps/research/README.md) | Profile sources, campaign collection, snapshots and history jobs |
 | [Research normalization](legislation-tracker-backend/apps/campaign_finance/README.md) | Candidate confirmation, donor identity and financial record classification |
 
+### Application features
+
+| Feature | How it works |
+| --- | --- |
+| [Bill search and tracking](legislation-tracker-client/README.md#bill-search-and-tracking) | Filter and sort the bill list, follow a bill, and reopen a filtered view. See also [account and tracking APIs](legislation-tracker-backend/apps/accounts/README.md). |
+| [Bill reader, documents and history](legislation-tracker-client/README.md#documents-versions-and-history) | Move from a cited explanation to the source, compare versions and inspect [recorded changes](legislation-tracker-backend/apps/changelog/README.md). |
+| [Representatives, committees, topics and votes](legislation-tracker-client/README.md#representatives-committees-topics-and-votes) | Find a committee from a member profile, browse bills by topic, or compare two voting records. See also the [Congress data model](legislation-tracker-backend/apps/congress/README.md). |
+| [Browser extension](legislation-tracker-extension/README.md) | Match the active article to bills and topics, then open or track a result. |
+
 [Docker setup](#run-the-complete-app-in-docker) · [Local development](#run-everything-locally-no-docker) · [Operations and further reading](#more-documentation)
 
 ---
