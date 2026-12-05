@@ -29,18 +29,30 @@ Eligibility is already-ingested federal/state bills with positive session and no
 
 The query fetches at most 501 candidates, retains the first 500, then batches topic and active-followed-cosponsor metadata. Greedy MMR selects at most 60: `0.9 × S - 0.1 × maximum_similarity_to_selected`. Similarity is `0.7 × topic Jaccard + 0.3 × same_known_sponsor`. Empty topic sets and missing sponsors contribute zero. Exact fractions decide rankings; a six-decimal score is diagnostic only. MMR ties use the original base order. Candidate truncation and ranking limits are disclosed in the DTO.
 
-The diversity step penalizes a candidate for duplicating an already selected card. For two cards with the same topics and different sponsors, the redundancy term is 0.7:
+### Selecting the second dashboard card
+
+Three eligible bills enter the diversity step in base-score order.
 
 ```python
 from fractions import Fraction
-from apps.accounts.recommendations import metadata_similarity
+from apps.accounts.recommendations import diverse_order, metadata_similarity
 
-first = {"topics": {1, 2}, "sponsor": 17}
-second = {"topics": {1, 2}, "sponsor": 23}
-assert metadata_similarity(first, second) == Fraction(7, 10)
+# Scores come from the follow-based ranking, before the diversity step.
+cards = [
+    {"id": 1, "score": Fraction(1), "topics": {4}, "sponsor": 17},
+    {"id": 2, "score": Fraction(9, 10), "topics": {4}, "sponsor": 17},
+    {"id": 3, "score": Fraction(17, 20), "topics": {8}, "sponsor": 23},
+]
+assert metadata_similarity(cards[0], cards[1]) == 1
+assert metadata_similarity(cards[0], cards[2]) == 0
+
+page = diverse_order(cards, limit=2)
+assert [card["id"] for card in page] == [1, 3]
 ```
 
-[Profile construction and ranking](../../legislation-tracker-backend/apps/accounts/recommendations.py) · [Request filters](../../legislation-tracker-backend/apps/accounts/recommendation_filters.py)
+After card 1 is selected, card 2 scores 0.71 for the second slot (0.9 × 0.9 − 0.1). Card 3 scores 0.765 and moves ahead. [diverse_order](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/accounts/recommendations.py#L203)
+
+[Profile construction and ranking](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/accounts/recommendations.py#L306) · [Request filters](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/accounts/recommendation_filters.py#L16)
 
 ## Public activity and representative discovery
 

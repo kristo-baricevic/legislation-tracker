@@ -4,23 +4,41 @@ A signed-in reader can request a cited explanation of a federal bill using a pro
 
 ## How the claim reader works
 
-The enhancement worker uses **reader schema `1.4` with claim contract `claims-1`**. The schema identifies the output format. The worker selects the claim executor from `source_manifest_json["execution_settings"]["claim_contract"]`. The claim reader is enabled by `LLM_CLAIM_READER_ENABLED`. [Settings](../../legislation-tracker-backend/config/settings/base.py) · [Executor selection](../../legislation-tracker-backend/apps/legislation/enhancements/reader_batches.py)
+The enhancement worker uses **reader schema `1.4` with claim contract `claims-1`**. The schema identifies the output format. The worker selects the claim executor from `source_manifest_json["execution_settings"]["claim_contract"]`. The claim reader is enabled by `LLM_CLAIM_READER_ENABLED`. [Settings](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/config/settings/base.py#L185) · [Executor selection](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/enhancements/reader_batches.py#L894)
 
 1. **Plan source batches.** Pin the bill version and divide the source into passages. Each batch owns the passages it must explain and may include governing text as context. The estimate accounts for both extraction and review.
 2. **Extract and audit claims.** Generate proposed rules with evidence IDs. Audit them against the supplied text and account for the owned passages. The executor tracks accepted claims and outstanding coverage so a compatible retry can target unfinished work.
 3. **Write the reader.** Build and audit the summary from supported claims. Section explanations and cross-reference explanations have their own review steps. A citation points back to the stored bill text.
-4. **Publish checked progress.** The executor can save a validated milestone before the final result, including before a summary call. A successful provider response by itself is insufficient for publication. [Claim execution, summary audit and publication](../../legislation-tracker-backend/apps/legislation/enhancements/claim_execution.py)
+4. **Publish checked progress.** The executor can save a validated milestone before the final result, including before a summary call. A successful provider response by itself is insufficient for publication. [Claim execution, summary audit and publication](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/enhancements/claim_execution.py#L685)
 
-To identify the pipeline used by a particular saved enhancement in a backend Django shell:
+### From one passage to an audited claim
+
+Run this example in a backend Django shell. It exercises the batch decision used by the claim reader without calling a provider.
 
 ```python
-from apps.legislation.models import BillEnhancement
+from apps.legislation.enhancements.claim_reader import assess_batch
 
-print(list(BillEnhancement.objects.order_by("-id").values_list(
-    "id", "status", "output_schema_version",
-    "source_manifest_json__execution_settings__claim_contract",
-)[:4]))
+source = {"s2": "The Secretary shall publish a report."}
+draft = dict(owner="s2", title="Report", text="The Secretary must publish a report.",
+             evidence=["s2"], money=None, actor=None, recipient=None,
+             modality="stated", conditions=[], exceptions=[])
+
+def offline_provider(stage, packet):
+    if stage == "extract":
+        return {"claims": [draft]}
+    assert stage == "audit"
+    candidate_id, = packet["candidates"]
+    return {"coverage": [{"owner": "s2", "status": "complete"}],
+            "verdicts": [{"id": candidate_id, "status": "supported",
+                          "evidence": ["s2"], "field": "relationship"}],
+            "omitted": []}
+
+accepted, gaps = assess_batch(source, ["s2"], offline_provider)
+assert not gaps
+assert [(c["text"], c["anchor"]) for c in accepted] == [(draft["text"], source["s2"])]
 ```
+
+Here the provider is a local stub. Extraction proposes the sentence; audit returns its verdict against the candidate ID assigned by the executor. The accepted claim carries its source anchor into reader assembly. The [wage, funding and exception regression](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/tests/test_claim_verification.py#L48) also exercises a contradicted claim and targeted repair. [assess_batch](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/enhancements/claim_reader.py#L128)
 
 ## From bill page to worker
 
@@ -42,7 +60,7 @@ else:
     print(estimate["unavailable_reason"])
 ```
 
-A shared result can satisfy the request without a new estimate. For new work, the confirmation serializer checks the request body on POST to `/api/bills/{id}/enhancements/`. The endpoint returns 202 for a new attempt or 200 for reuse. The confirmation fields are `source_fingerprint`, `request_fingerprint`, `credential_revision` and, for a rerun when supplied, `rerun_after`. The public reader is served separately at `GET /api/bills/{id}/reader/`. [API views](../../legislation-tracker-backend/apps/legislation/enhancements/views.py)
+A shared result can satisfy the request without a new estimate. For new work, the confirmation serializer checks the request body on POST to `/api/bills/{id}/enhancements/`. The endpoint returns 202 for a new attempt or 200 for reuse. The confirmation fields are `source_fingerprint`, `request_fingerprint`, `credential_revision` and, for a rerun when supplied, `rerun_after`. The public reader is served separately at `GET /api/bills/{id}/reader/`. [API views](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/enhancements/views.py#L388)
 
 ## When a provider may already have charged
 

@@ -9,16 +9,30 @@ The extractor turns the stored text of one bill version into a **contract**: a v
 3. Financial rules extract recognized amounts and their governing clauses. Context enrichment and source coverage retain references and qualifying text. The renderer orders items by source position and associates the explanatory text with evidence. Character offsets refer to the stored source string.
 4. The generation task persists the contract and evidence. Expected rejections such as missing text or no supported claims, and contract-validation failures, return a legacy result with a reason. The metadata-only generation path separately handles bills awaiting a document.
 
-Inspect the extractor directly in a Django shell with an existing `BillDocument` named `document`. This computes the result in memory:
+### From source text to a cited rescission
+
+Run this in a backend Django shell. The inputs have the same attributes the extractor reads from a bill and its document.
 
 ```python
+from types import SimpleNamespace
+from django.test import override_settings
 from apps.legislation.extraction.service import extract_contract
 
-result = extract_contract(document=document, bill=document.bill)
-print(result.schema_version, result.method, result.fallback_reason)
-print(len(result.evidence), sorted(result.contract_json))
+source = "SEC. 2. SAVINGS\n$5,000,000 in unobligated balances is hereby rescinded.\n"
+bill = SimpleNamespace(jurisdiction="federal", title="Savings Act", summary="")
+document = SimpleNamespace(extracted_text=source, version_label="Introduced")
+with override_settings(LEGAL_NLP_V21_WRITE_ENABLED=True):
+    result = extract_contract(document=document, bill=bill)
+
+assert result.fallback_reason is None
+item = result.contract_json["financial_items"][0]
+assert item["financial_action"] == "rescission"
+span = next(e for e in result.evidence if "$5,000,000" in e.quoted_text)
+assert source[span.start_char:span.end_char] == span.quoted_text
 ```
+
+The financial item records a rescission. The offsets let the reader recover the exact supporting text from this document version. [extract_contract](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/extraction/service.py#L27)
 
 Topic tagging is a separate deterministic step. It scores taxonomy keywords against bill and contract text, applies stronger evidence requirements to longer text, and emits up to five matches by default. With no match it falls back to the general topic at zero confidence. These tags feed discovery and matching rather than serving as evidence for legal claims.
 
-[Extractor entry point](service.py) · [Clause context](operative_context.py) · [Financial rules](financial_rules.py) · [Reader assembly](reader_brief.py) · [Persistence and topic tagging](../tasks.py) · [Extraction tests](../tests/test_extraction_service.py) · [Enhancement planning](../../../../docs/bill-enhancement/README.md)
+[Extractor entry point](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/extraction/service.py#L27) · [Clause context](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/extraction/operative_context.py#L125) · [Financial rules](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/extraction/financial_rules.py#L568) · [Reader assembly](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/extraction/reader_brief.py#L282) · [Persistence and topic tagging](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/tasks.py#L839) · [Extraction tests](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/legislation/tests/test_extraction_service.py#L53) · [Enhancement planning](../../../../docs/bill-enhancement/README.md)

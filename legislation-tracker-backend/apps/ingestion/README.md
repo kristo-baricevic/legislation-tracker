@@ -10,18 +10,33 @@ Beat schedules Congress discovery every ten minutes and a separate tracked-bill 
 | Store text | Version processing creates document records. Download processing stores the original file, hashes it and extracts text. The document contract worker can then build a source-backed reader. Metadata-only contracts support bills without usable document text. |
 | Project | Downstream jobs maintain roll calls and member positions, committee relationships, topics, search and bill matches. Independent vote discovery can discover roll calls apart from bill updates. |
 
-### Why the cursor overlaps
+### Replaying a discovery page
 
-Incremental discovery starts five minutes before the last observed update. Re-reading an upstream revision is safe because durable work is keyed by kind, bill key and source revision. This example uses the same helper as the poller:
+In a fresh test database, follow the same bill across two overlapping polls and a later revision.
 
 ```python
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from apps.ingestion.discovery_semantics import discovery_from_date_time
+from apps.ingestion.tasks import bill_key
+from apps.ingestion.work_queue import persist_ingestion_work
 
 cursor = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 assert discovery_from_date_time(cursor) == "2026-01-01T11:55:00Z"
+
+key = bill_key(119, "hr", 123)
+job = dict(kind="bill", congress=119, dedupe_key=key, payload_json={"bill_key": key})
+first, created = persist_ingestion_work(**job, source_updated_at=cursor)
+assert created
+replay, created = persist_ingestion_work(**job, source_updated_at=cursor)
+assert not created and replay.pk == first.pk
+
+later, created = persist_ingestion_work(**job, source_updated_at=cursor + timedelta(minutes=1))
+assert created and later.pk != first.pk
+assert not type(first).objects.filter(pk=first.pk).exists()
 ```
+
+Replaying the overlap returns the same durable row. A newer revision replaces the pending row because the worker has never attempted it. The example calls the persistence step directly and sends no Celery message. [persist_ingestion_work](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/work_queue.py#L68)
 
 To investigate missing bills, distinguish absence from the upstream inventory, absence from the local catalog, and incomplete downstream processing. From the backend, `python manage.py check_ingestion_readiness --congress 119 --json` observes Congress.gov inventory and local coverage without enqueuing bill work. Congress requests share a credential-scoped cooldown so independently running workers respect provider throttling.
 
-[Beat schedule](../../config/celery.py) · [Discovery and job handlers](tasks.py) · [Cursor semantics](discovery_semantics.py) · [Congress client](congress_client.py) · [Document download](document_download.py) · [Storage](../../docs/FILE_STORAGE.md) · [Worker management](../../../docs/worker-management/README.md) · [Deterministic extraction](../legislation/extraction/README.md)
+[Beat schedule](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/config/celery.py#L39) · [Discovery and job handlers](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/tasks.py#L782) · [Cursor semantics](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/discovery_semantics.py#L41) · [Congress client](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/congress_client.py#L292) · [Document download](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/document_download.py#L537) · [Storage](../../docs/FILE_STORAGE.md) · [Worker management](../../../docs/worker-management/README.md) · [Deterministic extraction](../legislation/extraction/README.md)
