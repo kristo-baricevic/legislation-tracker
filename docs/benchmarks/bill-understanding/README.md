@@ -82,7 +82,7 @@ They are never expected answers or proof of financial completeness.
    regions are unscored, not passing; unresolved outside context requires an
    explicit abstention rather than a guessed answer.
 
-## Step 3: provisional three-bill baseline
+## Provisional three-bill baseline
 
 The existing `evaluate_reader_quality` command now includes a `whole-bill`
 suite for H.R. 9300, H.R. 1589, and S. 5. From the backend directory:
@@ -119,3 +119,13 @@ cannot be credited as this benchmark's AI run.
 
 No live analysis, database data, or stack configuration is changed by running
 this suite. Both omnibus keys remain excluded from whole-bill scoring.
+
+## Checking claim-reader results
+
+The claim reader has a separate offline gate. From the backend directory, run the following against a saved claim-verification artifact. The command evaluates the supplied results and exits unsuccessfully if the gate is unmet.
+
+```sh
+python manage.py evaluate_reader_quality --suite claim-verification --replay /path/to/claim-verification.json
+```
+
+[Gate and required evidence](../../../legislation-tracker-backend/apps/legislation/evaluation/claim_gate.py) · [Enhancement pipeline](../../bill-enhancement/README.md)

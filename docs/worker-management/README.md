@@ -6,7 +6,7 @@ PostgreSQL records what work is owed. Redis carries Celery messages to worker pr
 | --- | --- | --- |
 | Ingestion | `IngestionWorkItem` | The dispatcher routes bill metadata, versions, downloads, contracts, votes and other stages by work kind. Discovery and vote discovery have their own queues. |
 | Similarity and research | `IngestionWorkItem` | Each has its own capacity limit and worker. Similarity checkpoints a chunk of candidates. Research can checkpoint a page and continue in a new delivery. |
-| Bill enhancement | `BillEnhancementAttempt` | A separate dispatcher claims confirmed attempts on the enhancement queue. Provider dispatch records govern whether a billed operation can be replayed. |
+| Bill enhancement | `BillEnhancementAttempt` | Beat schedules the enhancement dispatcher every 15 seconds. Execution runs on the dedicated `enhancements` queue. Provider dispatch records govern whether a billed operation can be replayed. |
 
 ### Lifecycle of a durable ingestion job
 

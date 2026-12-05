@@ -8,7 +8,7 @@ This app is the **people and votes** layer: members of Congress (**Representativ
 
 - Data lives in **PostgreSQL** and is defined with **Django ORM**.
 - **Representative** is keyed by **bioguide ID** (the standard Congress identifier from Congress.gov), plus name, chamber, party, state, and district.
-- **Vote** is one roll call on a **Bill** (chamber + roll number + date + result + tallies).
+- **Vote** is one roll call, optionally linked to a **Bill** (chamber + roll number + date + result + tallies).
 - **VoteRecord** is one row per member per vote (representative + normalized and raw position).
 - **CommitteeRosterSnapshot** records the last accepted full official House or Senate roster. A roster is replaced atomically only after freshness, identity, coverage, and representative checks pass.
 

@@ -4,16 +4,7 @@ Django backend for the legislation tracker: bills, documents, structured contrac
 
 **Run locally without Docker (Postgres + Redis + Celery + Next.js client):** see the **[root README](../README.md)**.
 
-See [BACKEND_PLAN.md](../BACKEND_PLAN.md) and [ARCHITECTURE_ELI5.md](../ARCHITECTURE_ELI5.md) in the repo root for architecture. Build steps: [BACKEND_BUILD_STEPS.md](../BACKEND_BUILD_STEPS.md).
-
-For production process layout, environment variables, Celery worker/Beat commands,
-staff-only ingestion controls, and background polling behavior, see
-[docs/PRODUCTION_OPERATIONS.md](docs/PRODUCTION_OPERATIONS.md).
-
-For the optional, user-owned AI bill-enhancement flow—including credential
-handling, private APIs, conservative request bounds, durable execution, history,
-and the live-stack test harness—see
-[docs/LLM_ENHANCEMENTS.md](docs/LLM_ENHANCEMENTS.md).
+See the [pipeline index](../README.md#table-of-contents) for active workflows, including the [claim reader](../docs/bill-enhancement/README.md). The [operations guide](docs/PRODUCTION_OPERATIONS.md) covers deployment and staff controls.
 
 ## Quick start (local) — Postgres
 
@@ -142,42 +133,9 @@ DATABASE_URL=sqlite:///./db.sqlite3
 
 Then run `python manage.py migrate` and `python manage.py runserver` as above. Redis and MinIO are still optional for Celery and S3.
 
-### 6. Celery (Phase 3 ingestion)
+### 6. Background workers
 
-With **Redis** running (e.g. `docker compose up -d` or `brew services start redis`):
-
-**Start worker** (one terminal):
-
-```bash
-cd legislation-tracker-backend
-source .venv/bin/activate   # if using venv
-celery -A config worker -Q celery -l info
-# Run these in separate terminals to isolate interactive work from ingestion:
-celery -A config worker -Q enhancements --concurrency=1 --prefetch-multiplier=1 -n enhancements@%h -l info
-celery -A config worker -Q research --concurrency=1 --prefetch-multiplier=1 -n research@%h -l info
-```
-
-**Start Beat** (separate terminal):
-
-```bash
-cd legislation-tracker-backend
-source .venv/bin/activate
-celery -A config beat -l info
-```
-
-The Celery app sets `DJANGO_SETTINGS_MODULE=config.settings.dev` by default so you don’t need to export it. To use production settings, set `DJANGO_SETTINGS_MODULE=config.settings.prod` before running Celery.
-
-**Trigger `poll_congress` once** (third terminal or after worker/beat are running):
-
-```bash
-cd legislation-tracker-backend
-source .venv/bin/activate
-python manage.py shell -c "
-from apps.ingestion.tasks import poll_congress
-r = poll_congress.delay()
-print('Enqueued:', r.get(timeout=30))
-"
-```
+Start the workers and Beat using the [native startup commands](../README.md#4-celery-ingestion-scheduled-polls-file-downloads-contracts), or start the complete stack with the [root Compose launcher](../README.md#run-the-complete-app-in-docker). The coordinator alone cannot consume stage work. See [queues and recovery](../docs/worker-management/README.md) for backlog diagnostics.
 
 **Confirm Bills and ChangeLog rows:**
 
@@ -197,7 +155,7 @@ for b in Bill.objects.all()[:5]:
 ```
 legislation-tracker-backend/
 ├── config/           # Django project (settings, urls, wsgi, asgi, celery)
-├── apps/             # accounts, legislation, congress, changelog, ingestion (Phase 2+)
+├── apps/             # Django applications
 ├── requirements/
 ├── manage.py
 ├── docker-compose.yml
@@ -213,13 +171,15 @@ Each app under `apps/` has its own **README.md** describing purpose, how it fits
 | `legislation` | [apps/legislation/README.md](apps/legislation/README.md) |
 | `congress`    | [apps/congress/README.md](apps/congress/README.md)       |
 | `changelog`   | [apps/changelog/README.md](apps/changelog/README.md)     |
+| `research` | [Research pipeline](apps/research/README.md) |
+| `campaign_finance` | [FEC identity and normalization](apps/campaign_finance/README.md) |
 | `ingestion`   | [apps/ingestion/README.md](apps/ingestion/README.md)     |
 
 **File storage (bill PDFs / documents):** [docs/FILE_STORAGE.md](docs/FILE_STORAGE.md)
 
 **Bill “contract” (plain-language interpretation, Phase 5):** [docs/PHASE_5_CONTRACT.md](docs/PHASE_5_CONTRACT.md)
 
-**Optional user-owned AI bill enhancements:** [docs/LLM_ENHANCEMENTS.md](docs/LLM_ENHANCEMENTS.md)
+**Optional user-owned AI bill enhancements:** [Claim reader pipeline](../docs/bill-enhancement/README.md)
 
 ## Settings
 
