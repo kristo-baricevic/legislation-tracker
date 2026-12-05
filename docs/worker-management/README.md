@@ -17,18 +17,26 @@ PostgreSQL records what work is owed. Redis carries Celery messages to worker pr
 
 ### Inspecting a backlog
 
-From a backend Django shell, get counts by lane and state, then inspect the affected rows:
+From a backend Django shell, separate ready work, scheduled retries and expired leases for one stage:
 
 ```python
-from django.db.models import Count
+from django.utils import timezone
 from apps.ingestion.models import IngestionWorkItem
+from apps.ingestion.queues import STAGE_QUEUES
 
-jobs = IngestionWorkItem.objects
-counts = jobs.values("kind", "status").annotate(n=Count("pk")).order_by("kind", "status")
-print(list(counts))
-print(list(jobs.filter(status="dead").order_by("-updated_at")
-           .values("kind", "dedupe_key", "attempt_count", "last_error")[:10]))
+# Inspect document downloads when bill metadata has arrived but text is missing.
+jobs = IngestionWorkItem.objects.filter(kind="document_download")
+now = timezone.now()
+ready = jobs.filter(status="pending", available_at__lte=now)
+deferred = jobs.filter(status="pending", available_at__gt=now)
+expired = jobs.filter(status="processing", lease_expires_at__lte=now)
+print(STAGE_QUEUES["document_download"], ready.count(), deferred.count(), expired.count())
+
+for job in jobs.filter(status="dead").order_by("-updated_at")[:10]:
+    print(job.dedupe_key, job.attempt_count, job.last_error)
 ```
+
+For example, `document_download 0 12 0` means twelve rows are waiting for their scheduled time. An expired processing lease instead points to worker recovery. The queries only read the backlog. [recover_stale_ingestion_work](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/tasks.py#L1639)
 
 For pending jobs check `available_at` and stage capacity. For blocked jobs inspect `dependency_keys`; for processing jobs compare `lease_expires_at` with the current time and inspect that worker’s logs. Check the API and worker image versions together when one service accepts an operation and another rejects it.
 
@@ -41,4 +49,4 @@ rtk docker compose --project-name legislation-local --env-file .env.docker ps
 rtk docker compose --project-name legislation-local --env-file .env.docker exec -T worker celery -A config inspect active_queues
 ```
 
-[Routing](../../legislation-tracker-backend/apps/ingestion/queues.py) · [Enqueue and deduplication](../../legislation-tracker-backend/apps/ingestion/work_queue.py) · [Dispatch and recovery](../../legislation-tracker-backend/apps/ingestion/tasks.py) · [Local services](../../compose.yaml) · [Enhancement recovery](../bill-enhancement/README.md)
+[Routing](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/queues.py#L3) · [Enqueue and deduplication](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/work_queue.py#L68) · [Dispatch and recovery](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/tasks.py#L1639) · [Local services](../../compose.yaml) · [Enhancement recovery](../bill-enhancement/README.md)

@@ -14,13 +14,34 @@ Research collects a representative’s biography, portrait and campaign finance 
 
 Confirming the **current cycle** resumes that cycle’s finance stage and explicitly schedules history discovery. History reads the verified candidate’s available cycles, queues donation research for cycles overlapping the last ten calendar years and requests outside-spending scans across available cycles. Each child rechecks identity for its period. A historical confirmation resumes its own period. Completed scans can be reused. Inspect `failed_periods` and `history_failed` before interpreting an empty all-years view.
 
-Example read-only requests against the local Compose API:
+### Why a successful delivery can still show a failed research run
 
-```sh
-rtk proxy curl -fsS 'http://localhost:18001/api/representatives/19/research/?period=2026'
-rtk proxy curl -fsS 'http://localhost:18001/api/representatives/19/outside-spending/?all_periods=true&scope=all_years'
+This backend Django shell example exercises the serializer used by the research endpoint.
+
+```python
+from apps.ingestion.models import IngestionWorkItem
+from apps.research.models import ResearchRun
+from apps.research.views import run_data
+
+# Unsaved models reproduce the state the research GET endpoint serializes.
+work = IngestionWorkItem(pk=1, status="pending")
+run = ResearchRun(period=2026, status="running", work_item=work,
+                  sections={"biography": {"status": "succeeded"},
+                            "finance": {"status": "running"}})
+progress = run_data(run)
+assert progress["status"] == "running"
+assert progress["retry_at"] == work.available_at
+
+# The queue delivery ended without finishing the finance stage.
+work.status = "succeeded"
+progress = run_data(run)
+assert progress["status"] == "failed"
+assert progress["sections"]["biography"]["status"] == "succeeded"
+assert progress["error"] == "Research failed. You can retry."
 ```
+
+A completed delivery and a completed research run are separate facts. The reader can retain the biography while reporting that finance needs another attempt. [ResearchRun.display_status](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/research/models.py#L22)
 
 For a missing record, inspect `run.sections.finance` first. `needs_review` can expose candidate choices; `candidate_not_found` means discovery produced no usable choice on that path. For a verified candidate, inspect the snapshot, completed streams and covered periods. A terminal `partial` result can contain useful records.
 
-[Request service](services.py) · [Worker stages](tasks.py) · [Confirmation and public reads](views.py) · [Finance checkpoints](../campaign_finance/research.py) · [History fan-out](../campaign_finance/history.py) · [Normalization rules](../campaign_finance/README.md) · [Deployment and source policy](../../docs/REPRESENTATIVE_RESEARCH.md)
+[Request service](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/research/services.py#L23) · [Worker stages](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/research/tasks.py#L76) · [Confirmation and public reads](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/research/views.py#L251) · [Finance checkpoints](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/campaign_finance/research.py#L47) · [History fan-out](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/campaign_finance/history.py#L42) · [Normalization rules](../campaign_finance/README.md) · [Deployment and source policy](../../docs/REPRESENTATIVE_RESEARCH.md)

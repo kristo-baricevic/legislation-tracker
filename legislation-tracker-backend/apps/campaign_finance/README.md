@@ -26,16 +26,34 @@ assert review_choices(rep, rows)[0]["candidate_id"] == "H2AL03032"
 
 `normalize_receipt` validates the reporting committee ID, source record ID, decimal amount and any supplied receipt date, then classifies the Schedule A line. A memo, transfer, loan, negative adjustment or unresolved earmark can retain source evidence while being excluded from contribution totals. Committee contributors with a valid FEC ID can be linked across records. Individual identities stay source-scoped to avoid joining unrelated donors who share a name.
 
-```python
-from apps.campaign_finance.normalization import normalize_receipt
+### From three filings to two totals
 
-record = normalize_receipt({
-    "committee_id": "C00367862", "sub_id": "123", "line_number": "12",
-    "contribution_receipt_amount": "100.00",
-})
-assert record["kind"] == "transfer" and not record["effective"]
+A committee reports a contribution, a transfer, and a refund. Here is how the collector classifies them before aggregation.
+
+```python
+from decimal import Decimal
+from apps.campaign_finance.normalization import normalize_receipt, normalize_refund
+
+committee = "C00367862"
+receipt = dict(committee_id=committee, sub_id="101", line_number="11AI",
+               entity_type="IND", contribution_receipt_amount="100.00")
+transfer = {**receipt, "sub_id": "102", "line_number": "12"}
+refund = dict(committee_id=committee, sub_id="103", line_number="20A",
+              entity_type="IND", disbursement_amount="25.00")
+
+rows = [normalize_receipt(receipt), normalize_receipt(transfer), normalize_refund(refund)]
+totals = {"contribution": Decimal(0), "refund": Decimal(0)}
+for row in rows:
+    if row["effective"]:
+        totals[row["kind"]] += row["amount"]
+
+assert totals == {"contribution": Decimal("100.00"), "refund": Decimal("25.00")}
+assert rows[1]["exclusion_reason"] == "not_classified_as_contribution"
+assert rows[2]["source_key"] == "B:C00367862:103"
 ```
+
+The transfer still has a source record. Only the contribution enters the contribution total, and the refund remains separately traceable to Schedule B. [normalize_refund](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/campaign_finance/normalization.py#L114)
 
 `normalize_refund` adapts eligible Schedule B lines to the shared receipt checks and writes a separate refund key. Outside spending uses its own normalizer: it validates the candidate, cycle, spender ID, category, position and amount. It preserves support, opposition and mentions separately. An invalid row fails the scan; treating that cycle as zero would understate spending.
 
-[Congress name cleanup](../congress/names.py) · [Candidate matching](identity.py) · [Receipt and refund rules](normalization.py) · [Outside-spending validation](outside.py) · [Confirmation regression tests](../congress/tests/test_candidate_discovery.py) · [Research pipeline](../research/README.md)
+[Congress name cleanup](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/congress/names.py#L12) · [Candidate matching](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/campaign_finance/identity.py#L67) · [Receipt and refund rules](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/campaign_finance/normalization.py#L46) · [Outside-spending validation](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/campaign_finance/outside.py#L58) · [Confirmation regression tests](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/congress/tests/test_candidate_discovery.py#L369) · [Research pipeline](../research/README.md)
