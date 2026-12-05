@@ -19,7 +19,7 @@ Configure `FEC_API_KEY` on the backend/worker, never in a `NEXT_PUBLIC_` variabl
 Wikimedia adapter during research. Without it, biography research uses recorded
 official service facts. Missing FEC credentials do not block biography or photo.
 
-Research has one admitted job at a time, separate from bill dispatch capacity.
+Research has its own admission limit (`RESEARCH_WORK_CONCURRENCY`), separate from bill dispatch capacity.
 Each delivery processes one bounded page and commits its records and next cursor
 together. Provider backoff uses the durable queue's retry policy; exhausted work
 is dead-lettered. Existing lease recovery handles a disappearing worker. Refresh
@@ -70,17 +70,7 @@ incremental cross-snapshot reuse is not implemented by this change.
 
 ## Candidate verification
 
-FEC candidate search creates **unverified suggestions**, never a name-only join.
-A staff operator must verify the candidate ID, office, state, historical district,
-and applicable reporting periods against official records in Django admin's
-RepresentativeCandidate screen. Record the supporting URL and mark verified.
-Click Refresh research afterward. Multiple candidate IDs can belong to a member.
-Revocation through the admin save path invalidates active results. Do not use bulk
-SQL/update/delete to change identity mappings: those bypass publication locks.
-
-For the current reporting period, a unique exact normalized-name match with the
-same office, state, and House district can be verified automatically. Ambiguous
-matches and historical periods still require staff verification.
+A unique current-cycle exact match can be verified automatically. A surname and seat match can instead be offered to the reader for explicit confirmation. The API rechecks the proposed candidate under lock. Staff can verify or revoke mappings through Django admin; use that save path so publication and invalidation checks run. See [normalization and identity matching](../apps/campaign_finance/README.md) for the House and Senate rules and [research execution](../apps/research/README.md) for cycle-scoped collection and history.
 
 ## Finance interpretation
 
