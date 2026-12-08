@@ -37,38 +37,32 @@ function ModalVoteRow({ billId, vote }: { billId: number; vote: VoteListItem }) 
   const yeaPct = total > 0 ? Math.round((vote.yeas / total) * 100) : 0;
   const kind = outcomeKind(vote.result);
   return (
-    <li className={styles.voteRow}>
-      <div className={styles.voteTop}>
-        <div className={styles.voteHeadline}>
-          <span className={styles.votePill}>{formatChamber(vote.chamber)}</span>
-          <span className={styles.votePill} data-outcome={kind}>{vote.result}</span>
-          {vote.question && <span className={styles.voteQuestion}>{vote.question}</span>}
-        </div>
-        <span className={styles.voteMeta}>{dateLabel(vote.vote_date)} · Roll call {vote.roll_number}</span>
-      </div>
-      {total > 0 && (
-        <div className={styles.voteBarRow}>
-          <div className={styles.voteBarTrack} role="img" aria-label={`${vote.yeas} Yea, ${vote.nays} Nay`}>
-            <span className={styles.voteBarYea} style={{ width: `${yeaPct}%` }} />
-            <span className={styles.voteBarNay} style={{ width: `${100 - yeaPct}%` }} />
+    <li>
+      <Link href={`/bills/${billId}?tab=votes`} className={styles.voteRow}>
+        <div className={styles.voteTop}>
+          <div className={styles.voteHeadline}>
+            <span className={styles.votePill}>{formatChamber(vote.chamber)}</span>
+            <span className={styles.votePill} data-outcome={kind}>{vote.result}</span>
+            {vote.question && <span className={styles.voteQuestion}>{vote.question}</span>}
           </div>
-          <span className={styles.voteTally}>
-            <strong className={styles.voteTallyYea}>{vote.yeas} Yea</strong>
-            {" · "}
-            <strong className={styles.voteTallyNay}>{vote.nays} Nay</strong>
+          <span className={styles.voteMeta}>
+            {dateLabel(vote.vote_date)} · Roll call {vote.roll_number} <span aria-hidden="true">↗</span>
           </span>
         </div>
-      )}
-      <div className={styles.voteLinks}>
-        {vote.source_url && (
-          <a href={vote.source_url} target="_blank" rel="noopener noreferrer" className={styles.voteSourceLink}>
-            Official source <span aria-hidden="true">↗</span>
-          </a>
+        {total > 0 && (
+          <div className={styles.voteBarRow}>
+            <div className={styles.voteBarTrack} role="img" aria-label={`${vote.yeas} Yea, ${vote.nays} Nay`}>
+              <span className={styles.voteBarYea} style={{ width: `${yeaPct}%` }} />
+              <span className={styles.voteBarNay} style={{ width: `${100 - yeaPct}%` }} />
+            </div>
+            <span className={styles.voteTally}>
+              <strong className={styles.voteTallyYea}>{vote.yeas} Yea</strong>
+              {" · "}
+              <strong className={styles.voteTallyNay}>{vote.nays} Nay</strong>
+            </span>
+          </div>
         )}
-        <Link href={`/bills/${billId}?tab=votes`} className={styles.voteMemberLink}>
-          See member votes <span aria-hidden="true">↗</span>
-        </Link>
-      </div>
+      </Link>
     </li>
   );
 }
@@ -148,19 +142,16 @@ export default function BillModalDetails({
         {
           count: totalChanges,
           label: hasPolicy ? "Policy changes" : "Bill provisions",
-          subtitle: hasPolicy ? "Cited section breakdown" : "Extracted bill provisions",
           href: `/bills/${billId}?tab=changes`,
         },
         {
           count: financialCount,
           label: "Money & funding",
-          subtitle: financialCount > 0 ? "Credits, grants & spending" : "No funding items listed",
           href: `/bills/${billId}?tab=money`,
         },
         {
           count: definitionCount,
           label: "Key terms",
-          subtitle: definitionCount > 0 ? "Statutory definitions" : "No defined terms listed",
           href: `/bills/${billId}?tab=terms`,
         },
       ]
@@ -172,10 +163,7 @@ export default function BillModalDetails({
 
   return <>
     <section className={styles.modalChanges}>
-      <div className={styles.modalSectionHead}>
-        <h3>What this bill does</h3>
-        {hasBreakdown && <span className={styles.modalSectionNote}>Full breakdown on bill page</span>}
-      </div>
+      <h3>What this bill does</h3>
 
       {!contractId && !hasPolicy ? (
         <p>A detailed breakdown is not available yet.</p>
@@ -197,10 +185,7 @@ export default function BillModalDetails({
                   <span className={styles.modalContentsCount}>{card.count}</span>
                   <span className={styles.modalContentsArrow} aria-hidden="true">↗</span>
                 </span>
-                <span className={styles.modalContentsLabel}>
-                  <strong>{card.label}</strong>
-                  <span>{card.subtitle}</span>
-                </span>
+                <strong className={styles.modalContentsTitle}>{card.label}</strong>
               </Link>
             </li>
           ))}
@@ -210,19 +195,14 @@ export default function BillModalDetails({
 
     {recentVotes.length > 0 ? (
       <section className={styles.modalVotes}>
-        <div className={styles.modalSectionHead}>
-          <h3>Voting record</h3>
-          <Link href={`/bills/${billId}?tab=votes`} className={styles.modalSectionNote}>
-            Full roll call <span aria-hidden="true">↗</span>
-          </Link>
-        </div>
+        <h3>Voting record</h3>
         <ul className={styles.voteList}>
           {recentVotes.map(vote => <ModalVoteRow key={vote.id} billId={billId} vote={vote} />)}
         </ul>
         {hasMoreVotes && (
           <p className={styles.voteMore}>
             <Link href={`/bills/${billId}?tab=votes`}>
-              See all {totalVotes} roll-call votes <span aria-hidden="true">↗</span>
+              See all {totalVotes} votes <span aria-hidden="true">↗</span>
             </Link>
           </p>
         )}

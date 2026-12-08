@@ -85,7 +85,7 @@ it("falls back to fetching count and supports retry when contract readerStats ar
   expect(await screen.findByRole("link", { name: /1\s+Bill provisions/i })).toHaveAttribute("href", "/bills/1876?tab=changes");
 });
 
-it("renders compact civic vote rows with tallies, source links, and overflow count", async () => {
+it("renders compact clickable vote cards with tallies, no external links, and overflow count", async () => {
   const votes = [
     { id: 1, bill: 1876, congress: 119, chamber: "house", session_number: 2, roll_number: 314, vote_date: "2026-09-16", result: "Passed", yeas: 401, nays: 14, question: "On Motion to Suspend the Rules and Pass", source_url: "https://clerk.house.gov/Votes/2026314" },
     { id: 2, bill: 1876, congress: 119, chamber: "senate", session_number: 2, roll_number: 90, vote_date: "2026-09-10", result: "Failed", yeas: 42, nays: 55, question: "On Cloture" },
@@ -95,9 +95,11 @@ it("renders compact civic vote rows with tallies, source links, and overflow cou
   vi.mocked(getVotes).mockResolvedValue({ count: 4, next: null, previous: null, results: votes });
   render(<BillModalDetails billId={1876} />);
   expect(await screen.findByRole("heading", { name: "Voting record" })).toBeVisible();
-  expect(screen.getByText("On Motion to Suspend the Rules and Pass")).toBeVisible();
+  expect(screen.getByRole("link", { name: /House.*Passed.*On Motion to Suspend/i })).toHaveAttribute("href", "/bills/1876?tab=votes");
   expect(screen.getByRole("img", { name: "401 Yea, 14 Nay" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Official source" })).toHaveAttribute("href", "https://clerk.house.gov/Votes/2026314");
-  expect(screen.getByRole("link", { name: "See all 4 roll-call votes" })).toHaveAttribute("href", "/bills/1876?tab=votes");
+  expect(screen.queryByRole("link", { name: /Official source/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Full roll call/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Member votes/i })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "See all 4 votes" })).toHaveAttribute("href", "/bills/1876?tab=votes");
   expect(screen.queryByText(/Roll call 299/)).not.toBeInTheDocument();
 });

@@ -75,7 +75,6 @@ it("shows the generated synopsis and source document when the official summary i
   expect(screen.getByRole("heading", { name: "What this bill does" })).toBeVisible();
   expect(screen.queryByRole("navigation", { name: "Bill version history" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Open full bill page" })).toHaveAttribute("href", "/bills/463");
-  expect(screen.getByRole("link", { name: "Read bill text" })).toHaveAttribute("href", "/documents/511");
 });
 
 it("uses the same saved reader summary as the dashboard card", async () => {

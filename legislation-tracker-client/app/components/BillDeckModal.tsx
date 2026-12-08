@@ -88,7 +88,6 @@ function BillModal({ bill, onClose, fallbackFocus, enhance, feedback }: BillModa
     </>}
     </div>
     <footer className={styles.modalFooter}>
-      {source && <Link href={`/documents/${source.id}`} className={styles.modalFooterLink}>Read bill text <span aria-hidden="true">↗</span></Link>}
       <Link href={`/bills/${bill.id}`} className={styles.modalFooterPrimary}>Open full bill page <span aria-hidden="true">↗</span></Link>
     </footer>
   </StackDialog>;
