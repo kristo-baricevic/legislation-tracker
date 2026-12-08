@@ -156,12 +156,6 @@ def resolve_max_output_tokens(request, schema_name: str) -> int:
     envelope = getattr(request, "request_envelope", None) or {}
     if getattr(request, "output_schema_version", None) == "1.4":
         return envelope["max_output_tokens"]
-    if str(schema_name).startswith("source_first_"):
-        return min(
-            envelope.get("max_output_tokens", 8000),
-            8000,
-            settings.LLM_ENHANCEMENT_MAX_OUTPUT_TOKENS,
-        )
     return min(
         envelope.get("max_output_tokens", settings.LLM_ENHANCEMENT_MAX_OUTPUT_TOKENS),
         settings.LLM_ENHANCEMENT_MAX_OUTPUT_TOKENS,
@@ -195,102 +189,6 @@ def ensure_citation_repair_fits(payload, request=None) -> None:
             - 1024,
         )
     ensure_request_fits(envelope, max_bytes=max_bytes)
-
-
-def prepare_source_first(stage: str, source_first_payload) -> tuple[str, Any]:
-    from ..source_first_prompts import PROVISION_INSTRUCTIONS, SYNOPSIS_INSTRUCTIONS
-    from ..source_first_prompts import REPAIR_INSTRUCTIONS as REPAIR
-    from ..source_first_transport import prepare_transport
-
-    instructions = {
-        "generation": PROVISION_INSTRUCTIONS,
-        "repair": REPAIR,
-        "synopsis": SYNOPSIS_INSTRUCTIONS,
-    }[stage]
-    transport = prepare_transport(stage, source_first_payload)
-    return instructions, transport
-
-
-def ensure_source_first_fits(instructions, payload, schema) -> None:
-    envelope = {"input": payload, "instructions": instructions, "schema": schema}
-    max_bytes = min(
-        120000,
-        100000,
-        settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES,
-        settings.LLM_ENHANCEMENT_MAX_ESTIMATED_INPUT_TOKENS,
-    )
-    ensure_request_fits(envelope, max_bytes=max_bytes)
-
-
-def decode_source_first_output(transport, result: ProviderResult) -> ProviderResult:
-    from jsonschema import ValidationError
-
-    try:
-        return replace(result, output=transport.decode(result.output))
-    except (ValidationError, KeyError, TypeError, RecursionError) as error:
-        fields = {
-            "provisions",
-            "unit_id",
-            "status",
-            "summary",
-            "details",
-            "claims",
-            "unresolved_reason",
-            "actor",
-            "action",
-            "modality",
-            "money",
-            "conditions",
-            "exceptions",
-            "evidence_ids",
-            "amount",
-            "currency",
-            "measure",
-            "comparator",
-            "purpose",
-            "period",
-            "base",
-            "operator",
-            "children",
-            "text",
-            "condition_id",
-            "source_item_ids",
-            "explanations",
-            "unresolved_items",
-            "item_id",
-            "reason",
-            "explanation_ids",
-            "financial_patches",
-            "claim_index",
-        }
-        path = "/".join(
-            str(part) if type(part) is int or part in fields else "unknown"
-            for part in getattr(error, "absolute_path", ())
-        )
-        validator = getattr(error, "validator", None)
-        rule = (
-            validator
-            if isinstance(validator, str)
-            else (
-                str(error)
-                if str(error)
-                in {
-                    "unrelated_source_item",
-                    "source_item_assignment",
-                    "condition_depth",
-                    "invalid_evidence_ids",
-                }
-                else "decode"
-            )
-        )
-        raise ProviderError(
-            "invalid_output",
-            validation_code="source_first_wire_schema",
-            validation_detail={"rule": rule, "path": path[:256]},
-            usage=result.usage,
-            response_id=result.response_id,
-            resolved_model=result.resolved_model,
-        ) from None
 
 
 def apply_derived_source_refs(result: ProviderResult) -> ProviderResult:

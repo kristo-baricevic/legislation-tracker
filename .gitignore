@@ -2,4 +2,6 @@
 Untitled
 celerybeat-schedule.db
 .env.docker
+.env.production
+backups/
 scripts/__pycache__/

@@ -93,6 +93,8 @@ describe("unified reader", () => {
       return <ReaderIdentityProvider value={identity}><LegacyReaderChanges>Original</LegacyReaderChanges></ReaderIdentityProvider>;
     }
     render(<AiGlossaryProvider><Policies /></AiGlossaryProvider>);
+    expect(screen.getAllByRole('list', { name: 'Bill policy changes' })).toHaveLength(1);
+    expect(document.querySelectorAll('ul[aria-label="Bill policy changes"]')).toHaveLength(1);
     expect(screen.getAllByRole('heading')).toHaveLength(6);
     expect(screen.getByRole('button', { name: 'Prev' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));

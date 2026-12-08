@@ -23,13 +23,38 @@ from apps.legislation.tests.test_large_bill_planning_regression import (
 )
 
 
+def _confirm_api(client, bill, enhancement_id=None):
+    from apps.legislation.models import BillEnhancementAttempt
+
+    url = f"/api/bills/{bill.pk}/enhancements/"
+    estimate = client.get(url + "estimate/")
+    assert estimate.status_code == 200, estimate.data
+    assert estimate.data["can_enhance"], estimate.data
+    body = {
+        key: estimate.data[key]
+        for key in ("source_fingerprint", "request_fingerprint", "credential_revision")
+    }
+    if "rerun_after" in estimate.data:
+        body["rerun_after"] = estimate.data["rerun_after"]
+    response = client.post(
+        url if enhancement_id is None else f"{url}{enhancement_id}/retry/",
+        body,
+        format="json",
+    )
+    assert response.status_code == 202, response.data
+    return (
+        BillEnhancementAttempt.objects.filter(enhancement_id=response.data["id"])
+        .order_by("-sequence")
+        .first()
+    )
+
+
 @pytest.mark.django_db
 def test_normal_bill_with_text_does_not_require_an_nlp_contract(
-    source_bill, enhancement_settings, enhancement_owner, settings
+    source_bill, enhancement_settings, enhancement_owner
 ):
     from apps.legislation.enhancements.source_packet import build_enhancement_preflight
 
-    settings.LLM_CLAIM_READER_ENABLED = True
     with enhancement_settings:
         p = build_enhancement_preflight(source_bill)
         assert p.source_manifest["execution_settings"]["claim_contract"] == "claims-1"
@@ -92,7 +117,6 @@ def test_long_document_from_official_format_to_cited_whole_bill_summary(
     from apps.legislation.enhancements.schema import validate_enhancement_output
     from apps.legislation.enhancements.source_packet import build_document_preflight
 
-    settings.LLM_CLAIM_READER_ENABLED = True
     # Every office has its own duty. Repeated phrasing must not erase a section.
     sections = []
     for office in range(1, 251):
@@ -400,10 +424,9 @@ def test_confirm_partial_retry_and_read_shared_publication(
     from apps.legislation.enhancements.serializers import enhancement_payload
     from apps.legislation.enhancements.shared import shared_enhancement
     from apps.legislation.tasks import run_bill_enhancement_attempt
-    from apps.legislation.tests.test_large_bill_staged_flow import _confirmation
     from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
 
-    settings.LLM_CLAIM_READER_ENABLED = True
+    _confirmation = _confirm_api
     settings.LLM_READER_CALLS_PER_DELIVERY = 100
     monkeypatch.setattr(
         "apps.legislation.tasks.dispatch_bill_enhancement_attempts.delay", lambda: None
@@ -533,10 +556,9 @@ def test_invalid_partial_gets_an_executable_full_retry(
 
     from apps.legislation.models import BillEnhancement
     from apps.legislation.tasks import run_bill_enhancement_attempt
-    from apps.legislation.tests.test_large_bill_staged_flow import _confirmation
     from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
 
-    settings.LLM_CLAIM_READER_ENABLED = True
+    _confirmation = _confirm_api
     settings.LLM_READER_CALLS_PER_DELIVERY = 100
     monkeypatch.setattr("apps.legislation.tasks.dispatch_bill_enhancement_attempts.delay", lambda: None)
     monkeypatch.setattr("apps.legislation.tasks.get_provider", lambda *_: OfflineModel())
@@ -588,27 +610,22 @@ def test_split_repair_audit_preserves_verified_owner():
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("confirmed", [True, False])
-def test_worker_keeps_confirmed_reader_mode_after_flag_change(
-    source_bill, enhancement_owner, enhancement_settings, settings, confirmed
+def test_worker_resumes_paused_claims_attempt(
+    source_bill, enhancement_owner, enhancement_settings
 ):
+    from rest_framework.test import APIClient
+
     from apps.legislation.tasks import _worker_preflight
     from apps.legislation.tests.test_enhancement_tasks import _pending_attempt
     from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
 
     install_reader(source_bill, count=0)
     with enhancement_settings:
-        settings.LLM_CLAIM_READER_ENABLED = confirmed
         attempt = _pending_attempt(enhancement_owner, source_bill)
-        settings.LLM_CLAIM_READER_ENABLED = not confirmed
         plan, _, failure = _worker_preflight(attempt)
         assert failure is None
         assert plan.request_fingerprint == attempt.enhancement.request_fingerprint
         assert _worker_preflight(attempt, cached_preflight=plan)[2] is None
-
-        from rest_framework.test import APIClient
-
-        from apps.legislation.tests.test_large_bill_staged_flow import _confirmation
 
         attempt.status = "paused"
         attempt.save(update_fields=["status"])
@@ -616,7 +633,7 @@ def test_worker_keeps_confirmed_reader_mode_after_flag_change(
         attempt.enhancement.save(update_fields=["status"])
         client = APIClient()
         client.force_authenticate(enhancement_owner)
-        resumed = _confirmation(client, source_bill, attempt.enhancement_id)
+        resumed = _confirm_api(client, source_bill, attempt.enhancement_id)
         assert resumed.sequence == attempt.sequence + 1
         assert _worker_preflight(resumed)[2] is None
 
@@ -630,7 +647,6 @@ def test_dashboard_and_bill_select_same_verified_reference_upgrade(
     from apps.legislation.tests.test_enhancement_tasks import _pending_attempt
     from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
 
-    settings.LLM_CLAIM_READER_ENABLED = True
     install_reader(source_bill, count=0)
     from apps.legislation.tasks import _worker_preflight
 

@@ -46,7 +46,7 @@ def _expanded_result(enhancement: BillEnhancement, *, preview_only=False):
     if enhancement.result_json is None:
         return None
     raw = enhancement.result_json
-    if preview_only and raw.get("schema_version") != "2.0-source-first":
+    if preview_only:
         result = {
             key: copy.deepcopy(raw[key])
             for key in ("schema_version", "summary", "overview")
@@ -54,8 +54,6 @@ def _expanded_result(enhancement: BillEnhancement, *, preview_only=False):
         }
     else:
         result = copy.deepcopy(raw)
-    if result.get("schema_version") == "2.0-source-first":
-        return result
     sources = {
         source["source_ref"]: source for source in enhancement.source_snapshot_json
     }

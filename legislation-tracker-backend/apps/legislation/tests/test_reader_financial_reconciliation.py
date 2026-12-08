@@ -3,13 +3,11 @@
 import copy
 import hashlib
 from dataclasses import replace
-from types import SimpleNamespace
 
 import pytest
 from jsonschema import ValidationError
 
 from apps.legislation.enhancements.providers.base import ProviderResult, ProviderUsage
-from apps.legislation.enhancements.reader_batches import execute_reader_batches
 from apps.legislation.enhancements.reader_citations import (
     READER_ID_SCHEMA,
     citation_passages,
@@ -190,42 +188,6 @@ class FinancialProvider(Provider):
         )
 
 
-@pytest.mark.parametrize("long_source", [False, True])
-def test_execution_recovers_financial_inventory_before_reconciliation_and_summary(
-    settings, long_source
-):
-    plan, original = _financial_plan(settings, long_source=long_source)
-    provider = FinancialProvider(long_source=long_source)
-    result = execute_reader_batches(plan, provider, "", lambda *_: None)
-    review = result.output["source_review"]
-    assert original["financial_items"] == []
-    assert len(review["financial_items"]) == 1
-    metadata = review["dependency_review"]
-    assert "financial_items:0" in metadata["base_items"]
-    assert any(
-        "financial_items:0" in receipt["descriptor"]["item_ids"]
-        for receipt in metadata["pages"]
-    )
-    final_text = review["financial_items"][0]["text"]
-    assert any(
-        finding["text"] == final_text
-        for summary in provider.summaries
-        for finding in summary
-    )
-    if long_source:
-        assert len(final_text) > 1600
-        owner = next(s for s in plan.source_snapshot if s.get("discovery_source"))
-        assert final_text == owner["quoted_text"]
-        assert len(review["financial_items"][0]["source_quotes"]) > 24
-        assert all(
-            request.request_envelope["max_output_tokens"] <= 24_000
-            for request in provider.requests
-        )
-    else:
-        assert "providing emergency care" in final_text
-    validate_source_review(review, plan.source_snapshot)
-
-
 def test_final_validation_keeps_financial_targets_outside_discovery_sources(settings):
     plan, review = _financial_plan(settings, long_source=True, source_lines=80)
     assert all(
@@ -336,42 +298,3 @@ def test_long_source_row_retains_verified_provenance_when_citations_grow(setting
     result["financial_items"][0]["label"] = "x" * 81
     with pytest.raises(ValidationError):
         validate_source_review(result, plan.source_snapshot)
-
-
-def test_cached_summary_without_receipts_reconstructs_financial_inventory(
-    settings, monkeypatch
-):
-    plan, review = _financial_plan(settings)
-    for source in plan.source_snapshot:
-        source.pop("deferred_context_source_refs", None)
-        source.pop("deferred_context_quote_ids", None)
-    plan.source_manifest["budget"]["dependency_call_reserve"] = 0
-    summary = [
-        {
-            "text": "Qualifying public hospitals may apply for grants.",
-            "source_quotes": copy.deepcopy(
-                review["policy_changes"][0]["source_quotes"]
-            ),
-        }
-    ]
-
-    class SavedSummaryPlan:
-        def __init__(self, *_):
-            pass
-
-        def initialize(self, initial):
-            return [(index, request, "saved-main") for index, request in initial]
-
-        def saved_result(self, _):
-            return {"summary": summary}
-
-    monkeypatch.setattr(
-        "apps.legislation.enhancements.reader_work.ReaderWorkPlan", SavedSummaryPlan
-    )
-    provider = SimpleNamespace(
-        durable=True, attempt=None, run_token="run", progress=lambda: {}
-    )
-    result = execute_reader_batches(plan, provider, "", lambda *_: None)
-    assert result.output["summary"] == summary
-    assert len(result.output["source_review"]["financial_items"]) == 1
-    validate_source_review(result.output["source_review"], plan.source_snapshot)

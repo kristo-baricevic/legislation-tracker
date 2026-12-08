@@ -12,95 +12,6 @@ from .test_enhancement_service import (
 
 
 @pytest.mark.django_db
-def test_source_first_xml_outage_and_changed_section_ids(source_bill, monkeypatch):
-    from apps.legislation.enhancements import shared, xml_sections
-    from apps.legislation.enhancements.source_graph import document_fingerprint
-    from apps.legislation.enhancements.source_packet import PreflightUnavailable
-    from apps.legislation.models import BillEnhancement, BillProcessingCache
-
-    doc = source_bill.documents.get()
-    from unittest.mock import Mock
-
-    doc.object_storage_key = "source.xml"
-    doc.content_hash = "a" * 64
-    doc.save()
-    section = ("section-A", 0, 10, "Sec. 1", "Heading")
-    sections = (section,)
-    saved = BillEnhancement.objects.create(
-        bill=source_bill,
-        status="succeeded",
-        result_json={},
-        output_schema_version="2.0-source-first",
-        result_completeness="complete",
-        source_manifest_json={
-            "document_id": doc.pk,
-            "document_version_label": doc.version_label,
-            "document_content_hash": doc.reader_text_hash,
-            "source_kind": "pinned_passages",
-        },
-        source_fingerprint=document_fingerprint(
-            str(doc.pk), doc.version_label, doc.reader_text_hash, sections
-        ),
-    )
-
-    def outage(*args):
-        raise PreflightUnavailable("temporarily unavailable")
-
-    monkeypatch.setattr(xml_sections, "stored_xml_sections", outage)
-    assert not shared._reader_result_valid(saved)
-    assert not BillProcessingCache.objects.filter(kind="reader-validation").exists()
-    read = Mock(return_value=sections)
-    monkeypatch.setattr(xml_sections, "stored_xml_sections", read)
-    monkeypatch.setattr(shared, "_source_first_result_valid", lambda *args: True)
-    assert shared.shared_enhancement(source_bill).pk == saved.pk
-    assert shared._reader_result_valid(saved)
-    read.assert_called_once()
-    doc.content_hash = "b" * 64
-    doc.save()
-    read.return_value = (("section-B", *section[1:]),)
-    assert shared.shared_enhancement(source_bill) is None
-    assert not shared._reader_result_valid(saved)
-
-
-@pytest.mark.django_db
-def test_pending_source_first_poll_reuses_xml_alignment(
-    source_bill, enhancement_owner, monkeypatch
-):
-    from unittest.mock import Mock
-
-    from apps.legislation.enhancements import xml_sections
-    from apps.legislation.enhancements.source_graph import document_fingerprint
-    from apps.legislation.models import BillEnhancement
-
-    doc = source_bill.documents.get()
-    doc.content_hash, doc.object_storage_key = "c" * 64, "poll.xml"
-    doc.save()
-    sections = (("id", 0, 10, "Sec. 1", "Heading"),)
-    read = Mock(return_value=sections)
-    monkeypatch.setattr(xml_sections, "stored_xml_sections", read)
-    saved = BillEnhancement.objects.create(
-        user=enhancement_owner,
-        bill=source_bill,
-        status="pending",
-        output_schema_version="2.0-source-first",
-        source_manifest_json={
-            "document_id": doc.pk,
-            "document_version_label": doc.version_label,
-            "source_kind": "pinned_passages",
-        },
-        source_fingerprint=document_fingerprint(
-            str(doc.pk), doc.version_label, doc.reader_text_hash, sections
-        ),
-    )
-    client = APIClient()
-    client.force_authenticate(enhancement_owner)
-    for route in ("latest", saved.pk, "latest"):
-        response = client.get(f"/api/bills/{source_bill.pk}/enhancements/{route}/")
-        assert response.status_code == 200 and response.data["source_compatible"]
-    read.assert_called_once()
-
-
-@pytest.mark.django_db
 @pytest.mark.parametrize("switch_model", [False, True])
 def test_large_html_result_is_visible_and_reused_without_an_nlp_contract(
     enhancement_owner, enhancement_settings, source_bill, switch_model
@@ -497,17 +408,23 @@ def test_shared_result_needs_no_key_and_hides_payer_history(
         first = create_enhancement_attempt(
             user=enhancement_owner, bill=source_bill, confirmed=confirmation
         )
+        from apps.legislation.enhancements.reader_batches import execute_reader_batches
+        from apps.legislation.enhancements.source_packet import (
+            build_enhancement_preflight,
+        )
+
+        from .test_product_claim_reader import OfflineModel
+
         saved = first.enhancement
         saved.status = "succeeded"
-        saved.result_json = {
-            "schema_version": saved.output_schema_version,
-            "overview": [],
-            "key_impacts": [],
-            "obligations": [],
-            "funding_and_timing": [],
-            "uncertain_language": [],
-            "glossary": [],
-        }
+        saved.result_completeness = "complete"
+        saved.published_attempt = first.attempt
+        saved.result_json = execute_reader_batches(
+            build_enhancement_preflight(source_bill),
+            OfflineModel(),
+            "test",
+            lambda *_: None,
+        ).output
         saved.save()
         second = create_enhancement_attempt(
             user=other, bill=source_bill, confirmed=confirmation
@@ -516,7 +433,7 @@ def test_shared_result_needs_no_key_and_hides_payer_history(
         estimate = client.get(f"/api/bills/{source_bill.pk}/enhancements/estimate/")
     assert not second.created
     assert response.status_code == 200
-    assert response.data["result"] == saved.result_json
+    assert response.data["result"]["summary"][0]["text"] == saved.result_json["summary"][0]["text"]
     assert response.data["attempts"] == []
     assert response.data["latest_attempt"] is None
     assert "credential_revision" not in str(response.data)
@@ -527,8 +444,10 @@ def test_shared_result_needs_no_key_and_hides_payer_history(
     saved.refresh_from_db()
     assert saved.user_id is None
     assert (
-        client.get(f"/api/bills/{source_bill.pk}/enhancements/latest/").data["result"]
-        == saved.result_json
+        client.get(f"/api/bills/{source_bill.pk}/enhancements/latest/").data["result"][
+            "summary"
+        ][0]["text"]
+        == saved.result_json["summary"][0]["text"]
     )
 
 
@@ -674,3 +593,66 @@ def test_old_cache_rechecks_financial_qualifiers(
         pk=previous, kind="reader-validation", result_json={"valid": not valid}
     )
     assert _reader_result_valid(saved) is valid
+
+
+@pytest.mark.django_db
+def test_newer_partial_claim_reader_beats_older_legacy_none_completeness(
+    source_bill, enhancement_owner, enhancement_settings, settings
+):
+    from datetime import timedelta
+
+    from apps.accounts.dashboard_bill_cards import add_card_summaries
+    from apps.legislation.enhancements import claim_execution as ce
+    from apps.legislation.enhancements.shared import shared_enhancement
+    from apps.legislation.models import BillEnhancement
+    from apps.legislation.tasks import _worker_preflight
+    from apps.legislation.tests.test_enhancement_tasks import _pending_attempt
+    from apps.legislation.tests.test_product_claim_reader import OfflineModel, run
+    from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
+
+    install_reader(source_bill, count=0)
+    doc = source_bill.documents.get()
+    doc.extracted_text = (
+        "(a) Schools must file reports.\n(b) Cities must publish budgets."
+    )
+    doc.save()
+    with enhancement_settings:
+        attempt = _pending_attempt(enhancement_owner, source_bill)
+        plan, _, failure = _worker_preflight(attempt)
+        assert failure is None
+
+    legacy = BillEnhancement.objects.create(
+        bill=source_bill,
+        user=enhancement_owner,
+        status="succeeded",
+        result_completeness="none",
+        prompt_version="reader-6-brief-wire",
+        output_schema_version="1.4",
+        source_fingerprint="legacy-fingerprint",
+        source_manifest_json={
+            "document_id": doc.pk,
+            "document_content_hash": doc.reader_text_hash,
+            "contract_id": plan.source_manifest["contract_id"],
+            "contract_hash": plan.source_manifest["contract_hash"],
+        },
+        source_snapshot_json=[],
+        result_json={"schema_version": "1.4", "summary": [], "explanations": []},
+    )
+    BillEnhancement.objects.filter(pk=legacy.pk).update(
+        created_at=attempt.enhancement.created_at - timedelta(days=20)
+    )
+
+    partial_result = run(plan, OfflineModel("src_0001:p0001.2"))
+    newer = attempt.enhancement
+    newer.source_snapshot_json = plan.source_snapshot
+    newer.result_json = partial_result
+    newer.status = "succeeded"
+    newer.result_completeness = "partial"
+    newer.published_attempt = attempt
+    newer.save()
+
+    assert shared_enhancement(source_bill).pk == newer.pk
+    card = add_card_summaries([{"bill": {"id": source_bill.pk}}])[0]["bill"]
+    assert card["enhancement_id"] == newer.pk
+    assert card["card_summary"] == partial_result["summary"][0]["text"]
+    assert ce.VERSION == "claims-1"

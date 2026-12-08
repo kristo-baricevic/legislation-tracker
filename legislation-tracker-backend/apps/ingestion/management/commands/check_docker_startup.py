@@ -18,7 +18,9 @@ class Command(BaseCommand):
         ]
         if missing:
             raise CommandError("Missing required configuration: " + ", ".join(missing))
-        errors = llm_feature_configuration_errors(production=False)
+        errors = llm_feature_configuration_errors(
+            production=getattr(settings, "LLM_ENHANCEMENT_PRODUCTION_SECURITY_REQUIRED", False)
+        )
         if errors:
             raise CommandError("Enhancement configuration: " + ", ".join(errors))
         if not settings.LLM_ENHANCEMENTS_ENABLED:
@@ -26,20 +28,32 @@ class Command(BaseCommand):
                 "Enhancements explicitly disabled; restore the original encryption keys to enable them."
             )
         if options["initialize_storage"]:
-            import boto3
-            from botocore.exceptions import ClientError
+            import time
 
-            storage = boto3.client(
-                "s3",
-                endpoint_url=settings.AWS_S3_ENDPOINT_URL,
-                aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-                aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-            )
+            import boto3
+            from botocore.exceptions import BotoCoreError, ClientError
+
+            client_kwargs = {
+                "aws_access_key_id": settings.AWS_ACCESS_KEY_ID,
+                "aws_secret_access_key": settings.AWS_SECRET_ACCESS_KEY,
+            }
+            if getattr(settings, "AWS_S3_ENDPOINT_URL", None):
+                client_kwargs["endpoint_url"] = settings.AWS_S3_ENDPOINT_URL
+            if getattr(settings, "AWS_S3_REGION_NAME", None):
+                client_kwargs["region_name"] = settings.AWS_S3_REGION_NAME
+            storage = boto3.client("s3", **client_kwargs)
             bucket = settings.AWS_STORAGE_BUCKET_NAME
-            try:
-                storage.head_bucket(Bucket=bucket)
-            except ClientError as exc:
-                if exc.response["Error"]["Code"] not in ("404", "NoSuchBucket"):
-                    raise CommandError("Document storage is not accessible") from exc
-                storage.create_bucket(Bucket=bucket)
+            for attempt in range(5):
+                try:
+                    storage.head_bucket(Bucket=bucket)
+                    break
+                except ClientError as exc:
+                    if exc.response["Error"]["Code"] not in ("404", "NoSuchBucket"):
+                        raise CommandError("Document storage is not accessible") from exc
+                    storage.create_bucket(Bucket=bucket)
+                    break
+                except BotoCoreError as exc:
+                    if attempt == 4:
+                        raise CommandError("Document storage is not reachable") from exc
+                    time.sleep(2)
         self.stdout.write(self.style.SUCCESS("Docker configuration ready."))

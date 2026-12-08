@@ -6,34 +6,13 @@ import DismissRecommendation from "./DismissRecommendation";
 import React from "react";
 import { ApiError, capturePersonalizedScope, isPersonalizedScopeCurrent, trackBill, untrackBill, getMyTracking, type BillListItem } from "@/lib/api";
 import { dashboardValue } from "@/lib/dashboard-cache";
-import RepresentativeAvatarBadge from "./RepresentativeAvatarBadge";
-import TopicPill from "./TopicPill";
-import { getBillRecommendations, recommendationFilterQuery, type RecommendationFilters, type BillRecommendationReason } from "@/lib/recommendations";
+import { getBillRecommendations, recommendationFilterQuery, type RecommendationFilters } from "@/lib/recommendations";
 import { useRecommendations } from "./useRecommendations";
 import { RecommendationState } from "./RecommendationState";
 import DashboardBillReader from "./DashboardBillReader";
 import BillCard from "./BillCard";
 import styles from "./recommendations.module.css";
 
-
-function ReasonBadges({ reasons, topic }: { reasons: BillRecommendationReason[]; topic?: BillListItem["topics"][number] }) {
-  const badges = new Map<string, { label: string; id: number; isTopic: boolean; notes: Set<string> }>();
-  for (const reason of reasons) {
-    const isTopic = reason.kind === "followed_topic" || reason.kind === "followed_bill_topic";
-    const key = isTopic ? `topic:${reason.topic_id}` : `representative:${reason.representative_id}`;
-    const plainName = reason.name.replace(/^(Rep\.|Sen\.|Del\.|Resident Commissioner)\s*/i, "").replace(/\s*\[[^\]]*\]\s*$/, "");
-    const label = isTopic ? reason.name : plainName.includes(",") ? `${plainName.split(",").slice(1).join(",").trim()} ${plainName.split(",")[0].trim()}` : plainName;
-    const badge = badges.get(key) ?? { label, isTopic, id: isTopic ? reason.topic_id : reason.representative_id, notes: new Set<string>() };
-    if (reason.kind === "followed_bill_sponsor") badge.notes.add(`Introduced this bill and ${reason.seed_bill_number} (Congress ${reason.seed_session}), a bill you follow`);
-    else if (!isTopic) badge.notes.add(`${reason.relation === "cosponsor" ? "Cosponsored" : "Introduced"} this bill · You follow this representative`);
-    badges.set(key, badge);
-  }
-  return <div className={styles.contextBadges}>
-    {topic && !badges.has(`topic:${topic.topic_id}`) && <TopicPill id={topic.topic_id} name={topic.name} />}
-    <ul className={styles.reasonBadges} aria-label="Why recommended">{[...badges].map(([key, badge]) => <li key={key}>
-    {badge.isTopic ? <TopicPill id={badge.id} name={badge.label} /> : <RepresentativeAvatarBadge id={badge.id} name={badge.label} notes={[...badge.notes]} />}
-  </li>)}</ul></div>;
-}
 export default function BillRecommendations({ onOpenBill, onDismissBill, filters }: { onOpenBill: (bill: BillListItem) => boolean | void; onDismissBill?: () => void; filters?: RecommendationFilters }) {
   const filterQuery = recommendationFilterQuery(filters);
   const load = React.useCallback((options: Parameters<typeof getBillRecommendations>[1]) => getBillRecommendations({ filters: Object.fromEntries(new URLSearchParams(filterQuery)) }, options), [filterQuery]);
@@ -109,7 +88,6 @@ export default function BillRecommendations({ onOpenBill, onDismissBill, filters
         <DashboardBillReader key={item.bill.id} bill={item.bill}>{(summary, enhance, feedback, currentBill) =>
           <BillCard bill={currentBill} onOpenLink={() => onOpenBill(currentBill)} summary={summary} feedback={feedback}
             titleAction={<DismissRecommendation kind="bill" id={item.bill.id} name={item.bill.bill_number} scope={state.scope} onDismiss={state.dismiss} />}
-            context={<ReasonBadges reasons={item.reasons} topic={item.bill.topics[0]} />}
             footer={<div className="bill-card-actions"><RecommendationFollowButton key={state.scope?.sessionGeneration} label={`${followed.has(item.bill.id) ? "Unfollow" : "Follow"} bill ${item.bill.bill_number} / ${item.bill.session}`} followed={followed.has(item.bill.id)} onToggle={() => follow(item.bill.id)}>{followed.has(item.bill.id) ? "Unfollow" : "Follow bill"}</RecommendationFollowButton>{enhance}</div>} />
         }</DashboardBillReader>)}</div>
       {Boolean(state.data.unsupported_follow_types.length) && <p className={styles.note}>The General legislation fallback topic is excluded because it does not describe a specific subject.</p>}

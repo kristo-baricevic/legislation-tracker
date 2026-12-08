@@ -7,9 +7,8 @@ from apps.legislation.tests.test_reader_enhancement_pipeline import install_read
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("source_first", [False, True])
 def test_large_html_without_nlp_contract_never_falls_back_to_selective_legacy_summary(
-    source_bill, enhancement_settings, source_first
+    source_bill, enhancement_settings
 ):
     doc = source_bill.documents.get()
     doc.content_type = "text/html"
@@ -26,7 +25,6 @@ def test_large_html_without_nlp_contract_never_falls_back_to_selective_legacy_su
     with (
         enhancement_settings,
         override_settings(
-            LLM_SOURCE_FIRST_ENABLED=source_first,
             LLM_ENHANCEMENT_MAX_ESTIMATED_INPUT_TOKENS=50000,
             LLM_READER_MAX_CALLS=0,
         ),
@@ -71,7 +69,7 @@ def test_large_xml_without_contract_routes_to_complete_review(
     )
     with (
         enhancement_settings,
-        override_settings(LLM_SOURCE_FIRST_ENABLED=True, LLM_READER_MAX_CALLS=0),
+        override_settings(LLM_READER_MAX_CALLS=0),
     ):
         plan = build_enhancement_preflight(source_bill)
         assert plan.source_manifest["source_kind"] == "xml_full_review"
@@ -650,84 +648,6 @@ def test_large_bill_uses_source_sized_confirmed_budget_not_fixed_call_count(
     scans = [s for s in p.source_snapshot if s.get("discovery_source")]
     assert "".join(s["quoted_text"] for s in scans) == doc.extracted_text
     assert all(len(r.request_bytes) <= 100000 for r in p.reader_batches)
-    from apps.legislation.enhancements.providers.base import (
-        ProviderResult,
-        ProviderUsage,
-    )
-    from apps.legislation.enhancements.reader_batches import execute_reader_batches
-    from apps.legislation.enhancements.reader_citations import citation_passages
-
-    calls = []
-
-    class Provider:
-        def enhance_bill(self, *, request, **kwargs):
-            calls.append(request)
-            if request.request_envelope.get("source_review"):
-                source = request.source_snapshot[0]
-                # Bill 460: a correction still missed coverage in the last chunk.
-                if (
-                    source["source_ref"] == scans[-1]["source_ref"]
-                    and "review_quote_ids" not in source
-                ):
-                    from apps.legislation.enhancements.providers.base import (
-                        ProviderError,
-                    )
-
-                    raise ProviderError(
-                        "invalid_output", validation_code="reader_coverage_incomplete"
-                    )
-                quotes = [
-                    {"source_ref": source["source_ref"], "quote_id": p["quote_id"]}
-                    for p in citation_passages(source)
-                    if p["quote_id"]
-                    and (
-                        "review_quote_ids" not in source
-                        or p["quote_id"] in source["review_quote_ids"]
-                    )
-                ]
-                output = {
-                    "financial_items": [],
-                    "additional_changes": [],
-                    "money_checks": {},
-                    "policy_changes": [
-                        {
-                            "title": "Report school results",
-                            "text": "Schools must report their program results.",
-                            "source_quotes": quotes,
-                        }
-                    ],
-                    "policy_checks": {
-                        q["source_ref"] + ":" + q["quote_id"]: "explained"
-                        for q in quotes
-                    },
-                }
-            else:
-                wire = request.request_envelope["source_packet"]["sources"][0]
-                output = {
-                    "schema_version": "1.4",
-                    "explanations": [],
-                    "summary": [
-                        {
-                            "text": "Schools must report how their programs perform.",
-                            "source_quotes": [
-                                {
-                                    "source_ref": wire["source_ref"],
-                                    "quote_id": wire["citation_passages"][0][
-                                        "quote_id"
-                                    ],
-                                }
-                            ],
-                        }
-                    ],
-                }
-            return ProviderResult(output, ProviderUsage(10, 5, 15), "test", "test")
-
-    with enhancement_settings:
-        result = execute_reader_batches(p, Provider(), "offline", lambda *args: None)
-    assert len(result.output["source_review"]["reviewed_sources"]) == 90
-    assert result.output["summary"]
-    assert all(len(request.request_bytes) <= 100000 for request in calls)
-    assert len(calls) <= p.source_manifest["budget"]["maximum_calls"]
 
 
 @pytest.mark.django_db

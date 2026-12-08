@@ -995,9 +995,78 @@ describe("BillEnhancementPanel", () => {
     expect(await screen.findByText("Active reader: 9")).toBeVisible();
     await user.click(screen.getByText("Enhancement history"));
     await user.click(screen.getByRole("button", { name: /view enhancement from Aug 19, 2026/i }));
-    expect(await screen.findByText("An older source-specific result remains readable.")).toBeVisible();
+    expect(await screen.findByText("Active reader: 4")).toBeVisible();
     expect(getBillEnhancement).toHaveBeenCalledWith(10, 4);
-    expect(screen.getByText("Active reader: 9")).toBeVisible();
+    expect(screen.getByText(/Viewing #4/i)).toBeVisible();
+
+    await user.click(screen.getAllByRole("button", { name: /return to latest/i })[0]);
+    expect(await screen.findByText("Active reader: 9")).toBeVisible();
+  });
+
+  it("switches active enhancement to a claims-1 history item and shows a compact notice for invalid rows", async () => {
+    const user = userEvent.setup();
+    const latestRow = enhancementPayload({
+      id: 22,
+      created_at: "2026-12-07T12:00:00Z",
+      output_schema_version: "1.4",
+      result_completeness: "complete",
+    });
+    const claimRow = enhancementPayload({
+      id: 21,
+      created_at: "2026-12-06T12:00:00Z",
+      output_schema_version: "1.4",
+      result_completeness: "partial",
+      result: undefined,
+    });
+    const invalidRow = enhancementPayload({
+      id: 20,
+      created_at: "2026-11-10T12:00:00Z",
+      output_schema_version: "1.4",
+      result_completeness: "none",
+      result: undefined,
+    });
+    const claimDetail = enhancementPayload({
+      ...claimRow,
+      source_compatible: true,
+      result: {
+        schema_version: "1.4",
+        claim_contract: "claims-1",
+        identity: { document_id: 1, document_content_hash: "d", contract_id: 2, contract_hash: "c" },
+        summary: [{ text: "Expands timber credits.", cited_sources: [] }],
+        explanations: [],
+        coverage_gaps: [{ cited_sources: [] }],
+        source_review: {
+          reviewed_sources: ["src_0001"],
+          policy_changes: [{ title: "Timber tax credit", text: "Builders can claim $85 per metric ton.", cited_sources: [] }],
+          financial_items: [{ label: "Tax credit", amount_display: "$85", text: "$85 per metric ton stored.", fiscal_years: [], cited_sources: [] }],
+          additional_changes: [],
+        },
+      },
+    });
+    const invalidDetail = enhancementPayload({ ...invalidRow, result: null });
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, user: { is_superuser: true, email: "person@example.com" } });
+    vi.mocked(getLatestBillEnhancement).mockResolvedValue(latestRow);
+    vi.mocked(getBillEnhancements).mockResolvedValue({
+      count: 3,
+      next: null,
+      previous: null,
+      results: [latestRow, claimRow, invalidRow],
+    });
+    vi.mocked(getBillEnhancement)
+      .mockResolvedValueOnce(claimDetail)
+      .mockResolvedValueOnce(invalidDetail);
+
+    render(<AiGlossaryProvider><ActiveReader /><BillEnhancementPanel billId={10} jurisdiction="federal" /></AiGlossaryProvider>);
+    expect(await screen.findByText("Active reader: 22")).toBeVisible();
+    await user.click(await screen.findByText("Enhancement history"));
+
+    await user.click(screen.getByRole("button", { name: /view enhancement from Dec 6, 2026/i }));
+    expect(await screen.findByText("Active reader: 21")).toBeVisible();
+    expect(screen.queryByRole("region", { name: /selected historical analysis/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /view enhancement from Nov 10, 2026/i }));
+    expect(await screen.findByText(/did not pass current validation checks/i)).toBeVisible();
+    expect(screen.getByText("Active reader: 21")).toBeVisible();
   });
 
   it("uses the compatible successful reader even when the latest generation failed", async () => {

@@ -454,6 +454,32 @@ def semantic_contracts_equal(
     return not _legacy_plain_summary_changes(before_json, after_json)
 
 
+_QUOTED_BLOCK_TRAIL_DOT_RE = re.compile(
+    r"(?m)^[ \t]*\.[ \t]*\n[ \t]*\[\[QUOTED_BLOCK_END\]\][ \t]*$"
+)
+_QUOTED_BLOCK_MARKER_RE = re.compile(
+    r"(?m)^[ \t]*\[\[QUOTED_BLOCK_(?:START|END)\]\][ \t]*\n?|"
+    r"\[\[QUOTED_BLOCK_(?:START|END)\]\]"
+)
+
+
+def _clean_comparison_text(value: str) -> str:
+    cleaned = value.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = _QUOTED_BLOCK_TRAIL_DOT_RE.sub("", cleaned)
+    cleaned = _QUOTED_BLOCK_MARKER_RE.sub("", cleaned)
+    lines = [line.rstrip() for line in cleaned.splitlines()]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return "\n".join(lines)
+
+
+def _comparison_section_label(label: str) -> str:
+    normalized = re.sub(r"\s+", " ", str(label or "")).strip()
+    return re.sub(r"^(?:sec\.|section)\s+", "SEC. ", normalized, flags=re.IGNORECASE)
+
+
 def _section_map(document):
     complete_source = document.extracted_text or document.raw_text or ""
     source_truncated = len(complete_source) > 50_000
@@ -468,23 +494,85 @@ def _section_map(document):
         fallback = True
     result = {}
     if sections:
+        has_statutory_sections = any(
+            section.level == "section" for section in sections
+        )
         occurrences: dict[str, int] = {}
-        ancestry: list[tuple[int, str]] = []
-        for section in sections:
-            while ancestry and ancestry[-1][0] <= section.span.start_char:
-                ancestry.pop()
-            label = _normalize_identity(section.label)
-            # Each stored parent key already includes its complete ancestry.
-            base = "/".join([ancestry[-1][1], label]) if ancestry else label
+        containers: list[tuple[int, str]] = []
+        active_end = -1
+        preamble = _clean_comparison_text(source[: sections[0].span.start_char])
+        if preamble:
+            result["Preamble#1"] = preamble
+        for idx, section in enumerate(sections):
+            while containers and containers[-1][0] <= section.span.start_char:
+                containers.pop()
+            if has_statutory_sections:
+                if section.level != "section":
+                    if section.span.start_char >= active_end:
+                        label = _comparison_section_label(section.label)
+                        parts = [item[1] for item in containers] + [label]
+                        base = "/".join(parts)
+                        # Capture container-only header/intro before its first child span.
+                        child_start = (
+                            sections[idx + 1].span.start_char
+                            if idx + 1 < len(sections)
+                            and sections[idx + 1].span.start_char < section.span.end_char
+                            else section.span.end_char
+                        )
+                        intro = _clean_comparison_text(
+                            source[section.span.start_char : child_start]
+                        )
+                        if intro:
+                            occurrences[base] = occurrences.get(base, 0) + 1
+                            result[f"{base}#{occurrences[base]}"] = intro
+                        containers.append((section.span.end_char, label))
+                    continue
+                if section.span.start_char < active_end:
+                    continue
+                label = _comparison_section_label(section.label)
+                parts = [item[1] for item in containers] + [label]
+                base = "/".join(parts)
+            else:
+                if section.span.start_char < active_end:
+                    continue
+                base = _comparison_section_label(section.label)
             occurrences[base] = occurrences.get(base, 0) + 1
             key = f"{base}#{occurrences[base]}"
-            result[key] = section.span.text
-            ancestry.append((section.span.end_char, key))
+            result[key] = _clean_comparison_text(section.span.text)
+            active_end = max(active_end, section.span.end_char)
     else:
         for index, paragraph in enumerate(re.split(r"\n\s*\n+", source), start=1):
-            if paragraph.strip():
-                result[f"paragraph-{index}"] = paragraph.strip()
+            cleaned = _clean_comparison_text(paragraph)
+            if cleaned:
+                result[f"paragraph-{index}"] = cleaned
     return result, fallback, source_truncated
+
+
+def _ordered_section_keys(
+    before_sections: dict[str, str], after_sections: dict[str, str]
+) -> list[str]:
+    ordered: list[str] = []
+    seen: set[str] = set()
+    after_keys = list(after_sections)
+    after_index = {key: idx for idx, key in enumerate(after_keys)}
+    cursor = 0
+    for key in before_sections:
+        if key in after_index:
+            target = after_index[key]
+            while cursor <= target:
+                candidate = after_keys[cursor]
+                if candidate not in seen:
+                    ordered.append(candidate)
+                    seen.add(candidate)
+                cursor += 1
+        elif key not in seen:
+            ordered.append(key)
+            seen.add(key)
+    for key in after_keys[cursor:]:
+        if key not in seen:
+            ordered.append(key)
+            seen.add(key)
+    return ordered
 
 
 def _content_hash(value: str) -> str:
@@ -500,7 +588,7 @@ def compare_document_sections(
     before_sections, before_fallback, before_source_truncated = _section_map(before)
     after_sections, after_fallback, after_source_truncated = _section_map(after)
     changes = []
-    for key in sorted(set(before_sections) | set(after_sections)):
+    for key in _ordered_section_keys(before_sections, after_sections):
         old = before_sections.get(key)
         new = after_sections.get(key)
         if old is None:

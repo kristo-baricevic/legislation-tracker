@@ -242,40 +242,35 @@ describe("recommendation rows", () => {
     expect(screen.queryByLabelText("Show recommendations on this browser")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bills to discover" })).toBeInTheDocument();
   });
-  it("shows neutral reasons and reuses the bill opener with a navigable fallback", async () => {
+  it("uses the standard bill card layout and reuses the bill opener with a navigable fallback", async () => {
     mockRequests(() => Response.json(page));
     const open = vi.fn(() => true);
     render(<BillRecommendations onOpenBill={open} />);
     fireEvent.click(await screen.findByRole("link", { name: bill.title }));
     expect(open).toHaveBeenCalledWith(bill);
-    expect(screen.getByLabelText("Why recommended")).toHaveTextContent("Health");
-    expect(screen.getByLabelText("Why recommended")).not.toHaveTextContent("a topic you follow");
-    expect(screen.getByRole("link", { name: "Health" })).toHaveAttribute("href", "/bills?topic_id=1");
+    expect(screen.queryByLabelText("Why recommended")).not.toBeInTheDocument();
+    expect(screen.getByText("Health")).toBeVisible();
     expect(screen.getByRole("region", { name: "Recommended bills" })).toHaveAttribute("tabindex", "0");
     expect(screen.getByText("Not recorded")).toBeVisible();
   });
-  it("uses topic pills and a single representative badge with relationship tooltips", async () => {
-    mockRequests(() => Response.json({ ...page, results: [{ ...page.results[0], reasons: [
-      { kind: "followed_topic", topic_id: 1, name: "Health" },
-      { kind: "followed_bill_topic", topic_id: 1, name: "Health", seed_bill_id: 2, seed_bill_number: "HR 2", seed_session: 119 },
-      { kind: "followed_representative", representative_id: 410, name: "Sen. Britt, Katie Boyd [R-AL]", relation: "cosponsor" },
-    ] }] }));
+  it("shows the bill's introducing sponsor avatar rather than followed-reason badges", async () => {
+    mockRequests(() => Response.json({ ...page, results: [{
+      ...page.results[0],
+      bill: { ...bill, sponsor_id: 410, sponsor_name: "Katie Boyd Britt", sponsor_bioguide_id: "B001319", sponsor_party: "R" },
+      reasons: [
+        { kind: "followed_topic", topic_id: 1, name: "Health" },
+        { kind: "followed_representative", representative_id: 999, name: "Sen. Other, Followed [D-NY]", relation: "cosponsor" },
+      ],
+    }] }));
     render(<BillRecommendations onOpenBill={() => true} />);
     const badge = await screen.findByRole("link", { name: "Katie Boyd Britt" });
-    expect(badge).toHaveAttribute("href", "/representatives/410");
+    expect(badge).toHaveAttribute("href", "/representatives/410?congress=119");
     fireEvent.focus(badge);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Cosponsored this bill · You follow this representative");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Introduced this bill");
     fireEvent.blur(badge);
-    expect(badge).not.toHaveTextContent("Katie Boyd Britt");
     expect(await screen.findByRole("img", { name: "Katie Boyd Britt" })).toHaveAttribute("src", "https://www.congress.gov/img/member/b001319_200.jpg");
-    expect(screen.getAllByRole("link", { name: "Health" })).toHaveLength(1);
-    const topic = screen.getByRole("link", { name: "Health" });
-    fireEvent.mouseEnter(topic);
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    fireEvent.focus(topic);
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    expect(topic).not.toHaveAttribute("title");
-    expect(screen.queryByText(/Actively cosponsored by/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Other/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Why recommended")).not.toBeInTheDocument();
   });
   it("shows cold-start, recoverable error and retry states", async () => {
     let fails = true;

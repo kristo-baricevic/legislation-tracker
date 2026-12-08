@@ -76,10 +76,7 @@ def test_claim_failure_preserves_verified_siblings():
     assert all("$900" not in v["text"] for v in accepted)
 
 
-def test_estimates_default_to_existing_reader(settings):
-    settings.LLM_CLAIM_READER_ENABLED = False
-    assert "claim_contract" not in reader_batches.reader_execution_settings()
-    settings.LLM_CLAIM_READER_ENABLED = True
+def test_estimates_default_to_claims_reader():
     assert reader_batches.reader_execution_settings()["claim_contract"] == "claims-1"
 
 

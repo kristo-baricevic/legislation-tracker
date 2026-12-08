@@ -1,3 +1,23 @@
+x-backend: &backend
+  build: ./legislation-tracker-backend
+  image: ${BACKEND_IMAGE:-legislation-prod-backend}
+  restart: unless-stopped
+  env_file:
+    - ${ENV_FILE:-.env.production}
+  environment: &backend-env
+    DJANGO_SETTINGS_MODULE: config.settings.prod
+    DATABASE_URL: postgresql://${POSTGRES_USER:-legislation}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-legislation}
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/0
+    USE_LOCAL_DOCUMENT_STORAGE: "False"
+  depends_on: &backend-dependencies
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -17,50 +37,57 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
 
-  migrate:
-    build: ./legislation-tracker-backend
-    command: python manage.py migrate --noinput
-    restart: "no"
-    env_file:
-      - ${ENV_FILE:-.env.production}
+  minio:
+    image: minio/minio:latest
+    profiles: ["self-hosted-storage"]
+    restart: unless-stopped
+    command: server /data --console-address :9001
     environment:
-      DJANGO_SETTINGS_MODULE: config.settings.prod
-      DATABASE_URL: postgresql://${POSTGRES_USER:-legislation}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-legislation}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  preflight:
+    <<: *backend
+    restart: "no"
+    command: python manage.py check_docker_startup --initialize-storage
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
-  api:
-    build: ./legislation-tracker-backend
-    restart: unless-stopped
-    env_file:
-      - ${ENV_FILE:-.env.production}
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.prod
-      DATABASE_URL: postgresql://${POSTGRES_USER:-legislation}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-legislation}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: python manage.py migrate --noinput
     depends_on:
+      preflight:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
+
+  api:
+    <<: *backend
     expose:
       - "8000"
-    volumes:
-      - document_media:/app/local_media
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; request = urllib.request.Request('http://127.0.0.1:8000/health/live/', headers={'X-Forwarded-Proto': 'https'}); urllib.request.urlopen(request, timeout=5)"]
       interval: 20s
@@ -68,153 +95,44 @@ services:
       retries: 3
 
   worker:
-    build: ./legislation-tracker-backend
-    restart: unless-stopped
-    command: celery -A config worker -Q celery --concurrency=1 --prefetch-multiplier=1 -l info
+    <<: *backend
+    command: celery -A config worker -Q celery,metadata_contract,topic_update,search_index --concurrency=${LOCAL_WORK_CONCURRENCY:-2} --prefetch-multiplier=1 -l info
     stop_grace_period: 300s
-    env_file:
-      - ${ENV_FILE:-.env.production}
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.prod
-      DATABASE_URL: postgresql://${POSTGRES_USER:-legislation}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-legislation}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    volumes:
-      - document_media:/app/local_media
+
+  ingestion-api-worker:
+    <<: *backend
+    command: celery -A config worker -Q bill,bill_versions,bill_votes,bill_relationships,representative_detail,roll_call_vote,committee_roster,discovery,vote_discovery --concurrency=${INGESTION_API_CONCURRENCY:-4} --prefetch-multiplier=1 -l info
+    stop_grace_period: 300s
+
+  ingestion-heavy-worker:
+    <<: *backend
+    command: celery -A config worker -Q document_download,document_contract --concurrency=${INGESTION_HEAVY_CONCURRENCY:-2} --prefetch-multiplier=1 --max-tasks-per-child=50 -l info
+    stop_grace_period: 300s
+
+  similarity-worker:
+    <<: *backend
+    command: celery -A config worker -Q similarity --concurrency=${SIMILARITY_WORK_CONCURRENCY:-4} --prefetch-multiplier=1 -l info
+
+  research-worker:
+    <<: *backend
+    command: celery -A config worker -Q research --concurrency=${RESEARCH_WORK_CONCURRENCY:-2} --prefetch-multiplier=1 -l info
 
   enhancement-worker:
-    build: ./legislation-tracker-backend
-    restart: unless-stopped
-    command: celery -A config worker -Q enhancements --concurrency=1 --prefetch-multiplier=1 -l info
-    env_file:
-      - ${ENV_FILE:-.env.production}
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.prod
-      DATABASE_URL: postgresql://${POSTGRES_USER:-legislation}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-legislation}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    volumes:
-      - document_media:/app/local_media
-
-  research-worker: &research-worker
-    build: ./legislation-tracker-backend
-    volumes:
-      - document_media:/app/local_media
-    restart: unless-stopped
-    command: celery -A config worker -Q research --concurrency=1 --prefetch-multiplier=1 -l info
-    env_file:
-      - ${ENV_FILE:-.env.production}
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.prod
-      DATABASE_URL: postgresql://${POSTGRES_USER:-legislation}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-legislation}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-
-  bill-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q bill --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  bill-versions-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q bill_versions --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  bill-votes-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q bill_votes --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  bill-relationships-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q bill_relationships --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  document-download-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q document_download --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  document-contract-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q document_contract --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  metadata-contract-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q metadata_contract --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  topic-update-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q topic_update --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  search-index-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q search_index --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  representative-detail-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q representative_detail --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  roll-call-vote-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q roll_call_vote --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  committee-roster-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q committee_roster --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  discovery-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q discovery --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  vote-discovery-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q vote_discovery --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  similarity-worker:
-    <<: *research-worker
-    command: celery -A config worker -Q similarity --concurrency=1 --prefetch-multiplier=1 -l info
+    <<: *backend
+    command: celery -A config worker -Q enhancements --concurrency=${ENHANCEMENT_WORK_CONCURRENCY:-2} --prefetch-multiplier=1 -l info
 
   beat:
-    build: ./legislation-tracker-backend
-    restart: unless-stopped
-    command: celery -A config beat -l info
-    env_file:
-      - ${ENV_FILE:-.env.production}
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.prod
-      DATABASE_URL: postgresql://${POSTGRES_USER:-legislation}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-legislation}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
+    <<: *backend
+    command: celery -A config beat -l info --schedule=/app/beat/celerybeat-schedule
+    volumes:
+      - beat_data:/app/beat
 
   client:
     build:
       context: ./legislation-tracker-client
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?set NEXT_PUBLIC_API_URL}
+    image: ${CLIENT_IMAGE:-legislation-prod-client}
     restart: unless-stopped
     depends_on:
       api:
@@ -224,4 +142,6 @@ services:
 
 volumes:
   postgres_data:
-  document_media:
+  redis_data:
+  beat_data:
+  minio_data:

@@ -366,22 +366,6 @@ def test_refusal():
     assert c.value.category == "content_refusal"
 
 
-def test_source_first_methods():
-    # generate_provisions
-    resp = _completed_response(output_text=json.dumps({"provisions": []}))
-    completions = FakeCompletions(result=resp)
-    factory = FakeClientFactory(completions)
-    provider = OpenAICompatibleEnhancementProvider(
-        client_factory=factory, base_url="https://x"
-    )
-    request = _request()
-    request.request_envelope["source_first_payload"] = {"units": [], "passages": {}}
-    result = provider.generate_provisions(
-        api_key="t", request=request, timeout_seconds=30
-    )
-    assert result.output == {"provisions": []}
-
-
 def test_validate_credential():
     resp = SimpleNamespace(
         choices=[

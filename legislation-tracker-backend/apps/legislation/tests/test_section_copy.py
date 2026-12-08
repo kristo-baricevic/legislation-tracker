@@ -144,7 +144,12 @@ def test_verified_reader_edits_keep_the_evidence_and_do_not_promote_a_rejected_r
         }
 
     verdict = "contradicted"
-    assert pipeline.verified_section_copy(claims, evidence, send) == {}
+    pending_after_reject = set()
+    assert pipeline.verified_section_copy(claims, evidence, send, pending=pending_after_reject) == {}
+    assert pending_after_reject == set()
+    pending_after_refusal = set()
+    assert pipeline.verified_section_copy(claims, evidence, lambda *_: None, pending=pending_after_refusal) == {}
+    assert pending_after_refusal == {"hash"}
     verdict = "supported"
     assert pipeline.verified_section_copy(claims, evidence, send) == {
         "hash": "The bill removes one reason the agency can use to withhold records."

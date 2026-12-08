@@ -1,0 +1,332 @@
+.wrap {
+  margin-bottom: 1.75rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.topBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+}
+
+.heading {
+  font-family: var(--font-reading), Georgia, "Times New Roman", serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--foreground);
+  margin: 0;
+}
+
+.note {
+  margin: .25rem 0 0;
+  font-size: .85rem;
+  color: var(--muted);
+}
+
+.controlsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.pickers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: .75rem;
+  flex: 1 1 20rem;
+}
+
+.pickerLabel {
+  display: grid;
+  gap: .35rem;
+  font-size: .8rem;
+  font-weight: 500;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.pickerLabel select {
+  width: 100%;
+  min-width: 0;
+}
+
+.arrow {
+  padding-bottom: .55rem;
+  color: var(--muted);
+  font-size: .95rem;
+}
+
+.segment {
+  display: inline-flex;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.segment button {
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: .82rem;
+  font-weight: 500;
+  padding: .35rem .75rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.segment button[aria-pressed="true"] {
+  background: var(--foreground);
+  color: var(--paper);
+}
+
+.versionLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  font-size: .8rem;
+  color: var(--muted);
+  padding-top: .75rem;
+  border-top: 1px solid var(--line);
+}
+
+.versionLinksGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.versionLinks a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.versionLinks a:hover {
+  color: var(--foreground);
+}
+
+.sectionList {
+  display: grid;
+  gap: 1rem;
+}
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding: .75rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--wash);
+}
+
+.cardTitle {
+  font-family: var(--font-reading), Georgia, "Times New Roman", serif;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--foreground);
+  margin: 0;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: .125rem .6rem;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--foreground);
+}
+
+.badge[data-op="added"] {
+  background: color-mix(in srgb, var(--topic-2) 12%, var(--paper));
+  border-color: color-mix(in srgb, var(--topic-2) 32%, var(--line));
+  color: var(--topic-2);
+}
+
+.badge[data-op="removed"] {
+  background: color-mix(in srgb, var(--topic-1) 12%, var(--paper));
+  border-color: color-mix(in srgb, var(--topic-1) 32%, var(--line));
+  color: var(--topic-1);
+}
+
+.cardBody {
+  padding: 1rem 1.15rem;
+  display: grid;
+  gap: .85rem;
+}
+
+.prose {
+  margin: 0;
+  font-size: .94rem;
+  line-height: 1.75;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.del {
+  background: color-mix(in srgb, var(--topic-1) 15%, var(--paper));
+  color: var(--topic-1);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--topic-1) 60%, transparent);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.ins {
+  background: color-mix(in srgb, var(--topic-2) 15%, var(--paper));
+  color: var(--topic-2);
+  text-decoration: none;
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.del + .ins {
+  margin-left: .25em;
+}
+
+.addedBlock {
+  border-left: 3px solid var(--topic-2);
+  background: color-mix(in srgb, var(--topic-2) 8%, var(--paper));
+  padding: .75rem 1rem;
+  border-radius: 0 6px 6px 0;
+  display: grid;
+  gap: .35rem;
+}
+
+.removedBlock {
+  border-left: 3px solid var(--topic-1);
+  background: color-mix(in srgb, var(--topic-1) 8%, var(--paper));
+  padding: .75rem 1rem;
+  border-radius: 0 6px 6px 0;
+  display: grid;
+  gap: .35rem;
+}
+
+.removedBlock .prose {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--topic-1) 50%, transparent);
+}
+
+.splitGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.splitCol {
+  padding: 1rem 1.15rem;
+  display: grid;
+  align-content: start;
+  gap: .5rem;
+  min-width: 0;
+}
+
+.splitCol + .splitCol {
+  border-left: 1px solid var(--line);
+}
+
+.splitLabel {
+  margin: 0;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.splitEmpty {
+  margin: 0;
+  font-size: .88rem;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.warning {
+  margin: 0;
+  padding: .75rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  font-size: .85rem;
+  color: var(--foreground);
+}
+
+.cardNotice {
+  margin: 0;
+  padding: .6rem 1.15rem;
+  border-top: 1px solid var(--line);
+  font-size: .82rem;
+  color: var(--muted);
+  background: var(--wash);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding-top: .25rem;
+}
+
+.pagerText {
+  font-size: .85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.button {
+  cursor: pointer;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  padding: .45rem .9rem;
+  font-size: .875rem;
+  font-weight: 500;
+  background: var(--wash);
+  color: var(--foreground);
+}
+
+.button:enabled:hover {
+  border-color: var(--foreground);
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: .5;
+}
+
+@media (max-width: 720px) {
+  .pickers {
+    grid-template-columns: 1fr;
+  }
+  .arrow {
+    display: none;
+  }
+  .splitGrid {
+    grid-template-columns: 1fr;
+  }
+  .splitCol + .splitCol {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}

@@ -146,7 +146,7 @@ def test_all_enhancement_routes_require_authentication(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("output_limit", [4000, 8000])
+@pytest.mark.parametrize("output_limit", [8000, 16000])
 def test_estimate_reports_full_confirmation_and_credential_state(
     enhancement_client,
     enhancement_owner,
@@ -155,7 +155,7 @@ def test_estimate_reports_full_confirmation_and_credential_state(
     settings,
     output_limit,
 ):
-    settings.LLM_ENHANCEMENT_MAX_OUTPUT_TOKENS = output_limit
+    settings.LLM_READER_MAX_OUTPUT_TOKENS = output_limit
     with enhancement_settings:
         credential = _valid_credential(enhancement_owner)
         preflight = build_enhancement_preflight(source_bill)
@@ -172,31 +172,9 @@ def test_estimate_reports_full_confirmation_and_credential_state(
     )
     assert body["credential_revision"] == credential.revision
     assert body["estimated_input_tokens"] == preflight.estimated_input_tokens
-    assert body["max_output_tokens"] == output_limit
+    assert body["max_output_tokens"] == preflight.source_manifest["budget"]["maximum_request_output"]
     assert "price" not in str(body).lower()
     _assert_private(response)
-
-
-@pytest.mark.django_db
-def test_source_first_estimate_uses_selected_models_output_limit(
-    enhancement_client, enhancement_owner, source_bill, enhancement_settings, settings
-):
-    settings.LLM_SOURCE_FIRST_ENABLED = True
-    settings.LLM_READER_MODEL_CAPACITIES = {
-        "openai/gpt-5.6-luna": {"output_tokens": 2048, "context_tokens": 128000}
-    }
-    with enhancement_settings:
-        _valid_credential(enhancement_owner)
-        response = enhancement_client.get(
-            f"/api/bills/{source_bill.pk}/enhancements/estimate/"
-        )
-    body = response.json()
-    assert body["can_enhance"] and body["output_schema_version"] == "2.0-source-first"
-    assert body["max_output_tokens"] == 2048
-    assert (
-        body["aggregate_budget"]["maximum_output"]
-        == body["aggregate_budget"]["maximum_calls"] * 2048
-    )
 
 
 @pytest.mark.django_db

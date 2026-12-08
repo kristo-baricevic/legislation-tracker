@@ -42,33 +42,6 @@ def test_unfinished_retry_uses_work_items_not_partial_label_or_old_disputes():
     assert not check(gaps=["p"])
 
 
-def test_source_first_retry_requires_a_schedulable_unresolved_provision():
-    from apps.legislation.enhancements.service import unfinished_part_count
-
-    rows = [
-        {"unit_id": "a", "status": "explained"},
-        {"unit_id": "b", "status": "unresolved", "unresolved_reason": "input_limit"},
-    ]
-    saved = SimpleNamespace(
-        result_completeness="partial",
-        output_schema_version="2.0-source-first",
-        result_json={"provisions": rows},
-    )
-    assert not unfinished_part_count(saved)
-    saved.result_json["provisions"] = None
-    assert not unfinished_part_count(saved)
-    saved.result_json["provisions"] = rows
-    rows.append(
-        {
-            "unit_id": "c",
-            "status": "unresolved",
-            "unresolved_reason": "combined_validation_failed",
-        }
-    )
-    rows.append(rows[-1].copy())
-    assert unfinished_part_count(saved) == 1
-
-
 class CoverageModel(OfflineModel):
     def __init__(self):
         super().__init__(missing="src_0001:p0001.1")

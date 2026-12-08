@@ -12,8 +12,97 @@ from jsonschema import Draft202012Validator, ValidationError
 
 from .diagnostics import output_error
 from .reader_citations import citation_passages
-from .source_first_schema import CLAIM, CONDITION, NULL_TEXT, TEXT, _evidence_ids, obj
 from .source_packet import canonical_json_bytes
+
+
+def obj(properties):
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
+def _arr(items, maximum=32):
+    return {"type": "array", "items": items, "maxItems": maximum}
+
+
+TEXT = {"type": "string", "maxLength": 400}
+NULL_TEXT = {"type": ["string", "null"], "maxLength": 400}
+_IDS = {**_arr({"type": "string"}, 32), "minItems": 1, "uniqueItems": True}
+_LEAF = obj(
+    {
+        "operator": {"const": "leaf", "type": "string"},
+        "text": {"type": "string", "maxLength": 6000},
+        "evidence_ids": _IDS,
+    }
+)
+CONDITION = {
+    "anyOf": [
+        _LEAF,
+        obj(
+            {
+                "operator": {"enum": ["all", "any"], "type": "string"},
+                "children": {**_arr({"$ref": "#/$defs/condition"}, 32), "minItems": 1},
+            }
+        ),
+    ]
+}
+_MONEY = obj(
+    {
+        k: NULL_TEXT
+        for k in (
+            "amount",
+            "currency",
+            "measure",
+            "comparator",
+            "purpose",
+            "period",
+            "base",
+        )
+    }
+)
+_MONEY["properties"]["amount"] = {
+    "type": ["string", "null"],
+    "maxLength": 100,
+    "pattern": r"^[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?$",
+}
+CLAIM = obj(
+    {
+        "actor": NULL_TEXT,
+        "action": TEXT,
+        "modality": {
+            "type": "string",
+            "enum": ["required", "permitted", "prohibited", "unspecified"],
+        },
+        "money": _arr(_MONEY),
+        "conditions": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/condition"}]},
+        "exceptions": _arr({"$ref": "#/$defs/condition"}),
+        "evidence_ids": _IDS,
+    }
+)
+
+
+def _evidence_ids(explanation):
+    def walk(node, depth=0, nesting=0):
+        if depth > 8 or nesting > 32:
+            raise ValidationError("condition_depth")
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "evidence_ids":
+                    if not isinstance(value, list) or any(
+                        not isinstance(pid, str) for pid in value
+                    ):
+                        raise ValidationError("invalid_evidence_ids")
+                    yield from value
+                else:
+                    yield from walk(value, depth + (key == "children"), nesting + 1)
+        elif isinstance(node, list):
+            for value in node:
+                yield from walk(value, depth, nesting + 1)
+
+    return list(dict.fromkeys(walk(explanation)))
 
 MAX_FACT_RECORD_BYTES = 16384
 MAX_FACT_CLAIMS = 32

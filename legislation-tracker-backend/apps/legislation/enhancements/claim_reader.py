@@ -18,7 +18,6 @@ def _can_represent(first, keep):
     if (
         bool(first["money"]) != bool(keep["money"])
         or first["owner"] not in keep["evidence"]
-        or keep["owner"] not in first["evidence"]
     ):
         return False
     if not set(first["evidence"]) <= set(keep["evidence"]):
@@ -45,6 +44,7 @@ def _can_represent(first, keep):
             and (a["comparator"], m["comparator"])
             not in {("at_least", "higher_of"), ("at_most", "lower_of")}
         )
+        or (a["comparator"] == "between" and a["benchmark"] != m["benchmark"])
     ):
         return False
     return True
@@ -60,14 +60,11 @@ def consolidate(claims, evidence, send, *, duplicate_of=None):
     for i, c in enumerate(claims):
         for ref in c["evidence"]:
             for j in owners[ref]:
-                if (
-                    j <= i
-                    or c["owner"] not in claims[j]["evidence"]
-                    or bool(c["money"]) != bool(claims[j]["money"])
-                ):
+                if j == i or bool(c["money"]) != bool(claims[j]["money"]):
                     continue
-                neighbors[i].add(j)
-                neighbors[j].add(i)
+                if _can_represent(claims[j], c) or _can_represent(c, claims[j]):
+                    neighbors[i].add(j)
+                    neighbors[j].add(i)
     dropped = set()
     visited = set()
     for start in sorted(neighbors):

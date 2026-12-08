@@ -74,7 +74,7 @@ it("shows the generated synopsis and source document when the official summary i
   expect(screen.getByRole("img", { name: /Step 1 of/ })).toBeVisible();
   expect(screen.getByRole("heading", { name: "What this bill does" })).toBeVisible();
   expect(screen.queryByRole("navigation", { name: "Bill version history" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Open full bill page" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Open full bill page" })).toHaveAttribute("href", "/bills/463");
 });
 
 it("uses the same saved reader summary as the dashboard card", async () => {
@@ -134,4 +134,9 @@ it("shows a source-linked fallback even before analysis is generated", async () 
   expect(selectedSection().getByText(fallback)).toBeVisible();
   expect(selectedSection().getByRole("link", { name: "Introduced in House" })).toHaveAttribute("href", "/documents/511");
   expect(screen.queryByText("No bill summary is available yet.")).not.toBeInTheDocument();
+});
+
+it("formats sponsor names with generational suffixes cleanly beside the avatar", async () => {
+  show({ ...detail, sponsor: 42, sponsor_name: "Casey, Robert P., Jr. (PA-senate)", sponsor_bioguide_id: "C001070" });
+  expect(await screen.findByText("Robert P. Casey, Jr.")).toBeVisible();
 });

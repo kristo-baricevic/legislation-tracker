@@ -49,6 +49,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    command: redis-server --appendonly yes
     volumes: [redis_data:/data]
     healthcheck:
       test: [CMD, redis-cli, ping]
@@ -95,63 +96,15 @@ services:
       retries: 12
   worker:
     <<: *backend
-    command: celery -A config worker -Q celery --concurrency=1 --prefetch-multiplier=1 -l info
+    command: celery -A config worker -Q celery,metadata_contract,topic_update,search_index --concurrency=${LOCAL_WORK_CONCURRENCY:-2} --prefetch-multiplier=1 -l info
     stop_grace_period: 300s
-  bill-worker:
+  ingestion-api-worker:
     <<: *backend
-    command: celery -A config worker -Q bill --concurrency=1 --prefetch-multiplier=1 -l info
+    command: celery -A config worker -Q bill,bill_versions,bill_votes,bill_relationships,representative_detail,roll_call_vote,committee_roster,discovery,vote_discovery --concurrency=${INGESTION_API_CONCURRENCY:-4} --prefetch-multiplier=1 -l info
     stop_grace_period: 300s
-  bill-versions-worker:
+  ingestion-heavy-worker:
     <<: *backend
-    command: celery -A config worker -Q bill_versions --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  bill-votes-worker:
-    <<: *backend
-    command: celery -A config worker -Q bill_votes --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  bill-relationships-worker:
-    <<: *backend
-    command: celery -A config worker -Q bill_relationships --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  document-download-worker:
-    <<: *backend
-    command: celery -A config worker -Q document_download --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  document-contract-worker:
-    <<: *backend
-    command: celery -A config worker -Q document_contract --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  metadata-contract-worker:
-    <<: *backend
-    command: celery -A config worker -Q metadata_contract --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  topic-update-worker:
-    <<: *backend
-    command: celery -A config worker -Q topic_update --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  search-index-worker:
-    <<: *backend
-    command: celery -A config worker -Q search_index --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  representative-detail-worker:
-    <<: *backend
-    command: celery -A config worker -Q representative_detail --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  roll-call-vote-worker:
-    <<: *backend
-    command: celery -A config worker -Q roll_call_vote --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  committee-roster-worker:
-    <<: *backend
-    command: celery -A config worker -Q committee_roster --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  discovery-worker:
-    <<: *backend
-    command: celery -A config worker -Q discovery --concurrency=1 --prefetch-multiplier=1 -l info
-    stop_grace_period: 300s
-  vote-discovery-worker:
-    <<: *backend
-    command: celery -A config worker -Q vote_discovery --concurrency=1 --prefetch-multiplier=1 -l info
+    command: celery -A config worker -Q document_download,document_contract --concurrency=${INGESTION_HEAVY_CONCURRENCY:-2} --prefetch-multiplier=1 --max-tasks-per-child=50 -l info
     stop_grace_period: 300s
   similarity-worker:
     <<: *backend

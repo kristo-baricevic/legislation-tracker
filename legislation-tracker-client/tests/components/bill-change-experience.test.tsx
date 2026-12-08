@@ -192,21 +192,21 @@ describe("BillChangeExperience", () => {
     render(<BillChangeExperience billId={10} contracts={contracts} documents={documents} />);
 
     await user.click(await screen.findByRole("button", { name: "Compare versions" }));
-    expect(await screen.findByText(/old line/)).toBeVisible();
-    expect(screen.getByText(/new line/)).toBeVisible();
+    expect((await screen.findByText("old")).closest("del")).not.toBeNull();
+    expect(screen.getByText("new").closest("ins")).not.toBeNull();
     expect(screen.getByLabelText("Before version")).toHaveValue("1");
     expect(screen.getByLabelText("After version")).toHaveValue("2");
     expect(compareBillDocumentPassages).toHaveBeenCalledWith(10, 1, 2, ["sec. 1#1"]);
     expect(document.querySelector("pre")).toBeNull();
     await user.selectOptions(screen.getByLabelText("Before version"), "2");
     expect(screen.getByText("Choose two different versions.")).toBeVisible();
-    expect(screen.queryByText("old line")).not.toBeInTheDocument();
+    expect(screen.queryByText("old")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close comparison" }));
     await user.click(screen.getByRole("button", { name: "Compare versions" }));
     expect(screen.getByLabelText("Before version")).toHaveValue("1");
     expect(screen.getByLabelText("After version")).toHaveValue("2");
     await user.selectOptions(screen.getByLabelText("Before version"), "1");
-    expect(await screen.findByText("old line")).toBeVisible();
+    expect((await screen.findByText("old")).closest("del")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Close comparison" }));
     expect(screen.queryByLabelText("Before version")).not.toBeInTheDocument();
     expect(screen.queryByText("old line")).not.toBeInTheDocument();

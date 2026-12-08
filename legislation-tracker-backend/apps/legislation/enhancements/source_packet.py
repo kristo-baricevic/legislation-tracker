@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import replace
 from typing import Any
 
 from django.conf import settings
@@ -10,7 +9,7 @@ from django.conf import settings
 from apps.legislation.models import BillDocument
 
 from .citations import compact_source_text
-from .model_selection import claim_reader_enabled, owned_token_target, reasoning_effort
+from .model_selection import owned_token_target, reasoning_effort
 from .model_selection import target as planning_target
 from .prompts import DEVELOPER_INSTRUCTIONS, PROMPT_VERSION, SOURCE_PACKET_VERSION
 from .schema import OUTPUT_SCHEMA_VERSION, PROVIDER_OUTPUT_SCHEMA
@@ -154,7 +153,7 @@ def _within_limits(request_bytes: bytes, input_limit=None) -> bool:
 
 
 def select_document_sources(
-    bill, text: str, version_label: str, *, glossary_targets=(), envelope_transform=None
+    bill, text: str, version_label: str, *, envelope_transform=None
 ):
     """Select complete sections, never a prefix of an operative condition group."""
     from .source_sections import document_groups, section_coverage
@@ -186,9 +185,6 @@ def select_document_sources(
                 for source in group["sources"]
             ]
         )
-        from .glossary import attach_targets
-
-        attach_targets(sources, glossary_targets)
         coverage = section_coverage(groups, selected, sources)
         envelope = _request_envelope(
             bill,
@@ -231,7 +227,7 @@ def select_document_sources(
 
 
 def build_enhancement_preflight(
-    bill, *, reuse_result=None, cached_preflight=None, reuse_publication=True
+    bill, *, cached_preflight=None, reuse_publication=True
 ) -> EnhancementPreflight:
     if str(bill.jurisdiction or "").strip().lower() != "federal":
         raise PreflightUnavailable(
@@ -245,7 +241,6 @@ def build_enhancement_preflight(
         raise PreflightUnavailable("No stored source text is available for this bill")
     return build_document_preflight(
         document,
-        reuse_result=reuse_result,
         cached_preflight=cached_preflight,
         reuse_publication=reuse_publication,
     )
@@ -259,123 +254,16 @@ def needs_large_document_review(text):
 
 
 def build_document_preflight(
-    document, *, reuse_result=None, cached_preflight=None, reuse_publication=True
+    document, *, cached_preflight=None, reuse_publication=True
 ):
-    bill = document.bill
+    from .reader_batches import build_reader_preflight
+
     text = document.extracted_text or document.raw_text or ""
-    if not reuse_result and (needs_large_document_review(text) or owned_token_target()):
+    if needs_large_document_review(text) or owned_token_target():
         from .xml_sections import stored_xml_sections
 
         sections = stored_xml_sections(document, text)
-        from .reader_batches import build_reader_preflight
-
         return build_reader_preflight(
             document, xml_sections=sections, reuse_publication=reuse_publication
         )
-    if getattr(settings, "LLM_SOURCE_FIRST_ENABLED", False):
-        from .source_first_preflight import build_source_first_preflight
-
-        return build_source_first_preflight(
-            document, text, reuse_result=reuse_result, cached_preflight=cached_preflight
-        )
-    from .reader_targets import reader_contract
-
-    if claim_reader_enabled() or reader_contract(document):
-        from .reader_batches import build_reader_preflight
-
-        return build_reader_preflight(document, reuse_publication=reuse_publication)
-    from .glossary import build_glossary_batches, definition_targets
-
-    numbered, request_envelope, request_bytes = select_document_sources(
-        bill, text, document.version_label
-    )
-    batches = build_glossary_batches(
-        bill,
-        text,
-        document.version_label,
-        definition_targets(document),
-        source_ref_start=len(numbered) + 1,
-    )
-    main_bytes = request_bytes
-    if batches:
-        # Fingerprint every paid request, including its limits and instructions.
-        request_bytes = canonical_json_bytes(
-            {
-                "main": request_envelope,
-                "glossary_batches": [batch["envelope"] for batch in batches],
-            }
-        )
-    source_identity = {
-        "document_id": document.id,
-        "document_content_hash": _text_hash(text),
-        "document_version_label": document.version_label,
-    }
-    coverage = request_envelope["source_packet"]["coverage"]
-    truncated = request_envelope["source_packet"]["truncated"]
-
-    source_snapshot = [_snapshot(source) for source in numbered]
-    source_snapshot += [source for batch in batches for source in batch["sources"]]
-    source_fingerprint = hashlib.sha256(
-        canonical_json_bytes(
-            {
-                "source_packet_version": SOURCE_PACKET_VERSION,
-                "source_identity": source_identity,
-                "sources": source_snapshot,
-            }
-        )
-    ).hexdigest()
-    request_fingerprint = hashlib.sha256(request_bytes).hexdigest()
-    manifest = {
-        **source_identity,
-        "source_kind": "document_chunk",
-        "model_limits_version": 1,
-        "total_candidates": coverage["total_chunks"],
-        "selected_count": len(numbered),
-        "coverage": coverage,
-        "truncated": truncated,
-    }
-    if batches:
-        manifest["glossary"] = {
-            "eligible_definitions": sum(len(batch["sources"]) for batch in batches),
-            "batch_count": len(batches),
-        }
-        manifest["budget"] = {
-            "maximum_calls": 2
-            + len(batches),  # Main generation + optional citation repair.
-            "maximum_input": 2 * len(main_bytes)
-            + sum(len(batch["bytes"]) for batch in batches),
-            "maximum_output": (2 + len(batches))
-            * request_envelope["max_output_tokens"],
-        }
-    preflight = EnhancementPreflight(
-        provider=planning_target()[0],
-        requested_model=planning_target()[1],
-        reasoning_effort=reasoning_effort(),
-        prompt_version=PROMPT_VERSION,
-        output_schema_version=OUTPUT_SCHEMA_VERSION,
-        source_packet_version=SOURCE_PACKET_VERSION,
-        source_fingerprint=source_fingerprint,
-        request_fingerprint=request_fingerprint,
-        source_manifest=manifest,
-        source_snapshot=source_snapshot,
-        request_envelope=request_envelope,
-        request_bytes=request_bytes,
-        estimated_input_tokens=manifest.get("budget", {}).get(
-            "maximum_input", estimate_input_tokens(request_bytes)
-        ),
-        truncated=truncated,
-    )
-    return replace(
-        preflight,
-        glossary_batches=tuple(
-            replace(
-                preflight,
-                request_envelope=batch["envelope"],
-                request_bytes=batch["bytes"],
-                source_snapshot=batch["sources"],
-                estimated_input_tokens=len(batch["bytes"]),
-                truncated=False,
-            )
-            for batch in batches
-        ),
-    )
+    return build_reader_preflight(document, reuse_publication=reuse_publication)

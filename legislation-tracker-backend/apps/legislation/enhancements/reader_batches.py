@@ -7,28 +7,22 @@ from dataclasses import replace
 from functools import lru_cache
 
 from django.conf import settings
-from jsonschema import ValidationError
 
-from .citations import combine_usage
-from .diagnostics import SOURCE_REVIEW_REPAIR_CODES, validation_diagnostic
-from .model_selection import claim_reader_enabled, owned_token_target, reasoning_effort
+from .model_selection import owned_token_target, reasoning_effort
 from .model_selection import target as planning_target
-from .providers.base import ProviderError, ProviderResult, ProviderUsage
+from .providers.base import ProviderError
 from .reader_citations import (
     READER_ID_SCHEMA,
     READER_PROMPT_VERSION,
     bounded_reader_schema,
     cached_citations,
     citation_passages,
-    resolve_reader_citations,
 )
-from .reader_partial import PartialReviewReady, SplitFailedReaderBatch
 from .reader_targets import (
     READER_VERSION,
     build_reader_targets,
     reader_contract,
     snapshot_targets,
-    validate_reader_explanations,
 )
 
 INSTRUCTIONS = """Write a short, understandable bill guide using only the supplied sources.
@@ -87,11 +81,8 @@ def reader_execution_settings():
     return {
         "policy_grouping_version": 7,
         "reader_execution_version": 17,
-        **(
-            {"claim_contract": "claims-1", "claim_review_revision": 10}
-            if claim_reader_enabled()
-            else {}
-        ),
+        "claim_contract": "claims-1",
+        "claim_review_revision": 10,
         "context_planner_version": CONTEXT_PLANNER_VERSION,
         "model_capacities": getattr(settings, "LLM_READER_MODEL_CAPACITIES", {}),
         **(
@@ -161,7 +152,6 @@ def reader_input_guard(bill):
                 "provider": planning_target()[0],
                 "model": planning_target()[1],
                 "reasoning": reasoning_effort(),
-                "source_first": settings.LLM_SOURCE_FIRST_ENABLED,
             }
         )
     ).hexdigest()
@@ -220,9 +210,7 @@ def build_reader_preflight(
     from .types import EnhancementPreflight
 
     worker_guard = reader_input_guard(document.bill)
-    claim_mode = claim_reader_enabled()
-    if claim_mode:
-        reuse_publication = False  # Old prose did not go through the claim auditor.
+    reuse_publication = False  # Claims-1 only reuses validated claim inventories.
     contract = reader_contract(document)
     text = document.extracted_text or document.raw_text or ""
 
@@ -425,49 +413,7 @@ def build_reader_preflight(
         batches.append(packed(pending))
     envelopes = [envelope(batch) for batch in batches]
     target_sources = [s for batch in batches for s in batch]
-    # A full-source review can reuse already validated, same-source explanations.
-    # Validate against the *new* immutable targets and citations before reuse.
-    # The whitelist makes reuse deterministic while an upgraded run is pending.
-    from apps.legislation.models import BillEnhancement
-
     reused = None
-    publications = (
-        BillEnhancement.objects.filter(bill=document.bill, status="succeeded")
-        if reuse_publication
-        else BillEnhancement.objects.none()
-    )
-    for prior in publications.filter(
-        output_schema_version=READER_VERSION, prompt_version="reader-6-brief-wire"
-    ).order_by("-created_at", "-pk"):
-        if (
-            not contract
-            or prior.source_manifest_json.get("contract_hash") != contract.contract_hash
-        ):
-            continue
-        old_sources = [s for s in prior.source_snapshot_json if s.get("reader_targets")]
-        old_targets = {t["target_id"]: t for t in snapshot_targets(old_sources)}
-        fresh_targets = {t["target_id"]: t for t in snapshot_targets(target_sources)}
-        if old_targets != fresh_targets or any(
-            text[s["start_char"] : s["end_char"]] != s["quoted_text"]
-            for s in old_sources
-        ):
-            continue
-        if {s["source_ref"] for s in old_sources} & {
-            s["source_ref"] for s in main_sources
-        }:
-            continue
-        try:
-            validated = validate_reader_explanations(
-                prior.result_json,
-                snapshot_targets(old_sources),
-                main_sources + old_sources,
-            )
-        except (ValidationError, TypeError, KeyError):
-            continue
-        reused = {"explanations": validated["explanations"]}
-        target_sources = old_sources
-        batches, envelopes = [], []
-        break
     from .reader_discovery import INSTRUCTIONS as DISCOVERY_INSTRUCTIONS
     from .reader_discovery import (
         POLICY_INSTRUCTIONS,
@@ -499,8 +445,7 @@ def build_reader_preflight(
         )
     for source in scans:
         source["policy_review"] = True
-        if claim_mode:
-            source["claim_contract"] = "claims-1"
+        source["claim_contract"] = "claims-1"
     source_map = {s["source_ref"]: s for s in scans}
 
     def discovery_envelope(source, request_sources):
@@ -671,41 +616,14 @@ def build_reader_preflight(
         ):
             batches.append(selected)
             envelopes.append(packed_envelope)
-    if claim_mode:
-        selected = [
-            (s, e)
-            for s, e in zip(batches, envelopes, strict=True)
-            if e.get("source_review")
-        ]
-        batches = [s for s, _ in selected]
-        envelopes = [e for _, e in selected]
+    selected = [
+        (s, e)
+        for s, e in zip(batches, envelopes, strict=True)
+        if e.get("source_review")
+    ]
+    batches = [s for s, _ in selected]
+    envelopes = [e for _, e in selected]
     snapshot = main_sources + target_sources + scans
-    # An explicit presentation upgrade can keep a verified full-source review.
-    # No source bytes, target identities, or financial inventory are guessed.
-    from .reader_discovery import validate_source_review
-
-    for prior in publications.filter(prompt_version=READER_PROMPT_VERSION).order_by(
-        "pk"
-    ):
-        review = copy.deepcopy((prior.result_json or {}).get("source_review"))
-        if review and "policy_drafts" in review:
-            review["policy_changes"] = review.pop("policy_drafts")
-        old_scans = [s for s in prior.source_snapshot_json if s.get("discovery_source")]
-        if not review or old_scans != scans:
-            continue
-        try:
-            validate_source_review(review, snapshot)
-        except (ValidationError, KeyError, TypeError):
-            continue
-        reused = {**(reused or {}), "source_review": review}
-        kept = [
-            (s, e)
-            for s, e in zip(batches, envelopes, strict=False)
-            if not e.get("source_review")
-        ]
-        batches = [s for s, _ in kept]
-        envelopes = [e for _, e in kept]
-        break
     identity = {
         "document_id": document.pk,
         "document_content_hash": _text_hash(text),
@@ -794,22 +712,16 @@ def build_reader_preflight(
         raise PreflightUnavailable(
             "Source changed while preparing requests", reason="source_unavailable"
         )
-    from .reader_reconciliation import reconciliation_call_bound
-
-    dependency_reserve = (
-        reconciliation_call_bound(scans, p.provider, p.requested_model) if staged else 0
-    )
-    planned = 2 * len(batches) + 2 if claim_mode else 1 + len(batches)
-    if claim_mode:
-        dependency_reserve = 0  # Deferred dependencies must remain explicit gaps.
-    if planned + dependency_reserve > settings.LLM_READER_MAX_CALLS:
+    planned = 2 * len(batches) + 2
+    dependency_reserve = 0  # Deferred dependencies must remain explicit gaps.
+    if planned > settings.LLM_READER_MAX_CALLS:
         if settings.LLM_READER_MAX_CALLS > 0:
             raise PreflightUnavailable(
                 "Complete reader plan exceeds configured call budget",
                 reason="request_too_large",
             )
     reserve = (
-        min(8, settings.LLM_READER_MAX_CALLS - planned - dependency_reserve)
+        min(8, settings.LLM_READER_MAX_CALLS - planned)
         if settings.LLM_READER_MAX_CALLS > 0
         else 8
     )
@@ -817,62 +729,56 @@ def build_reader_preflight(
     if settings.LLM_READER_MAX_CALLS > 0:
         summary_reserve = min(
             summary_reserve,
-            max(
-                0,
-                settings.LLM_READER_MAX_CALLS - planned - reserve - dependency_reserve,
-            ),
+            max(0, settings.LLM_READER_MAX_CALLS - planned - reserve),
         )
     budget.update(
         planned_calls=planned,
         split_call_reserve=reserve,
         summary_call_reserve=summary_reserve,
         dependency_call_reserve=dependency_reserve,
-        maximum_calls=planned + reserve + summary_reserve + dependency_reserve,
+        maximum_calls=planned + reserve + summary_reserve,
         maximum_input=settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES
         + sum(len(canonical_json_bytes(e)) for e in envelopes)
-        + (reserve + summary_reserve + dependency_reserve)
-        * settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES
-        + (planned + reserve + summary_reserve + dependency_reserve) * 1024,
+        + (reserve + summary_reserve) * settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES
+        + (planned + reserve + summary_reserve) * 1024,
         maximum_output=sum(e["max_output_tokens"] for e in [main, *envelopes])
-        + (reserve + summary_reserve + dependency_reserve)
-        * settings.LLM_READER_MAX_OUTPUT_TOKENS,
+        + (reserve + summary_reserve) * settings.LLM_READER_MAX_OUTPUT_TOKENS,
     )
     from .reader_capacity import capacity
 
     budget["maximum_request_output"] = min(
         capacity()["output_tokens"], budget["maximum_output"]
     )
-    if claim_mode:
-        limit = settings.LLM_READER_MAX_CALLS
-        # Reserve reductions by input size, not a fixed number of provisions.
-        # A two-child join costs a draft and an audit. Estimates are ceilings:
-        # a digest fitting in one call still uses only its ordinary draft/audit.
-        window = max(
-            1,
-            min(
-                settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES,
-                settings.LLM_ENHANCEMENT_MAX_ESTIMATED_INPUT_TOKENS,
-                capacity()["context_tokens"] - budget["maximum_request_output"],
-            )
-            // 2,
+    limit = settings.LLM_READER_MAX_CALLS
+    # Reserve reductions by input size, not a fixed number of provisions.
+    # A two-child join costs a draft and an audit. Estimates are ceilings:
+    # a digest fitting in one call still uses only its ordinary draft/audit.
+    window = max(
+        1,
+        min(
+            settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES,
+            settings.LLM_ENHANCEMENT_MAX_ESTIMATED_INPUT_TOKENS,
+            capacity()["context_tokens"] - budget["maximum_request_output"],
         )
-        leaves = max(
-            1, math.ceil(sum(len(s["quoted_text"].encode()) for s in scans) / window)
-        )
-        extra = 4 * (leaves - 1)
-        if limit:
-            extra = min(extra, max(0, limit - planned))
-        base = min(limit, 2 * planned + extra) if limit else 2 * planned + extra
-        copy_calls = 2 + 4 * leaves
-        maximum = min(limit, base + copy_calls) if limit else base + copy_calls
-        budget.update(
-            maximum_calls=maximum,
-            section_copy_reserve=maximum - base,
-            split_call_reserve=maximum - planned - extra,
-            summary_call_reserve=extra,
-            maximum_input=maximum * (settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES + 1024),
-            maximum_output=maximum * budget["maximum_request_output"],
-        )
+        // 2,
+    )
+    leaves = max(
+        1, math.ceil(sum(len(s["quoted_text"].encode()) for s in scans) / window)
+    )
+    extra = 4 * (leaves - 1)
+    if limit:
+        extra = min(extra, max(0, limit - planned))
+    base = min(limit, 2 * planned + extra) if limit else 2 * planned + extra
+    copy_calls = 2 + 4 * leaves
+    maximum = min(limit, base + copy_calls) if limit else base + copy_calls
+    budget.update(
+        maximum_calls=maximum,
+        section_copy_reserve=maximum - base,
+        split_call_reserve=maximum - planned - extra,
+        summary_call_reserve=extra,
+        maximum_input=maximum * (settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES + 1024),
+        maximum_output=maximum * budget["maximum_request_output"],
+    )
     p = replace(p, estimated_input_tokens=budget["maximum_input"])
     return replace(
         p,
@@ -928,455 +834,4 @@ def execute_reader_batches(preflight, provider, api_key, checkpoint):
                 recover_gaps=True,
             )
         return execute(preflight, provider, api_key, checkpoint)
-    main_refs = {
-        s["source_ref"] for s in preflight.request_envelope["source_packet"]["sources"]
-    }
-    main = replace(
-        preflight,
-        source_snapshot=[
-            s for s in preflight.source_snapshot if s["source_ref"] in main_refs
-        ],
-        reader_batches=(),
-    )
-    combined = ProviderResult(
-        {"schema_version": READER_VERSION, "summary": [], "explanations": []},
-        ProviderUsage(0, 0, 0),
-        "",
-        "",
-    )
-    if preflight.reader_reuse:
-        combined.output["explanations"] = copy.deepcopy(
-            preflight.reader_reuse.get("explanations", [])
-        )
-        if "source_review" in preflight.reader_reuse:
-            combined.output["source_review"] = copy.deepcopy(
-                preflight.reader_reuse["source_review"]
-            )
-    completed = 0
-    initial = [*enumerate(preflight.reader_batches, 1), (0, main)]
-    plan = None
-    if getattr(provider, "durable", False):
-        from .reader_work import ReaderWorkPlan
-
-        plan = ReaderWorkPlan(provider.attempt, provider.run_token, preflight)
-    queue = plan.initialize(initial) if plan else [(i, r, None) for i, r in initial]
-    calls = 0
-    maximum_calls = preflight.source_manifest["budget"]["maximum_calls"]
-    while queue:
-        index, request, node_key = queue.pop(0)
-        calls += 1
-        stage = "main_analysis" if index == 0 else "reader_batch"
-        try:
-            checkpoint(combined, completed)
-            saved = plan.saved_result(node_key) if plan else None
-            if index == 0 and combined.output.get("source_review"):
-                from .reader_discovery import retain_missing_financial_rules
-
-                # Recovered source wording is part of the inventory that must
-                # receive dependency receipts and feed the final summary. This
-                # also reconstructs it when a saved summary has no receipts.
-                retain_missing_financial_rules(
-                    combined.output["source_review"], preflight.source_snapshot
-                )
-            if index == 0 and saved is not None:
-                combined.output["summary"] = saved["summary"]
-                if "reconciled_source_review" in saved:
-                    combined.output["source_review"] = copy.deepcopy(
-                        saved["reconciled_source_review"]
-                    )
-                completed += 1
-                continue
-            if index == 0 and combined.output.get("source_review"):
-                if preflight.source_manifest["budget"].get("dependency_call_reserve"):
-                    from .reader_reconciliation import reconcile_review
-
-                    stage = "dependency_reconciliation"
-                    review, reconciled, dependency_calls = reconcile_review(
-                        preflight,
-                        combined.output["source_review"],
-                        provider,
-                        api_key,
-                        lambda combined=combined, completed=completed: checkpoint(
-                            combined, completed
-                        ),
-                        maximum_calls if plan else maximum_calls - calls,
-                    )
-                    combined.output["source_review"] = review
-                    combined = replace(
-                        combined,
-                        usage=combine_usage(combined.usage, reconciled.usage),
-                        response_id=reconciled.response_id or combined.response_id,
-                        resolved_model=reconciled.resolved_model
-                        or combined.resolved_model,
-                    )
-                    calls += dependency_calls
-                    completed += dependency_calls
-                    stage = "main_analysis"
-                from .reader_summary import summarize_review
-
-                summarized, summary_calls = summarize_review(
-                    preflight,
-                    combined.output["source_review"],
-                    provider,
-                    api_key,
-                    lambda combined=combined, completed=completed: checkpoint(
-                        combined, completed
-                    ),
-                    maximum_calls if plan else maximum_calls - calls + 1,
-                )
-                if summarized is not None:
-                    if plan:
-                        plan.complete(
-                            node_key,
-                            {
-                                **summarized.output,
-                                **(
-                                    {
-                                        "reconciled_source_review": copy.deepcopy(
-                                            combined.output["source_review"]
-                                        )
-                                    }
-                                    if combined.output["source_review"].get(
-                                        "dependency_review"
-                                    )
-                                    else {}
-                                ),
-                            },
-                        )
-                    combined.output["summary"] = summarized.output["summary"]
-                    combined = replace(
-                        combined,
-                        usage=combine_usage(combined.usage, summarized.usage),
-                        response_id=summarized.response_id,
-                        resolved_model=summarized.resolved_model,
-                    )
-                    completed += summary_calls
-                    calls += summary_calls - 1
-                    continue
-            try:
-                response = (
-                    ProviderResult(saved, ProviderUsage(0, 0, 0), "", "")
-                    if saved is not None
-                    else provider.enhance_bill(
-                        api_key=api_key,
-                        request=request,
-                        timeout_seconds=settings.LLM_ENHANCEMENT_PROVIDER_TIMEOUT_SECONDS,
-                    )
-                )
-            except ProviderError as error:
-                error.call_usage = getattr(error, "call_usage", error.usage)
-                error.usage = combine_usage(combined.usage, error.usage)
-                raise
-            combined = replace(
-                combined,
-                usage=combine_usage(combined.usage, response.usage),
-                response_id=response.response_id,
-                resolved_model=response.resolved_model,
-            )
-            if request.request_envelope.get("source_review"):
-                from .reader_discovery import resolve_discovery
-
-                valid = resolve_discovery(response.output, request.source_snapshot)
-                if plan and saved is None:
-                    plan.complete(node_key, response.output)
-                review = combined.output.setdefault(
-                    "source_review",
-                    {
-                        "reviewed_sources": [],
-                        "financial_items": [],
-                        "additional_changes": [],
-                        "money_checks": {},
-                    },
-                )
-                review["reviewed_sources"].extend(
-                    s["source_ref"]
-                    # The first source owns this review. The remaining sources
-                    # supply citations, and are reviewed by their own work units.
-                    for s in request.source_snapshot[:1]
-                    if s["source_ref"] not in review["reviewed_sources"]
-                )
-                review["financial_items"].extend(valid["financial_items"])
-                review["additional_changes"].extend(valid["additional_changes"])
-                review["money_checks"].update(valid["money_checks"])
-                if "factual_records" in valid:
-                    review.setdefault("factual_records", []).extend(
-                        valid["factual_records"]
-                    )
-                if "policy_changes" in valid:
-                    review.setdefault("policy_changes", []).extend(
-                        valid["policy_changes"]
-                    )
-                    review.setdefault("policy_checks", {}).update(
-                        valid["policy_checks"]
-                    )
-                completed += 1
-                continue
-            validator = (
-                resolve_reader_citations
-                if request.prompt_version == READER_PROMPT_VERSION
-                else validate_reader_explanations
-            )
-            targets = snapshot_targets(request.source_snapshot)
-            output = response.output
-            if validator is resolve_reader_citations and targets:
-                from .reader_citations import recover_reader_items
-
-                output = recover_reader_items(output, targets, request.source_snapshot)
-            valid = validator(output, targets, request.source_snapshot)
-            if (index and valid["summary"]) or (index == 0 and not valid["summary"]):
-                from .diagnostics import output_error
-
-                raise output_error("reader_coverage_incomplete", ["summary"])
-            if plan and saved is None:
-                plan.complete(node_key, valid if index == 0 else response.output)
-            combined.output["summary"].extend(valid["summary"])
-            combined.output["explanations"].extend(valid["explanations"])
-            completed += 1
-        except SplitFailedReaderBatch as retry:
-            queue[0:0] = plan.expand(
-                node_key, index, retry.children, reason="provider_server_error"
-            )
-            continue
-        except PartialReviewReady as partial:
-            if plan is None:
-                raise ProviderError(
-                    "invalid_output", validation_code="reader_coverage_incomplete"
-                ) from None
-            from .reader_sizing import select_review_units
-
-            children = [select_review_units(request, ids) for ids, _ in partial.parts]
-            outputs = [output for _, output in partial.parts]
-            if partial.pending:
-                children.append(select_review_units(request, partial.pending))
-                outputs.append(None)
-            queue[0:0] = plan.expand(
-                node_key,
-                index,
-                children,
-                reason="partial_validation",
-                validated_outputs=outputs,
-            )
-            combined = replace(
-                combined, usage=combine_usage(combined.usage, partial.usage)
-            )
-            continue
-        except (ProviderError, ValidationError) as error:
-            if (
-                isinstance(error, ProviderError)
-                and not error.outcome_unknown
-                and error.validation_detail.get("provider_http_status") == 500
-                and not request.request_envelope.get("provider_server_retry")
-                and (plan or calls + len(queue) + 1 <= maximum_calls)
-            ):
-                # One explicit server-error retry, recorded/reserved like any
-                # other call. Never retry unknown timeout/connection outcomes.
-                from .source_packet import canonical_json_bytes
-
-                envelope = copy.deepcopy(request.request_envelope)
-                envelope["provider_server_retry"] = 1
-                encoded = canonical_json_bytes(envelope)
-                retry = replace(
-                    request,
-                    request_envelope=envelope,
-                    request_bytes=encoded,
-                    estimated_input_tokens=len(encoded),
-                )
-                queue[0:0] = (
-                    plan.expand(
-                        node_key, index, [retry], reason="provider_server_retry"
-                    )
-                    if plan
-                    else [(index, retry, None)]
-                )
-                combined = replace(
-                    combined, usage=combine_usage(combined.usage, error.usage)
-                )
-                continue
-            if (
-                isinstance(error, ProviderError)
-                and request.request_envelope.get("source_review")
-                and error.validation_code in SOURCE_REVIEW_REPAIR_CODES
-                and (
-                    not request.request_envelope.get("policy_retry")
-                    or (
-                        error.validation_code == "reader_coverage_incomplete"
-                        and (
-                            (
-                                request.request_envelope.get(
-                                    "financial_coverage_repair"
-                                )
-                                or {}
-                            ).get("version")
-                            != 2
-                            or not request.request_envelope.get(
-                                "policy_coverage_repair"
-                            )
-                        )
-                    )
-                )
-                and (plan or calls + len(queue) + 1 <= maximum_calls)
-            ):
-                # One bounded correction of a known invalid response, never an
-                # ambiguous/timeout retry. The durable cache keeps other work.
-                from .source_packet import _within_limits, canonical_json_bytes
-
-                envelope = copy.deepcopy(request.request_envelope)
-                envelope["policy_retry"] = True
-                if error.validation_code == "reader_coverage_incomplete":
-                    from .reader_discovery import policy_repair_context
-
-                    context = policy_repair_context(
-                        request.source_snapshot, error.validation_detail
-                    )
-                    envelope["policy_coverage_repair"] = context
-                    envelope["source_packet"]["policy_coverage_repair"] = context
-                    if context["passages"]:
-                        envelope["instructions"] += "\n" + context["instruction"]
-                if error.validation_code == "reader_coverage_incomplete":
-                    from .reader_discovery import financial_repair_context
-
-                    repair_context = financial_repair_context(
-                        request.source_snapshot, error.validation_detail
-                    )
-                    envelope["financial_coverage_repair"] = repair_context
-                    envelope["source_packet"]["financial_coverage_repair"] = (
-                        repair_context
-                    )
-                    if repair_context["passages"]:
-                        envelope["instructions"] += "\n" + repair_context["instruction"]
-                envelope["instructions"] += (
-                    "\nThe previous response failed validation. Rewrite this source review: "
-                    "every explained passage must be cited by a policy entry; every financial "
-                    "passage must be explained. Check every dollar amount and percentage against "
-                    "its cited passage; include every explicit monetary amount. Keep each policy text under 65 words, with "
-                    "complete sentences and no quote IDs or legislative editing instructions. "
-                    "Keep all distinct policies and meaning-changing conditions. Return the entire required object."
-                    " Cite the parent clauses that supply mandatory wording or eligibility conditions. "
-                    "Do not describe a condition for receiving a grant as an unconditional payment guarantee."
-                )
-                if error.validation_code == "unsupported_language_in_reader":
-                    envelope["instructions"] += (
-                        "\nThe previous response introduced an Arabic word absent from the supplied text. "
-                        "Write generated explanations in English. Preserve names and exact quotations "
-                        "from the sources; do not invent, delete, or translate source evidence."
-                    )
-                encoded = canonical_json_bytes(envelope)
-                if _within_limits(encoded):
-                    repair = replace(
-                        request,
-                        request_envelope=envelope,
-                        request_bytes=encoded,
-                        estimated_input_tokens=len(encoded),
-                    )
-                    queue[0:0] = (
-                        plan.expand(
-                            node_key, index, [repair], reason=error.validation_code
-                        )
-                        if plan
-                        else [(index, repair, None)]
-                    )
-                    combined = replace(combined, usage=error.usage)
-                    continue
-            if (
-                stage != "dependency_reconciliation"
-                and isinstance(error, ProviderError)
-                and (
-                    error.validation_code == "provider_output_limit"
-                    or (
-                        request.request_envelope.get("source_review")
-                        and request.request_envelope.get("policy_retry")
-                        and error.validation_code in SOURCE_REVIEW_REPAIR_CODES
-                    )
-                )
-            ):
-                from .reader_sizing import recover_output_limit, split_reader_request
-
-                children = (
-                    recover_output_limit(
-                        request, usage=getattr(error, "call_usage", error.usage)
-                    )
-                    if error.validation_code == "provider_output_limit"
-                    else split_reader_request(request)
-                )
-                if children and (
-                    plan or calls + len(queue) + len(children) <= maximum_calls
-                ):
-                    combined = replace(combined, usage=error.usage)
-                    queue[0:0] = (
-                        plan.expand(
-                            node_key, index, children, reason=error.validation_code
-                        )
-                        if plan
-                        else [(index, child, None) for child in children]
-                    )
-                    continue
-            if isinstance(error, ValidationError):
-                detail = validation_diagnostic(error)
-                error = ProviderError(
-                    "invalid_output",
-                    validation_code=detail["code"],
-                    validation_detail=detail,
-                    usage=combined.usage,
-                    response_id=combined.response_id,
-                    resolved_model=combined.resolved_model,
-                )
-            error.validation_detail = {
-                **error.validation_detail,
-                "stage": stage,
-                "batch_index": max(0, index - 1),
-            }
-            error.citation_resolution = {
-                **error.citation_resolution,
-                "reader": {
-                    "completed_calls": completed,
-                    "total_calls": calls + len(queue),
-                    "maximum_calls": maximum_calls,
-                },
-                "failed_stage": stage,
-            }
-            raise error from None
-    try:
-        from .policy_compilation import group_policy_drafts
-
-        review = combined.output.get("source_review", {})
-        if "policy_changes" in review:
-            review["policy_drafts"] = copy.deepcopy(review["policy_changes"])
-            review["policy_changes"] = group_policy_drafts(
-                preflight, review["policy_drafts"]
-            )
-        validate_reader_explanations(
-            combined.output,
-            snapshot_targets(preflight.source_snapshot),
-            preflight.source_snapshot,
-        )
-        checkpoint(combined, completed)
-    except (ValidationError, ProviderError) as error:
-        if isinstance(error, ValidationError):
-            detail = validation_diagnostic(error)
-            error = ProviderError(
-                "invalid_output",
-                validation_code=detail["code"],
-                validation_detail=detail,
-                usage=combined.usage,
-                response_id=combined.response_id,
-                resolved_model=combined.resolved_model,
-            )
-        error.citation_resolution = {
-            "reader": {
-                "completed_calls": completed,
-                "total_calls": max(completed, calls),
-            },
-            "failed_stage": "publication",
-        }
-        raise error from None
-    stats = provider.progress() if plan else {}
-    return replace(
-        combined,
-        citation_resolution={
-            "reader": {
-                "completed_calls": stats.get("validated_calls", completed),
-                "total_calls": stats.get("dispatched_calls", completed),
-                **stats,
-            }
-        },
-    )
+    raise ProviderError("preflight_changed")

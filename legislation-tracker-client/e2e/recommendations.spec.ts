@@ -36,7 +36,7 @@ test("always-on row, shared bill modal, persisted follow and responsive scrollin
   const row = page.getByRole("region", { name: "Recommended bills" });
   const opener = row.getByRole("link", { name: bill.title });
   await expect(opener).toBeVisible();
-  await expect(row.getByLabel("Why recommended").first()).toContainText("Health");
+  await expect(row.getByText("Health").first()).toBeVisible();
   await opener.click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("dialog").getByText("No bill summary is available yet.")).toBeVisible();

@@ -1023,3 +1023,26 @@ class DurableReaderProvider:
             )
             cached.save()
         return response
+
+
+def step_usage(attempt_id):
+    from django.db.models import Count, Sum
+
+    fields = ("input_tokens", "output_tokens", "total_tokens")
+    aggregates = {"rows": Count("pk")}
+    for field in fields:
+        aggregates[field + "_sum"] = Sum(field)
+        aggregates[field + "_known"] = Count(field)
+    totals = BillEnhancementStep.objects.filter(attempt_id=attempt_id).aggregate(
+        **aggregates
+    )
+    return ProviderUsage(
+        *(
+            (
+                None
+                if totals[field + "_known"] != totals["rows"]
+                else totals[field + "_sum"] or 0
+            )
+            for field in fields
+        )
+    )

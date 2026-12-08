@@ -90,7 +90,7 @@ for (const row of ["Followed bills", "Recommended bills"]) {
     await userEvent.click(cards.getByRole(row === "Followed bills" ? "button" : "link", { name: bill.title }));
     const modal = within(await screen.findByRole("dialog"));
     expect(await modal.findByText("New enhanced summary.")).toBeVisible();
-    expect(await modal.findByText("The agency must publish annual reports.")).toBeVisible();
+    expect(await modal.findByRole("link", { name: /1\s+Policy changes/i })).toHaveAttribute("href", "/bills/10?tab=changes");
     expect(modal.queryByText("Original summary.")).not.toBeInTheDocument();
     view.unmount();
     // The server now has the new result, even if the session revision request

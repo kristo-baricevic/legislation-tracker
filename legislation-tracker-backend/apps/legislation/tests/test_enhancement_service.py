@@ -118,17 +118,26 @@ def test_create_is_idempotent_for_active_and_successful_requests(
         assert second.attempt.pk == first.attempt.pk
         assert BillEnhancementAttempt.objects.count() == 1
 
+        from apps.legislation.enhancements.reader_batches import execute_reader_batches
+        from .test_product_claim_reader import OfflineModel
+
         first.enhancement.status = first.enhancement.Status.SUCCEEDED
-        first.enhancement.result_json = {
-            "schema_version": first.enhancement.output_schema_version,
-            "overview": [],
-            "key_impacts": [],
-            "obligations": [],
-            "funding_and_timing": [],
-            "uncertain_language": [],
-            "glossary": [],
-        }
-        first.enhancement.save(update_fields=["status", "result_json"])
+        first.enhancement.result_completeness = "complete"
+        first.enhancement.published_attempt = first.attempt
+        first.enhancement.result_json = execute_reader_batches(
+            build_enhancement_preflight(source_bill),
+            OfflineModel(),
+            "test",
+            lambda *_: None,
+        ).output
+        first.enhancement.save(
+            update_fields=[
+                "status",
+                "result_completeness",
+                "published_attempt",
+                "result_json",
+            ]
+        )
         third = create_enhancement_attempt(
             user=enhancement_owner,
             bill=source_bill,

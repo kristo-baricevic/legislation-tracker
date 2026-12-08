@@ -1479,27 +1479,6 @@ export interface ReaderEnhancementResult {
   };
 }
 
-export type AnalysisCondition = { operator: "leaf"; text: string; evidence_ids: string[] }
-  | { operator: "all" | "any"; children: AnalysisCondition[] };
-export interface SourceFirstResult {
-  schema_version: "2.0-source-first";
-  document_fingerprint: string;
-  pipeline_version: string;
-  synopsis: { text: string; explanation_ids: string[]; status: "complete" | "partial" | "unavailable" };
-  coverage: { unit_ids: string[]; unresolved_unit_ids: string[]; context_limited_unit_ids?: string[]; omitted_source_ranges: unknown[]; inventory_complete: false };
-  quality: { mechanical_status: string; semantic_review_status: string };
-  provisions: Array<{
-    id: string; unit_id: string; status: "explained" | "unresolved";
-    summary: string; details: string[]; unresolved_reason: string | null;
-    source_limitations?: string[];
-    claims: Array<{ funding_text?: string; actor: string | null; action: string; modality: string;
-      money: Array<{ amount: string | null; currency: string | null; measure: string | null;
-        comparator: string | null; purpose: string | null; period: string | null; base: string | null }>;
-      conditions: AnalysisCondition | null; exceptions: AnalysisCondition[]; evidence_ids: string[] }>;
-    evidence: Array<{ id: string; text: string; section_label: string; url: string; start: number; end: number; text_sha256: string }>;
-  }>;
-}
-
 export interface EnhancementAttempt {
   id: number;
   sequence: number;
@@ -1546,7 +1525,7 @@ export interface BillEnhancement {
   updated_at: string;
   completed_at: string | null;
   latest_attempt: EnhancementAttempt | null;
-  result?: EnhancementResult | SourceFirstResult | ReaderEnhancementResult | null;
+  result?: EnhancementResult | ReaderEnhancementResult | null;
   published_attempt_id?: number | null;
   result_completeness?: "complete" | "partial" | "none";
   has_unfinished_parts?: boolean;

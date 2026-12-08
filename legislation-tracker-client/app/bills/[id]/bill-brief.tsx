@@ -196,7 +196,7 @@ export function GlossaryEntryView({ entry, contractId, document, number = 1 }: {
   const { enhancement } = useAiGlossary();
   if (entry.sources.every(isReferenceOnlyDefinition)) return null;
   const result = enhancement?.status === "succeeded" && (enhancement.source_compatible ?? !enhancement.stale) ? enhancement.result : null;
-  const refined = result && result.schema_version !== "2.0-source-first" && result.schema_version !== "1.4"
+  const refined = result && result.schema_version !== "1.4"
     ? result.glossary?.find(item => item.contract_id === contractId && item.cited_sources.length > 0 &&
       entry.sources.some(source => source.id === item.definition_id && source.term === item.term && source.definition === item.definition))
     : undefined;

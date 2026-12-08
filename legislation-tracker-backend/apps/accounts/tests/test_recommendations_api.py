@@ -174,14 +174,6 @@ def test_dashboard_rows_prefer_current_shared_summary_then_original():
     assert card["card_summary"] == "Enhanced brief."
     assert card["enhancement_status"] == "succeeded"
     assert card["enhancement_id"] == row.pk
-    row.result_json = {
-        "schema_version": "2.0-source-first",
-        "synopsis": {"text": "Source-first brief."},
-    }
-    row.save()
-    assert (
-        api.get("/api/bills/").json()["results"][0]["card_summary"] == "Original brief."
-    )
     row.source_manifest_json = {
         "document_id": doc.pk,
         "document_content_hash": "outdated",

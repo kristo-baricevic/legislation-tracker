@@ -79,7 +79,7 @@ export default function DashboardBillReader({ bill, children, inModal = false }:
     <Action type="button" className={inModal ? "min-w-[6.5rem]" : "min-w-[6.5rem] rounded-md border border-slate-400 px-3 py-1.5 text-sm disabled:opacity-65"} style={enhanced ? { backgroundColor: "#735099", borderColor: "#735099", color: "#ffffff", opacity: 1 } : undefined} aria-busy={busy} disabled={enhanced || status === "pending" || status === "running"} onClick={() => void act(false)}>
       {enhanced ? "Enhanced" : status === "pending" ? "Queued" : status === "running" ? "Enhancing" : busy ? "Preparing…" : status === "paused" ? "Continue" : "Enhance"}
     </Action>
-  </>, bill.jurisdiction === "federal" && <div className="min-h-[2lh] text-right text-sm leading-snug text-red-700" aria-live="polite">{error && <span role="alert">{error.includes("Settings") ? <Link className="underline" href="/settings">Check model settings.</Link> : error}</span>}</div>, currentBill)}
+  </>, bill.jurisdiction === "federal" && <div className="text-right text-sm leading-snug text-red-700 empty:hidden" aria-live="polite">{error && <span role="alert">{error.includes("Settings") ? <Link className="underline" href="/settings">Check model settings.</Link> : error}</span>}</div>, currentBill)}
     {estimate && <EnhancementEstimateDialog estimate={estimate} title={bill.title} submitting={busy}
       unknownOutcome={estimate.matching_enhancement?.status === "outcome_unknown"} submitEnhancement={() => void act(true)} onCancel={() => setEstimate(null)} />}
   </>;

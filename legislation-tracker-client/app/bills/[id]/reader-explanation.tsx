@@ -74,9 +74,6 @@ export function ReaderSummary({ children }: { children: ReactNode }) {
   const identity = useContext(Identity);
   const legacy = useLegacyReader();
   const result = compatibleReader(enhancement, identity);
-  const sourceFirst = enhancement?.result?.schema_version === "2.0-source-first" ? enhancement.result : null;
-  if (sourceFirst?.synopsis.status === "complete" && sourceFirst.synopsis.text)
-    return <p>{sourceFirst.synopsis.text}</p>;
   if (legacy?.overview.length && identity?.documentId != null) return <SummaryParagraphs paragraphs={legacy.overview} />;
   if (!result?.summary.length || result.summary.some(item => !item.cited_sources.length)) {
     if (result?.claim_contract !== "claims-1") return <>{children}</>;
@@ -91,7 +88,7 @@ export function ReaderSummary({ children }: { children: ReactNode }) {
 function useLegacyReader() {
   const { enhancement } = useAiGlossary();
   const result = enhancement?.result;
-  return result && result.schema_version !== "1.4" && result.schema_version !== "2.0-source-first" ? result : null;
+  return result && result.schema_version !== "1.4" ? result : null;
 }
 
 /** Older reports are displayed as their own saved version, never guessed onto NLP IDs. */
@@ -128,30 +125,47 @@ export function LegacyReaderChanges({ children }: { children: ReactNode }) {
   </div>;
 }
 
+const UNVERIFIED_REFERENCE_PLACEHOLDER =
+  "This rule refers to another provision. Its full meaning has not been verified yet.";
+
 function PolicyChanges({ reader }: { reader: NonNullable<ReturnType<typeof useCompatibleReader>> }) {
   const [page, setPage] = useState(0);
-  const rows = reader.source_review?.policy_changes ?? [];
+  const allRows = reader.source_review?.policy_changes ?? [];
+  const rows = allRows.filter((item) => item.text !== UNVERIFIED_REFERENCE_PLACEHOLDER);
+  const unverifiedRows = allRows.filter((item) => item.text === UNVERIFIED_REFERENCE_PLACEHOLDER);
   const pageCount = Math.max(1, Math.ceil(rows.length / 6));
   const current = Math.min(page, pageCount - 1);
+  const pageRows = rows.slice(current * 6, current * 6 + 6);
+
   return <div>
-    {/* Overlaid grid pages reserve the tallest page's natural height at every
-        viewport width. Inactive pages cannot be read, clicked or tabbed into. */}
-    <div className="grid">
-      {Array.from({ length: pageCount }, (_, index) => <ul key={index}
-        aria-label="Bill policy changes" aria-hidden={index !== current} inert={index !== current}
-        style={{ gridArea: '1 / 1', visibility: index === current ? 'visible' : 'hidden' }}
-        className="m-0 min-w-0 self-start list-none space-y-7">
-        {rows.slice(index * 6, index * 6 + 6).map((item, offset) => <li key={offset}>
-          <h4 className="mb-1 text-base font-semibold text-slate-950">{item.title}</h4>
-          <p className="w-full leading-7 text-slate-800">{item.text}<Evidence number={index * 6 + offset + 1} sources={item.cited_sources} documentId={reader.identity.document_id} /></p>
-        </li>)}
-      </ul>)}
-    </div>
+    <ul aria-label="Bill policy changes" className="m-0 min-w-0 list-none space-y-7">
+      {pageRows.map((item, offset) => (
+        <li key={current * 6 + offset}>
+          <h4 className="mb-1 text-base font-semibold text-slate-950 dark:text-green-200">{item.title}</h4>
+          <p className="w-full leading-7 text-slate-800 dark:text-green-100">{item.text}<Evidence number={current * 6 + offset + 1} sources={item.cited_sources} documentId={reader.identity.document_id} /></p>
+        </li>
+      ))}
+    </ul>
     {pageCount > 1 && <nav aria-label="Policy explanation pages" className="mt-6 flex items-center justify-center gap-4">
       <ActionButton type="button" disabled={current === 0} onClick={() => setPage(current - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</ActionButton>
       <span aria-live="polite" className="min-w-24 text-center tabular-nums">Page {current + 1} of {pageCount}</span>
       <ActionButton type="button" disabled={current === pageCount - 1} onClick={() => setPage(current + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</ActionButton>
     </nav>}
+    {unverifiedRows.length > 0 && (
+      <details className="mt-6 border-t border-slate-200 pt-3 text-sm text-slate-600 dark:border-green-900/60 dark:text-green-500">
+        <summary className="cursor-pointer font-medium">
+          {unverifiedRows.length} cross-referenced {unverifiedRows.length === 1 ? "provision" : "provisions"} not yet verified
+        </summary>
+        <ul className="mt-3 list-none space-y-3">
+          {unverifiedRows.map((item, offset) => (
+            <li key={offset}>
+              <span className="font-semibold text-slate-800 dark:text-green-300">{item.title}</span>
+              <Evidence number={rows.length + offset + 1} sources={item.cited_sources} documentId={reader.identity.document_id} />
+            </li>
+          ))}
+        </ul>
+      </details>
+    )}
   </div>;
 }
 

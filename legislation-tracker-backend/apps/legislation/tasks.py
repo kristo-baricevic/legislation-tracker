@@ -15,7 +15,6 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
-from jsonschema import ValidationError
 
 from apps.accounts.llm_credentials import (
     CredentialDecryptionError,
@@ -29,8 +28,6 @@ from apps.ingestion.document_download import reextract_stored_document_text
 from apps.ingestion.work_queue import enqueue_ingestion_work
 from apps.legislation.comparison import semantic_contracts_equal
 from apps.legislation.contract_json import contract_hash_from_dict
-from apps.legislation.enhancements.citations import resolve_citations
-from apps.legislation.enhancements.diagnostics import validation_diagnostic
 from apps.legislation.enhancements.provider_registry import get_provider
 from apps.legislation.enhancements.providers.base import ProviderError, ProviderUsage
 from apps.legislation.enhancements.providers.session import provider_session
@@ -1283,16 +1280,9 @@ def _finish_enhancement_attempt(
             .filter(pk=attempt_id)
             .first()
         )
-        source_first = (
-            identity is not None
-            and identity.enhancement.output_schema_version == "2.0-source-first"
-        )
-        fenced_publication = source_first or (
-            identity is not None
-            and (
-                bool(identity.enhancement.source_manifest_json.get("glossary"))
-                or identity.enhancement.output_schema_version == "1.4"
-            )
+        fenced_publication = identity is not None and (
+            bool(identity.enhancement.source_manifest_json.get("glossary"))
+            or identity.enhancement.output_schema_version == "1.4"
         )
         if fenced_publication:
             # Match service lock ordering. Hold source/credential rows until the
@@ -1391,29 +1381,8 @@ def _finish_enhancement_attempt(
         enhancement.status = attempt_status
         enhancement.completed_at = now
         if (
-            result_json
-            and result_json.get("schema_version") == "2.0-source-first"
-            and attempt_status == BillEnhancementAttempt.Status.SUCCEEDED
-        ):
-            from .enhancements.source_first_worker import (
-                replaces_invalid_publication,
-                should_promote,
-            )
-
-            if should_promote(
-                enhancement.result_json, result_json
-            ) or replaces_invalid_publication(enhancement, result_json):
-                enhancement.published_attempt = attempt
-                enhancement.result_json = result_json
-                enhancement.result_completeness = (
-                    "partial"
-                    if result_json["coverage"]["unresolved_unit_ids"]
-                    else "complete"
-                )
-        if (
             attempt_status == BillEnhancementAttempt.Status.SUCCEEDED
             and enhancement.successful_attempt_id is None
-            and enhancement.output_schema_version != "2.0-source-first"
         ):
             enhancement.successful_attempt = attempt
             if not enhancement.published_attempt_id:
@@ -1500,7 +1469,6 @@ def _require_quota_revalidation(attempt):
 def _worker_preflight(attempt, cached_preflight=None):
     from .enhancements.model_selection import (
         planning_for,
-        saved_claim_mode,
         saved_owned_token_target,
         selectable,
     )
@@ -1524,7 +1492,6 @@ def _worker_preflight(attempt, cached_preflight=None):
     with planning_for(
         pair,
         owned_target=saved_owned_token_target(attempt),
-        claim_mode=saved_claim_mode(attempt.enhancement),
     ):
         return _selected_worker_preflight(attempt, cached_preflight)
 
@@ -1551,7 +1518,6 @@ def _selected_worker_preflight(attempt, cached_preflight=None):
         else:
             preflight = build_enhancement_preflight(
                 enhancement.bill,
-                reuse_result=attempt.reused_result_json,
                 cached_preflight=cached_preflight,
                 **({"reuse_publication": False} if enhancement.rerun_after else {}),
             )
@@ -1613,201 +1579,35 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
             if adapter == "existing"
             else get_provider(attempt.enhancement.provider, adapter=adapter)
         )
-        if preflight.output_schema_version == "1.4":
-            from .enhancements.reader_batches import execute_reader_batches
-            from .enhancements.reader_steps import (
-                DurableReaderProvider,
-                ReaderBudgetPaused,
-                ReaderDeliveryComplete,
+        if (
+            preflight.output_schema_version != "1.4"
+            or preflight.source_manifest.get("execution_settings", {}).get(
+                "claim_contract"
             )
-            from .enhancements.source_first_worker import step_usage
+            != "claims-1"
+        ):
+            raise ProviderError("preflight_changed")
+        from .enhancements.reader_batches import execute_reader_batches
+        from .enhancements.reader_steps import (
+            DurableReaderProvider,
+            ReaderBudgetPaused,
+            ReaderDeliveryComplete,
+            step_usage,
+        )
 
-            provider = DurableReaderProvider(
-                provider,
-                attempt,
-                run_token,
-                preflight.source_manifest["budget"]["maximum_calls"],
-            )
+        provider = DurableReaderProvider(
+            provider,
+            attempt,
+            run_token,
+            preflight.source_manifest["budget"]["maximum_calls"],
+        )
 
-            def reader_checkpoint(completed, completed_calls):
-                usage = step_usage(attempt.pk)
-                attempt.refresh_from_db()
-                _, _, changed = _worker_preflight(attempt, cached_preflight=preflight)
-                if changed:
-                    raise ProviderError(changed, usage=usage)
-                now = timezone.now()
-                updated = BillEnhancementAttempt.objects.filter(
-                    pk=attempt.pk,
-                    status=BillEnhancementAttempt.Status.RUNNING,
-                    run_token=run_token,
-                    lease_expires_at__gt=now,
-                ).update(
-                    input_tokens=usage.input_tokens,
-                    output_tokens=usage.output_tokens,
-                    total_tokens=usage.total_tokens,
-                    provider_response_id=completed.response_id,
-                    resolved_model=completed.resolved_model,
-                    citation_resolution_json={
-                        "reader": {
-                            "completed_calls": completed_calls,
-                            "total_calls": max(
-                                completed_calls,
-                                (completed.citation_resolution or {})
-                                .get("reader", {})
-                                .get(
-                                    "total_calls",
-                                    preflight.source_manifest["budget"][
-                                        "planned_calls"
-                                    ],
-                                ),
-                            ),
-                        }
-                    },
-                    lease_expires_at=now
-                    + timedelta(
-                        seconds=max(
-                            settings.LLM_ENHANCEMENT_RUN_LEASE_SECONDS,
-                            settings.LLM_ENHANCEMENT_PROVIDER_TIMEOUT_SECONDS + 30,
-                        )
-                    ),
-                )
-                if not updated:
-                    raise ProviderError(
-                        "outcome_unknown", outcome_unknown=True, usage=usage
-                    )
-
-            def publish_progress(output):
-                validated = validate_enhancement_output(output,preflight.source_snapshot,expected_version="1.4")
-                if not _finish_enhancement_attempt(attempt_id=attempt.pk,run_token=run_token,
-                    attempt_status=BillEnhancementAttempt.Status.SUCCEEDED,result_json=validated,
-                    cached_preflight=preflight,milestone=True):
-                    raise ProviderError("preflight_changed")
-
-            provider.publish_progress = publish_progress
-
-            try:
-                result = execute_reader_batches(
-                    preflight, provider, api_key, reader_checkpoint
-                )
-            except ReaderBudgetPaused:
-                persisted = _finish_enhancement_attempt(
-                    attempt_id=attempt_id,
-                    run_token=run_token,
-                    attempt_status=BillEnhancementAttempt.Status.PAUSED,
-                    failure_category="budget_exhausted",
-                    failure_detail={
-                        "code": "budget_exhausted",
-                        "message": "Progress saved. Confirm more usage to continue.",
-                    },
-                    usage=step_usage(attempt.pk),
-                )
-                return _terminal_task_result(
-                    persisted=persisted, status="paused", category="budget_exhausted"
-                )
-            except ReaderDeliveryComplete:
-                # Round-robin continuation, not a failed attempt or a paid retry.
-                # Old broker messages cannot reclaim the new dispatch token.
-                with transaction.atomic():
-                    updated = BillEnhancementAttempt.objects.filter(
-                        pk=attempt.pk,
-                        status=BillEnhancementAttempt.Status.RUNNING,
-                        run_token=run_token,
-                        lease_expires_at__gt=timezone.now(),
-                    ).update(
-                        status=BillEnhancementAttempt.Status.PENDING,
-                        run_token="",
-                        lease_expires_at=None,
-                        dispatch_token=uuid.uuid4().hex,
-                        dispatch_lease_expires_at=None,
-                        available_at=timezone.now(),
-                    )
-                    if not updated:
-                        return {"status": "not_claimed"}
-                    BillEnhancement.objects.filter(pk=attempt.enhancement_id).update(
-                        status=BillEnhancement.Status.PENDING
-                    )
-                    transaction.on_commit(
-                        lambda: dispatch_bill_enhancement_attempts.delay()
-                    )
-                return {"status": "pending", "resumable": True}
-            except ProviderError as error:
-                error.usage = step_usage(attempt.pk)
-                raise
-            validated = validate_enhancement_output(
-                result.output, preflight.source_snapshot, expected_version="1.4"
-            )
-            persisted = _finish_enhancement_attempt(
-                attempt_id=attempt_id,
-                run_token=run_token,
-                attempt_status=BillEnhancementAttempt.Status.SUCCEEDED,
-                usage=step_usage(attempt.pk),
-                result_json=validated,
-                provider_response_id=result.response_id,
-                resolved_model=result.resolved_model,
-                citation_resolution=result.citation_resolution,
-            )
+        def reader_checkpoint(completed, completed_calls):
+            usage = step_usage(attempt.pk)
             attempt.refresh_from_db()
-            return _terminal_task_result(
-                persisted=persisted,
-                status=attempt.status,
-                category=attempt.failure_category or None,
-            )
-        if preflight.output_schema_version == "2.0-source-first":
-            from .enhancements.source_first_worker import (
-                execute_source_first,
-                step_usage,
-            )
-
-            try:
-                analysis = execute_source_first(
-                    attempt, run_token, preflight, provider, _worker_preflight
-                )
-            except ValueError:
-                raise ProviderError(
-                    "invalid_output",
-                    validation_code="source_identity",
-                    usage=step_usage(attempt.pk),
-                ) from None
-            except ProviderError as error:
-                error.usage = step_usage(attempt.pk)
-                raise
-            persisted = _finish_enhancement_attempt(
-                attempt_id=attempt_id,
-                run_token=run_token,
-                attempt_status=BillEnhancementAttempt.Status.SUCCEEDED,
-                usage=step_usage(attempt.pk),
-                result_json=analysis.output,
-                cached_preflight=preflight,
-            )
-            attempt.refresh_from_db()
-            return _terminal_task_result(
-                persisted=persisted,
-                status=attempt.status,
-                category=attempt.failure_category or None,
-            )
-        try:
-            provider_result = provider.enhance_bill(
-                api_key=api_key,
-                request=preflight,
-                timeout_seconds=settings.LLM_ENHANCEMENT_PROVIDER_TIMEOUT_SECONDS,
-            )
-        except ProviderError as error:
-            error.validation_detail = {
-                **error.validation_detail,
-                "stage": "main_analysis",
-            }
-            error.citation_resolution = {
-                **error.citation_resolution,
-                "failed_stage": "main_analysis",
-            }
-            raise
-
-        def before_repair(audit):
-            # Recheck credentials/source/feature before a second paid request.
-            attempt.refresh_from_db()
-            _, _, failure = _worker_preflight(attempt)
-            if failure:
-                raise ProviderError(failure, usage=ProviderUsage(0, 0, 0))
+            _, _, changed = _worker_preflight(attempt, cached_preflight=preflight)
+            if changed:
+                raise ProviderError(changed, usage=usage)
             now = timezone.now()
             updated = BillEnhancementAttempt.objects.filter(
                 pk=attempt.pk,
@@ -1815,12 +1615,25 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
                 run_token=run_token,
                 lease_expires_at__gt=now,
             ).update(
-                citation_resolution_json=audit,
-                input_tokens=provider_result.usage.input_tokens,
-                output_tokens=provider_result.usage.output_tokens,
-                total_tokens=provider_result.usage.total_tokens,
-                provider_response_id=provider_result.response_id,
-                resolved_model=provider_result.resolved_model,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                total_tokens=usage.total_tokens,
+                provider_response_id=completed.response_id,
+                resolved_model=completed.resolved_model,
+                citation_resolution_json={
+                    "reader": {
+                        "completed_calls": completed_calls,
+                        "total_calls": max(
+                            completed_calls,
+                            (completed.citation_resolution or {})
+                            .get("reader", {})
+                            .get(
+                                "total_calls",
+                                preflight.source_manifest["budget"]["planned_calls"],
+                            ),
+                        ),
+                    }
+                },
                 lease_expires_at=now
                 + timedelta(
                     seconds=max(
@@ -1831,84 +1644,92 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
             )
             if not updated:
                 raise ProviderError(
-                    "outcome_unknown",
-                    outcome_unknown=True,
-                    usage=ProviderUsage(0, 0, 0),
+                    "outcome_unknown", outcome_unknown=True, usage=usage
                 )
 
-        repair_method = getattr(provider, "repair_citations", None)
-        from .enhancements.source_packet import canonical_json_bytes
+        def publish_progress(output):
+            validated = validate_enhancement_output(
+                output, preflight.source_snapshot, expected_version="1.4"
+            )
+            if not _finish_enhancement_attempt(
+                attempt_id=attempt.pk,
+                run_token=run_token,
+                attempt_status=BillEnhancementAttempt.Status.SUCCEEDED,
+                result_json=validated,
+                cached_preflight=preflight,
+                milestone=True,
+            ):
+                raise ProviderError("preflight_changed")
 
-        provider_result = resolve_citations(
-            provider_result,
-            attempt.enhancement.source_snapshot_json,
-            repair=(
-                (
-                    lambda payload: repair_method(
-                        api_key=api_key,
-                        request=preflight,
-                        payload=payload,
-                        timeout_seconds=settings.LLM_ENHANCEMENT_PROVIDER_TIMEOUT_SECONDS,
-                    )
-                )
-                if repair_method
-                else None
-            ),
-            before_repair=before_repair,
-            max_request_bytes=min(
-                settings.LLM_ENHANCEMENT_MAX_REQUEST_BYTES,
-                settings.LLM_ENHANCEMENT_MAX_ESTIMATED_INPUT_TOKENS,
-                len(canonical_json_bytes(preflight.request_envelope)),
-            ),
-        )
-        if preflight.glossary_batches:
-            from .enhancements.glossary import execute_glossary_batches
+        provider.publish_progress = publish_progress
 
-            def glossary_checkpoint(completed, batch_index):
-                attempt.refresh_from_db()
-                _, _, failure = _worker_preflight(attempt)
-                if failure:
-                    raise ProviderError(failure, usage=completed.usage)
-                now = timezone.now()
-                audit = {
-                    **completed.citation_resolution,
-                    "glossary": {
-                        "completed_batches": batch_index,
-                        "total_batches": len(preflight.glossary_batches),
-                    },
-                }
+        try:
+            result = execute_reader_batches(
+                preflight, provider, api_key, reader_checkpoint
+            )
+        except ReaderBudgetPaused:
+            persisted = _finish_enhancement_attempt(
+                attempt_id=attempt_id,
+                run_token=run_token,
+                attempt_status=BillEnhancementAttempt.Status.PAUSED,
+                failure_category="budget_exhausted",
+                failure_detail={
+                    "code": "budget_exhausted",
+                    "message": "Progress saved. Confirm more usage to continue.",
+                },
+                usage=step_usage(attempt.pk),
+            )
+            return _terminal_task_result(
+                persisted=persisted, status="paused", category="budget_exhausted"
+            )
+        except ReaderDeliveryComplete:
+            # Round-robin continuation, not a failed attempt or a paid retry.
+            # Old broker messages cannot reclaim the new dispatch token.
+            with transaction.atomic():
                 updated = BillEnhancementAttempt.objects.filter(
                     pk=attempt.pk,
                     status=BillEnhancementAttempt.Status.RUNNING,
                     run_token=run_token,
-                    lease_expires_at__gt=now,
+                    lease_expires_at__gt=timezone.now(),
                 ).update(
-                    citation_resolution_json=audit,
-                    input_tokens=completed.usage.input_tokens,
-                    output_tokens=completed.usage.output_tokens,
-                    total_tokens=completed.usage.total_tokens,
-                    provider_response_id=completed.response_id,
-                    resolved_model=completed.resolved_model,
-                    lease_expires_at=now
-                    + timedelta(
-                        seconds=max(
-                            settings.LLM_ENHANCEMENT_RUN_LEASE_SECONDS,
-                            settings.LLM_ENHANCEMENT_PROVIDER_TIMEOUT_SECONDS + 30,
-                        )
-                    ),
+                    status=BillEnhancementAttempt.Status.PENDING,
+                    run_token="",
+                    lease_expires_at=None,
+                    dispatch_token=uuid.uuid4().hex,
+                    dispatch_lease_expires_at=None,
+                    available_at=timezone.now(),
                 )
                 if not updated:
-                    raise ProviderError(
-                        "outcome_unknown", outcome_unknown=True, usage=completed.usage
-                    )
-
-            provider_result = execute_glossary_batches(
-                provider_result,
-                preflight,
-                provider,
-                api_key,
-                glossary_checkpoint,
-            )
+                    return {"status": "not_claimed"}
+                BillEnhancement.objects.filter(pk=attempt.enhancement_id).update(
+                    status=BillEnhancement.Status.PENDING
+                )
+                transaction.on_commit(
+                    lambda: dispatch_bill_enhancement_attempts.delay()
+                )
+            return {"status": "pending", "resumable": True}
+        except ProviderError as error:
+            error.usage = step_usage(attempt.pk)
+            raise
+        validated = validate_enhancement_output(
+            result.output, preflight.source_snapshot, expected_version="1.4"
+        )
+        persisted = _finish_enhancement_attempt(
+            attempt_id=attempt_id,
+            run_token=run_token,
+            attempt_status=BillEnhancementAttempt.Status.SUCCEEDED,
+            usage=step_usage(attempt.pk),
+            result_json=validated,
+            provider_response_id=result.response_id,
+            resolved_model=result.resolved_model,
+            citation_resolution=result.citation_resolution,
+        )
+        attempt.refresh_from_db()
+        return _terminal_task_result(
+            persisted=persisted,
+            status=attempt.status,
+            category=attempt.failure_category or None,
+        )
     except ProviderError as exc:
         from .enhancements.diagnostics import stored_provider_failure
 
@@ -1940,48 +1761,6 @@ def run_bill_enhancement_attempt(attempt_id, dispatch_token):
             status=terminal_status,
             category=exc.category,
         )
-
-    try:
-        validated = validate_enhancement_output(
-            provider_result.output,
-            attempt.enhancement.source_snapshot_json,
-            expected_version=attempt.enhancement.output_schema_version,
-            aggregate_glossary=bool(preflight.glossary_batches),
-        )
-    except ValidationError as error:
-        persisted = _finish_enhancement_attempt(
-            attempt_id=attempt_id,
-            run_token=run_token,
-            attempt_status=BillEnhancementAttempt.Status.FAILED,
-            failure_category="invalid_output",
-            failure_detail=validation_diagnostic(error),
-            usage=provider_result.usage,
-            provider_response_id=provider_result.response_id,
-            resolved_model=provider_result.resolved_model,
-            citation_resolution=provider_result.citation_resolution,
-        )
-        return _terminal_task_result(
-            persisted=persisted,
-            status="failed",
-            category="invalid_output",
-        )
-
-    persisted = _finish_enhancement_attempt(
-        attempt_id=attempt_id,
-        run_token=run_token,
-        attempt_status=BillEnhancementAttempt.Status.SUCCEEDED,
-        usage=provider_result.usage,
-        result_json=validated,
-        provider_response_id=provider_result.response_id,
-        resolved_model=provider_result.resolved_model,
-        citation_resolution=provider_result.citation_resolution,
-    )
-    attempt.refresh_from_db()
-    return _terminal_task_result(
-        persisted=persisted,
-        status=attempt.status,
-        category=attempt.failure_category or None,
-    )
 
 
 @shared_task(autoretry_for=())

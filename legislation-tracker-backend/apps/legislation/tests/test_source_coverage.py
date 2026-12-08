@@ -110,15 +110,15 @@ def test_packet_never_selects_a_partial_section_or_extraction_fragment():
         LLM_ENHANCEMENT_MAX_REQUEST_BYTES=overhead + 6000,
         LLM_ENHANCEMENT_MAX_ESTIMATED_INPUT_TOKENS=overhead + 6000,
     ):
-        packet = source_packet.build_enhancement_preflight(bill)
-    assert all(s["kind"] == "document_chunk" for s in packet.source_snapshot)
-    assert not any(
-        "Secretary shall approve" in s["quoted_text"] for s in packet.source_snapshot
-    )
-    assert any("additional $25" in s["quoted_text"] for s in packet.source_snapshot)
-    coverage = packet.request_envelope["source_packet"]["coverage"]
+        sources, envelope, _ = source_packet.select_document_sources(
+            bill, document.extracted_text, document.version_label
+        )
+    assert all(s["kind"] == "document_chunk" for s in sources)
+    assert not any("Secretary shall approve" in s["quoted_text"] for s in sources)
+    assert any("additional $25" in s["quoted_text"] for s in sources)
+    coverage = envelope["source_packet"]["coverage"]
     assert [s["label"] for s in coverage["omitted_sections"]] == ["Sec. 104"]
-    assert packet.truncated is True
+    assert envelope["source_packet"]["truncated"] is True
 
 
 @pytest.mark.django_db
