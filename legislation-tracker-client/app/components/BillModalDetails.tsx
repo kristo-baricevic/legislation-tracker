@@ -37,10 +37,6 @@ function outcomeKind(result: string): "passed" | "failed" | undefined {
   return undefined;
 }
 
-function pluralize(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
 function ModalVoteRow({ billId, vote }: { billId: number; vote: VoteListItem }) {
   const total = Math.max(0, vote.yeas) + Math.max(0, vote.nays);
   const yeaPct = total > 0 ? Math.round((vote.yeas / total) * 100) : 0;
@@ -49,9 +45,8 @@ function ModalVoteRow({ billId, vote }: { billId: number; vote: VoteListItem }) 
     <li className={styles.voteRow}>
       <div className={styles.voteTop}>
         <div className={styles.voteHeadline}>
-          <span className={styles.voteChamber}>{formatChamber(vote.chamber)}</span>
-          <span className={styles.voteSep} aria-hidden="true">·</span>
-          <span className={styles.voteOutcome} data-outcome={kind}>{vote.result}</span>
+          <span className={styles.votePill}>{formatChamber(vote.chamber)}</span>
+          <span className={styles.votePill} data-outcome={kind}>{vote.result}</span>
           {vote.question && <span className={styles.voteQuestion}>{vote.question}</span>}
         </div>
         <span className={styles.voteMeta}>{dateLabel(vote.vote_date)} · Roll call {vote.roll_number}</span>
@@ -63,17 +58,21 @@ function ModalVoteRow({ billId, vote }: { billId: number; vote: VoteListItem }) 
             <span className={styles.voteBarNay} style={{ width: `${100 - yeaPct}%` }} />
           </div>
           <span className={styles.voteTally}>
-            <strong>{vote.yeas}</strong> Yea · <strong>{vote.nays}</strong> Nay
+            <strong className={styles.voteTallyYea}>{vote.yeas} Yea</strong>
+            {" · "}
+            <strong className={styles.voteTallyNay}>{vote.nays} Nay</strong>
           </span>
         </div>
       )}
       <div className={styles.voteLinks}>
-        <Link href={`/bills/${billId}?tab=votes`}>Member votes <span aria-hidden="true">↗</span></Link>
         {vote.source_url && (
           <a href={vote.source_url} target="_blank" rel="noopener noreferrer" className={styles.voteSourceLink}>
             Official source <span aria-hidden="true">↗</span>
           </a>
         )}
+        <Link href={`/bills/${billId}?tab=votes`} className={styles.voteMemberLink}>
+          See member votes <span aria-hidden="true">↗</span>
+        </Link>
       </div>
     </li>
   );
@@ -156,24 +155,24 @@ export default function BillModalDetails({
   const contentRows = showContentsSummary
     ? [
         {
+          count: totalChanges,
           label: hasPolicy ? "Policy changes" : "Bill provisions",
-          count: pluralize(totalChanges, "provision", "provisions"),
-          action: "Read breakdown",
+          subtitle: hasPolicy ? "Cited section breakdown" : "Extracted bill provisions",
           href: `/bills/${billId}?tab=changes`,
         },
         ...(financialCount > 0
           ? [{
+              count: financialCount,
               label: "Money & funding",
-              count: pluralize(financialCount, "financial provision", "financial provisions"),
-              action: "View money",
+              subtitle: "Credits, grants & spending",
               href: `/bills/${billId}?tab=money`,
             }]
           : []),
         ...(definitionCount > 0
           ? [{
+              count: definitionCount,
               label: "Key terms",
-              count: pluralize(definitionCount, "defined term", "defined terms"),
-              action: "View glossary",
+              subtitle: "Statutory definitions",
               href: `/bills/${billId}?tab=terms`,
             }]
           : []),
@@ -198,11 +197,14 @@ export default function BillModalDetails({
           {contentRows.map(row => (
             <li key={row.href}>
               <Link href={row.href} className={styles.modalContentsRow}>
+                <span className={styles.modalContentsTop}>
+                  <span className={styles.modalContentsCount}>{row.count}</span>
+                  <span className={styles.modalContentsArrow} aria-hidden="true">↗</span>
+                </span>
                 <span className={styles.modalContentsLabel}>
                   <strong>{row.label}</strong>
-                  <span>{row.count}</span>
+                  <span>{row.subtitle}</span>
                 </span>
-                <span className={styles.modalContentsAction}>{row.action} <span aria-hidden="true">↗</span></span>
               </Link>
             </li>
           ))}

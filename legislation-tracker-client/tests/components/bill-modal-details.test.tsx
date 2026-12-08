@@ -84,9 +84,9 @@ it("links to full bill tabs instead of slicing or paginating when an enhanced bi
     />,
   );
   expect(screen.queryByText("Explanation 1.")).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /Policy changes.*5 provisions/i })).toHaveAttribute("href", "/bills/1876?tab=changes");
-  expect(screen.getByRole("link", { name: /Money & funding.*1 financial provision/i })).toHaveAttribute("href", "/bills/1876?tab=money");
-  expect(screen.getByRole("link", { name: /Key terms.*4 defined terms/i })).toHaveAttribute("href", "/bills/1876?tab=terms");
+  expect(screen.getByRole("link", { name: /5\s+Policy changes/i })).toHaveAttribute("href", "/bills/1876?tab=changes");
+  expect(screen.getByRole("link", { name: /1\s+Money & funding/i })).toHaveAttribute("href", "/bills/1876?tab=money");
+  expect(screen.getByRole("link", { name: /4\s+Key terms/i })).toHaveAttribute("href", "/bills/1876?tab=terms");
   expect(getReaderItems).not.toHaveBeenCalled();
 });
 
@@ -98,8 +98,8 @@ it("uses contract readerStats directly on large unenhanced bills without fetchin
       readerStats={{ line_item_count: 24, financial_item_count: 3, definition_item_count: 0 }}
     />,
   );
-  expect(screen.getByRole("link", { name: /Bill provisions.*24 provisions/i })).toHaveAttribute("href", "/bills/1876?tab=changes");
-  expect(screen.getByRole("link", { name: /Money & funding.*3 financial provisions/i })).toHaveAttribute("href", "/bills/1876?tab=money");
+  expect(screen.getByRole("link", { name: /24\s+Bill provisions/i })).toHaveAttribute("href", "/bills/1876?tab=changes");
+  expect(screen.getByRole("link", { name: /3\s+Money & funding/i })).toHaveAttribute("href", "/bills/1876?tab=money");
   expect(screen.queryByText(/Key terms/i)).not.toBeInTheDocument();
   expect(getReaderItems).not.toHaveBeenCalled();
 });

@@ -118,35 +118,36 @@
 .modalChangeList { list-style: none; padding: 0; margin: 0; display: grid; gap: .85rem; }
 .modalChangeList li { padding: 1rem; border-radius: 8px; background: var(--wash); }
 .modalChangeList p { margin-top: .4rem; line-height: 1.65; }
-.modalContents { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.modalContents li + li { border-top: 1px solid var(--line); }
-.modalContentsRow { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .75rem .25rem; color: var(--foreground); text-decoration: none; border-radius: 4px; }
-.modalContentsRow:hover { background: var(--wash); }
-.modalContentsLabel { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem; min-width: 0; }
-.modalContentsLabel strong { font-weight: 600; font-size: .92rem; }
-.modalContentsLabel span { color: var(--muted); font-size: .8rem; }
-.modalContentsAction { font-size: .82rem; color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--control-line); white-space: nowrap; }
+.modalContents { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; }
+.modalContentsRow { display: flex; flex-direction: column; justify-content: space-between; gap: .4rem; height: 100%; padding: .875rem 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--foreground); text-decoration: none; transition: border-color 120ms ease, background 120ms ease; }
+.modalContentsRow:hover { border-color: var(--control-line); background: var(--wash); }
+.modalContentsTop { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.modalContentsCount { font-family: var(--font-reading), Georgia, "Times New Roman", serif; font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--foreground); line-height: 1.2; }
+.modalContentsArrow { font-size: .8rem; color: var(--muted); }
+.modalContentsLabel { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.modalContentsLabel strong { font-weight: 600; font-size: .9rem; color: var(--foreground); }
+.modalContentsLabel span { color: var(--muted); font-size: .78rem; }
 .modalVotes { margin: 1.5rem 0 .25rem; }
-.voteList { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.voteRow { padding: .85rem 0; display: grid; gap: .5rem; }
-.voteRow + .voteRow { border-top: 1px solid var(--line); }
-.voteTop { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
-.voteHeadline { font-size: .92rem; color: var(--foreground); }
-.voteChamber { font-weight: 650; }
-.voteSep { color: var(--muted); margin: 0 .4rem; }
-.voteOutcome { font-weight: 650; }
-.voteOutcome[data-outcome="passed"] { color: var(--topic-2); }
-.voteOutcome[data-outcome="failed"] { color: var(--topic-1); }
-.voteQuestion { color: var(--muted); font-size: .86rem; margin-left: .5rem; }
+.voteList { list-style: none; padding: 0; margin: 0; display: grid; gap: .65rem; }
+.voteRow { padding: .875rem 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); display: grid; gap: .65rem; }
+.voteTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; }
+.voteHeadline { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; font-size: .9rem; color: var(--foreground); }
+.votePill { display: inline-flex; align-items: center; border-radius: 999px; padding: .125rem .55rem; font-size: .75rem; font-weight: 600; line-height: 1.4; border: 1px solid var(--line); background: var(--wash); color: var(--foreground); }
+.votePill[data-outcome="passed"] { background: color-mix(in srgb, var(--topic-2) 12%, var(--paper)); border-color: color-mix(in srgb, var(--topic-2) 32%, var(--line)); color: var(--topic-2); }
+.votePill[data-outcome="failed"] { background: color-mix(in srgb, var(--topic-1) 12%, var(--paper)); border-color: color-mix(in srgb, var(--topic-1) 32%, var(--line)); color: var(--topic-1); }
+.voteQuestion { color: var(--foreground); font-size: .88rem; font-weight: 500; }
 .voteMeta { color: var(--muted); font-size: .78rem; white-space: nowrap; }
 .voteBarRow { display: flex; align-items: center; gap: .75rem; }
-.voteBarTrack { flex: 1; height: 6px; border-radius: 999px; overflow: hidden; display: flex; background: var(--wash); }
+.voteBarTrack { flex: 1; height: 8px; border-radius: 999px; overflow: hidden; display: flex; background: var(--wash); }
 .voteBarYea { background: var(--topic-2); }
 .voteBarNay { background: var(--topic-1); }
-.voteTally { font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--foreground); white-space: nowrap; }
-.voteLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; font-size: .8rem; }
+.voteTally { font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.voteTallyYea { color: var(--topic-2); }
+.voteTallyNay { color: var(--topic-1); }
+.voteLinks { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; font-size: .8rem; padding-top: .1rem; }
 .voteLinks a { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--control-line); }
 .voteLinks a.voteSourceLink { color: var(--muted); }
+.voteMemberLink { margin-left: auto; }
 .voteLinks a:hover { color: var(--foreground); text-decoration-color: var(--foreground); }
 .voteMore { margin: .65rem 0 0; font-size: .82rem; }
 .voteMore a { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--control-line); }
