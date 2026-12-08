@@ -1,8 +1,12 @@
-/* Reserve the card rail before the request starts. Discovery also has a paging action. */
-.bill, .billDiscovery { --rail-height: 39rem; }
-.legislator, .legislatorDiscovery { --rail-height: 28rem; }
+/* Reserve the card rail while loading; once loaded, fit the natural row height
+   so shorter cards never leave dead whitespace above the next section. */
+.bill, .billDiscovery { --rail-height: 32rem; }
+.legislator, .legislatorDiscovery { --rail-height: 26rem; }
 .billDiscovery, .legislatorDiscovery { --actions-height: 2.75rem; }
-.bill, .billDiscovery, .legislator, .legislatorDiscovery {
+.bill[aria-busy="true"],
+.billDiscovery[aria-busy="true"],
+.legislator[aria-busy="true"],
+.legislatorDiscovery[aria-busy="true"] {
   min-block-size: calc(var(--rail-height) + var(--actions-height, 0rem));
 }
 .loading { min-block-size: inherit; display: grid; place-items: center; }
