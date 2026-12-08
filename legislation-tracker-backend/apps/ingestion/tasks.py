@@ -570,12 +570,19 @@ def _member_terms(summary, detail):
         if (
             not chamber
             or start_year < 1789
-            or (end_year is not None and end_year <= start_year)
+            or (end_year is not None and end_year < start_year)
         ):
             raise CongressAPIError(
                 "Congress member term has an invalid service interval"
             )
         district = term.get("district")
+        end_date = None
+        if end_year is not None:
+            end_date = (
+                date(end_year, 12, 31)
+                if end_year == start_year
+                else date(end_year, 1, 3)
+            )
         parsed.append(
             {
                 "chamber": chamber,
@@ -585,7 +592,7 @@ def _member_terms(summary, detail):
                 ),
                 "member_type": str(term.get("memberType") or "")[:50],
                 "start_date": date(start_year, 1, 3),
-                "end_date": date(end_year, 1, 3) if end_year is not None else None,
+                "end_date": end_date,
             }
         )
     return parsed

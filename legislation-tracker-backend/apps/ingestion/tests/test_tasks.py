@@ -3201,3 +3201,86 @@ def test_superseded_stage_cannot_be_recorded_as_success(monkeypatch):
     assert result["status"] == "superseded"
     assert work.status != IngestionWorkStatus.SUCCEEDED
     assert work.completed_at is None
+
+
+@pytest.mark.django_db
+def test_member_terms_accepts_same_year_partial_term_and_rejects_reversed_interval():
+    parsed = tasks._member_terms(
+        {"state": "FL"},
+        {
+            "terms": [
+                {
+                    "chamber": "Senate",
+                    "stateCode": "FL",
+                    "memberType": "Senator",
+                    "startYear": 2025,
+                    "endYear": 2025,
+                },
+                {
+                    "chamber": "Senate",
+                    "stateCode": "FL",
+                    "memberType": "Senator",
+                    "startYear": 2011,
+                    "endYear": 2025,
+                },
+            ]
+        },
+    )
+    assert parsed == [
+        {
+            "chamber": "senate",
+            "state": "FL",
+            "district": None,
+            "member_type": "Senator",
+            "start_date": date(2025, 1, 3),
+            "end_date": date(2025, 12, 31),
+        },
+        {
+            "chamber": "senate",
+            "state": "FL",
+            "district": None,
+            "member_type": "Senator",
+            "start_date": date(2011, 1, 3),
+            "end_date": date(2025, 1, 3),
+        },
+    ]
+
+    rep = Representative.objects.create(
+        bioguide_id="R000595",
+        name="Marco Rubio",
+        chamber="senate",
+        party="Republican",
+        state="FL",
+        is_current=False,
+    )
+    tasks._replace_representative_terms(rep, parsed)
+
+    from apps.congress.insights import _service_scopes
+    from apps.congress.profiles import representative_profile
+
+    scopes = _service_scopes(representative=rep, congress=119)
+    assert len(scopes) == 1
+    assert scopes[0].chamber == "senate"
+    assert scopes[0].session_number == 1
+    assert scopes[0].full_session is False
+
+    profile = representative_profile(rep, congress=119)
+    assert [
+        (obs["start_year"], obs["end_year"])
+        for obs in profile["service"]["observations"]
+    ] == [(2011, 2025), (2025, 2025)]
+
+    with pytest.raises(CongressAPIError, match="invalid service interval"):
+        tasks._member_terms(
+            {"state": "FL"},
+            {
+                "terms": [
+                    {
+                        "chamber": "Senate",
+                        "stateCode": "FL",
+                        "startYear": 2025,
+                        "endYear": 2024,
+                    }
+                ]
+            },
+        )
