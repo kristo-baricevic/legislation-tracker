@@ -37,6 +37,15 @@ function outcomeKind(result: string): "passed" | "failed" | undefined {
   return undefined;
 }
 
+function withoutDuplicateTitle(text: string, title: string): string {
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const paragraphs = text.split(/\n\s*\n/);
+  if (paragraphs.length > 1 && normalize(paragraphs[0]) === normalize(title)) {
+    return paragraphs.slice(1).join("\n\n").trim();
+  }
+  return text.trim();
+}
+
 function ModalVoteRow({ billId, vote }: { billId: number; vote: VoteListItem }) {
   const total = Math.max(0, vote.yeas) + Math.max(0, vote.nays);
   const yeaPct = total > 0 ? Math.round((vote.yeas / total) * 100) : 0;
@@ -226,7 +235,7 @@ export default function BillModalDetails({
                 <li key={index}>
                   <strong>{item.title}</strong>
                   <ReaderText
-                    text={item.text}
+                    text={withoutDuplicateTitle(item.text, item.title)}
                     citation={<Evidence number={index + 1} sources={item.cited_sources} documentId={document.id} />}
                   />
                 </li>

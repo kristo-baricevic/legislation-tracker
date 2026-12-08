@@ -17,6 +17,15 @@ import BillModalDetails from "./BillModalDetails";
 
 type BillModalProps = { bill: BillListItem; onClose: () => void; fallbackFocus?: () => void };
 
+function formatSponsorLabel(name: string | null | undefined): string {
+  if (!name) return "";
+  return name
+    .replace(/^(Rep\.|Sen\.)\s*/i, "")
+    .replace(/\s*(?:\[[^\]]*\]|\([^)]*\))\s*$/, "")
+    .replace(/^([^,]+),\s*(.+)$/, "$2 $1")
+    .trim();
+}
+
 export default function BillDeckModal(props: BillModalProps) {
   return <DashboardBillReader key={props.bill.id} bill={props.bill} inModal>
     {(_, enhance, feedback, bill) => <BillModal {...props} bill={bill} enhance={enhance} feedback={feedback} />}
@@ -67,7 +76,7 @@ function BillModal({ bill, onClose, fallbackFocus, enhance, feedback }: BillModa
     <LoadingSpinner active={!error && !detail} label="Loading bill details…" />
     {error ? <p role="alert">{error} <button onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : !detail ? null : <>
       <dl className={styles.metadata}>
-        <div><dt>Sponsor</dt><dd>{detail.sponsor ? <span className={styles.sponsorMeta}><RepresentativeAvatarBadge id={detail.sponsor} name={detail.sponsor_name || "Sponsor"} congress={detail.session} representative={detail.sponsor_bioguide_id ? { bioguide_id: detail.sponsor_bioguide_id } : undefined} notes={["Introduced this bill"]} />{detail.sponsor_name && <span>{detail.sponsor_name}</span>}</span> : "Not recorded"}</dd></div>
+        <div><dt>Sponsor</dt><dd>{detail.sponsor ? <span className={styles.sponsorMeta}><RepresentativeAvatarBadge id={detail.sponsor} name={detail.sponsor_name || "Sponsor"} congress={detail.session} representative={detail.sponsor_bioguide_id ? { bioguide_id: detail.sponsor_bioguide_id } : undefined} notes={["Introduced this bill"]} />{detail.sponsor_name && <span>{formatSponsorLabel(detail.sponsor_name)}</span>}</span> : "Not recorded"}</dd></div>
         <div><dt>Introduced</dt><dd>{dateLabel(detail.introduced_at)}</dd></div>
         <div className={styles.modalAction}><dt>Latest action</dt><dd><CardTooltip text={readable(status) || "Not recorded"}><button type="button" className={styles.actionInfo} aria-label="Latest action details">{dateLabel(detail.last_action_at)} <span aria-hidden="true">ⓘ</span></button></CardTooltip></dd></div>
       </dl>
