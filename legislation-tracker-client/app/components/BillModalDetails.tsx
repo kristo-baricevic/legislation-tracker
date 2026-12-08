@@ -173,7 +173,7 @@ export default function BillModalDetails({
   return <>
     <section className={styles.modalChanges}>
       <div className={styles.modalSectionHead}>
-        <h3><Link href={`/bills/${billId}?tab=changes`}>What this bill does <span aria-hidden="true">↗</span></Link></h3>
+        <h3>What this bill does</h3>
         {hasBreakdown && <span className={styles.modalSectionNote}>Full breakdown on bill page</span>}
       </div>
 
@@ -211,7 +211,7 @@ export default function BillModalDetails({
     {recentVotes.length > 0 ? (
       <section className={styles.modalVotes}>
         <div className={styles.modalSectionHead}>
-          <h3><Link href={`/bills/${billId}?tab=votes`}>Voting record <span aria-hidden="true">↗</span></Link></h3>
+          <h3>Voting record</h3>
           <Link href={`/bills/${billId}?tab=votes`} className={styles.modalSectionNote}>
             Full roll call <span aria-hidden="true">↗</span>
           </Link>
