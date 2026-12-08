@@ -18,7 +18,9 @@ class Command(BaseCommand):
         ]
         if missing:
             raise CommandError("Missing required configuration: " + ", ".join(missing))
-        errors = llm_feature_configuration_errors(production=False)
+        errors = llm_feature_configuration_errors(
+            production=getattr(settings, "LLM_ENHANCEMENT_PRODUCTION_SECURITY_REQUIRED", False)
+        )
         if errors:
             raise CommandError("Enhancement configuration: " + ", ".join(errors))
         if not settings.LLM_ENHANCEMENTS_ENABLED:
@@ -29,12 +31,15 @@ class Command(BaseCommand):
             import boto3
             from botocore.exceptions import ClientError
 
-            storage = boto3.client(
-                "s3",
-                endpoint_url=settings.AWS_S3_ENDPOINT_URL,
-                aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-                aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-            )
+            client_kwargs = {
+                "aws_access_key_id": settings.AWS_ACCESS_KEY_ID,
+                "aws_secret_access_key": settings.AWS_SECRET_ACCESS_KEY,
+            }
+            if getattr(settings, "AWS_S3_ENDPOINT_URL", None):
+                client_kwargs["endpoint_url"] = settings.AWS_S3_ENDPOINT_URL
+            if getattr(settings, "AWS_S3_REGION_NAME", None):
+                client_kwargs["region_name"] = settings.AWS_S3_REGION_NAME
+            storage = boto3.client("s3", **client_kwargs)
             bucket = settings.AWS_STORAGE_BUCKET_NAME
             try:
                 storage.head_bucket(Bucket=bucket)

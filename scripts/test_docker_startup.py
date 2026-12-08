@@ -29,32 +29,52 @@ class DockerStartupTests(unittest.TestCase):
         result = self.config()
         self.assertEqual(result.returncode, 0, result.stderr)
         services = json.loads(result.stdout)["services"]
-        stages = ("bill", "bill_versions", "bill_votes", "bill_relationships",
-                  "document_download", "document_contract", "metadata_contract",
-                  "topic_update", "search_index", "representative_detail",
-                  "roll_call_vote", "committee_roster", "discovery", "vote_discovery")
-        for stage in stages:
-            command = services[stage.replace("_", "-") + "-worker"]["command"]
-            self.assertEqual(command[command.index("-Q") + 1], stage)
-            self.assertIn("--concurrency=1", command)
-        for name, queue in [("worker", "celery"), ("similarity-worker", "similarity"), ("research-worker", "research"),
-                            ("enhancement-worker", "enhancements")]:
+        expected_pools = {
+            "worker": ("celery", "metadata_contract", "topic_update", "search_index"),
+            "ingestion-api-worker": (
+                "bill",
+                "bill_versions",
+                "bill_votes",
+                "bill_relationships",
+                "representative_detail",
+                "roll_call_vote",
+                "committee_roster",
+                "discovery",
+                "vote_discovery",
+            ),
+            "ingestion-heavy-worker": ("document_download", "document_contract"),
+            "similarity-worker": ("similarity",),
+            "research-worker": ("research",),
+            "enhancement-worker": ("enhancements",),
+        }
+        consumed = []
+        for name, queues in expected_pools.items():
             service = services[name]
             command = service["command"]
-            self.assertEqual(command[command.index("-Q") + 1], queue)
+            assigned = tuple(command[command.index("-Q") + 1].split(","))
+            self.assertEqual(assigned, queues)
+            consumed.extend(assigned)
             self.assertNotIn("profiles", service)
             self.assertEqual(service["environment"], services["api"]["environment"])
-            self.assertEqual(service["depends_on"]["migrate"]["condition"],
-                             "service_completed_successfully")
+            self.assertEqual(service["image"], services["api"]["image"])
+            self.assertEqual(
+                service["depends_on"]["migrate"]["condition"],
+                "service_completed_successfully",
+            )
             self.assertEqual(service["restart"], "unless-stopped")
+        self.assertEqual(len(consumed), len(set(consumed)))
+        self.assertIn("--max-tasks-per-child=50", services["ingestion-heavy-worker"]["command"])
+        self.assertIn("--appendonly", services["redis"]["command"])
         self.assertIn("beat", services)
         self.assertIn("migrate", services)
         self.assertIn("preflight", services)
         self.assertIn("client", services)
         for name in ("postgres", "redis", "minio"):
             self.assertTrue(services[name]["volumes"])
-        self.assertEqual(services["migrate"]["depends_on"]["preflight"]["condition"],
-                         "service_completed_successfully")
+        self.assertEqual(
+            services["migrate"]["depends_on"]["preflight"]["condition"],
+            "service_completed_successfully",
+        )
 
     def test_missing_ingestion_key_stops_configuration(self):
         result = self.config(CONGRESS_API_KEY="")

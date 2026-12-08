@@ -8,5 +8,5 @@ if [[ ! -f "$DOCKER_ENV_FILE" ]]; then
 fi
 # Validate before building or changing any running service; never print secrets.
 rtk proxy docker compose --env-file "$DOCKER_ENV_FILE" config --quiet
-rtk proxy docker compose --env-file "$DOCKER_ENV_FILE" up -d --build --wait --wait-timeout 180
+rtk proxy docker compose --env-file "$DOCKER_ENV_FILE" up -d --build --remove-orphans --wait --wait-timeout 180
 rtk proxy docker compose --env-file "$DOCKER_ENV_FILE" ps

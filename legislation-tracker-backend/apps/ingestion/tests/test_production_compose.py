@@ -43,21 +43,71 @@ def test_production_compose_blocks_runtime_services_until_migration_succeeds(tmp
     )
 
     services = json.loads(result.stdout)["services"]
+    preflight = services["preflight"]
     migrate = services["migrate"]
 
+    assert preflight["restart"] == "no"
+    assert preflight["command"] == [
+        "python",
+        "manage.py",
+        "check_docker_startup",
+        "--initialize-storage",
+    ]
     assert migrate["restart"] == "no"
     assert migrate["command"] == ["python", "manage.py", "migrate", "--noinput"]
-    similarity = services["similarity-worker"]["command"]
-    assert similarity[similarity.index("-Q") + 1] == "similarity"
-    assert "--concurrency=1" in similarity
-    for service_name in ("api", "worker", "beat", "similarity-worker"):
+    assert (
+        migrate["depends_on"]["preflight"]["condition"]
+        == "service_completed_successfully"
+    )
+
+    expected_pools = {
+        "worker": ("celery", "metadata_contract", "topic_update", "search_index"),
+        "ingestion-api-worker": (
+            "bill",
+            "bill_versions",
+            "bill_votes",
+            "bill_relationships",
+            "representative_detail",
+            "roll_call_vote",
+            "committee_roster",
+            "discovery",
+            "vote_discovery",
+        ),
+        "ingestion-heavy-worker": ("document_download", "document_contract"),
+        "similarity-worker": ("similarity",),
+        "research-worker": ("research",),
+        "enhancement-worker": ("enhancements",),
+    }
+    consumed = []
+    for name, queues in expected_pools.items():
+        command = services[name]["command"]
+        assigned = tuple(command[command.index("-Q") + 1].split(","))
+        assert assigned == queues
+        consumed.extend(assigned)
+        assert services[name]["image"] == services["api"]["image"]
+        assert (
+            services[name]["depends_on"]["migrate"]["condition"]
+            == "service_completed_successfully"
+        )
+        assert not services[name].get("volumes")
+    assert len(consumed) == len(set(consumed))
+    assert "--max-tasks-per-child=50" in services["ingestion-heavy-worker"]["command"]
+
+    for service_name in ("api", "beat"):
+        assert services[service_name]["image"] == services["api"]["image"]
         assert (
             services[service_name]["depends_on"]["migrate"]["condition"]
             == "service_completed_successfully"
         )
+    assert services["beat"]["volumes"]
+    assert "--schedule=/app/beat/celerybeat-schedule" in services["beat"]["command"]
+    assert services["redis"]["volumes"]
+    assert "--appendonly" in services["redis"]["command"]
 
     assert "ports" not in services["api"]
     assert services["api"]["expose"] == ["8000"]
+    assert not services["api"].get("volumes")
+    assert services["api"]["environment"]["USE_LOCAL_DOCUMENT_STORAGE"] == "False"
     healthcheck_command = " ".join(services["api"]["healthcheck"]["test"])
     assert "X-Forwarded-Proto" in healthcheck_command
     assert "https" in healthcheck_command
