@@ -135,26 +135,17 @@ function PolicyChanges({ reader }: { reader: NonNullable<ReturnType<typeof useCo
   const unverifiedRows = allRows.filter((item) => item.text === UNVERIFIED_REFERENCE_PLACEHOLDER);
   const pageCount = Math.max(1, Math.ceil(rows.length / 6));
   const current = Math.min(page, pageCount - 1);
+  const pageRows = rows.slice(current * 6, current * 6 + 6);
 
   return <div>
-    {/* Overlaid grid pages reserve the tallest page's natural height at every
-        viewport width. Inactive pages cannot be read, clicked or tabbed into. */}
-    <div className="grid">
-      {Array.from({ length: pageCount }, (_, index) => {
-        const pageRows = rows.slice(index * 6, index * 6 + 6);
-        return <ul key={index}
-          aria-label="Bill policy changes" aria-hidden={index !== current} inert={index !== current}
-          style={{ gridArea: '1 / 1', visibility: index === current ? 'visible' : 'hidden' }}
-          className="m-0 min-w-0 self-start list-none space-y-7">
-          {pageRows.map((item, offset) => (
-            <li key={offset}>
-              <h4 className="mb-1 text-base font-semibold text-slate-950 dark:text-green-200">{item.title}</h4>
-              <p className="w-full leading-7 text-slate-800 dark:text-green-100">{item.text}<Evidence number={index * 6 + offset + 1} sources={item.cited_sources} documentId={reader.identity.document_id} /></p>
-            </li>
-          ))}
-        </ul>;
-      })}
-    </div>
+    <ul aria-label="Bill policy changes" className="m-0 min-w-0 list-none space-y-7">
+      {pageRows.map((item, offset) => (
+        <li key={current * 6 + offset}>
+          <h4 className="mb-1 text-base font-semibold text-slate-950 dark:text-green-200">{item.title}</h4>
+          <p className="w-full leading-7 text-slate-800 dark:text-green-100">{item.text}<Evidence number={current * 6 + offset + 1} sources={item.cited_sources} documentId={reader.identity.document_id} /></p>
+        </li>
+      ))}
+    </ul>
     {pageCount > 1 && <nav aria-label="Policy explanation pages" className="mt-6 flex items-center justify-center gap-4">
       <ActionButton type="button" disabled={current === 0} onClick={() => setPage(current - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Prev</ActionButton>
       <span aria-live="polite" className="min-w-24 text-center tabular-nums">Page {current + 1} of {pageCount}</span>
