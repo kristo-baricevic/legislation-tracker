@@ -115,10 +115,7 @@
 .deck .modalSectionHead a { color: inherit; text-decoration: none; }
 .deck .modalSectionHead a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .modalSectionNote, .deck a.modalSectionNote { color: var(--muted); font-size: .8rem; }
-.modalChangeList { list-style: none; padding: 0; margin: 0; display: grid; gap: .85rem; }
-.modalChangeList li { padding: 1rem; border-radius: 8px; background: var(--wash); }
-.modalChangeList p { margin-top: .4rem; line-height: 1.65; }
-.modalContents { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; }
+.modalContents { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
 .deck a.modalContentsRow { display: flex; flex-direction: column; justify-content: space-between; gap: .4rem; height: 100%; padding: .875rem 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--foreground); text-decoration: none; transition: border-color 120ms ease, background 120ms ease; }
 .deck a.modalContentsRow:hover { border-color: var(--control-line); background: var(--wash); }
 .modalContentsTop { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
@@ -169,4 +166,4 @@
 @media (min-width: 640px) { .page { margin-inline: -1.5rem; padding-inline: 1.5rem; } }
 @media (min-width: 1024px) { .page { margin-inline: -2rem; padding-inline: 2rem; } }
 @media (max-width: 1000px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .heading { display: block; } .heading .link { display: inline-block; margin-top: 1rem; } .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; } .filters label:first-child { grid-column: 1 / -1; } .grid { grid-template-columns: 1fr; } .versionLayout { grid-template-columns: 1fr; gap: 1rem; } .versions { max-height: 160px; } .metadata { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .heading { display: block; } .heading .link { display: inline-block; margin-top: 1rem; } .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; } .filters label:first-child { grid-column: 1 / -1; } .grid { grid-template-columns: 1fr; } .versionLayout { grid-template-columns: 1fr; gap: 1rem; } .versions { max-height: 160px; } .metadata { grid-template-columns: repeat(2, minmax(0, 1fr)); } .modalContents { grid-template-columns: 1fr; } }

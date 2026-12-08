@@ -16,50 +16,24 @@ beforeEach(() => {
   vi.mocked(getReaderItems).mockResolvedValue({ count: 1, next: null, previous: null, results: [line], section_supplements: [] });
 });
 
-it("shows a small document-only XML review inline without an NLP contract, and hides it for another version", () => {
+it("uses the same 3-card breakdown layout on small enhanced bills and hides it for another document version", () => {
   const enhancement = { status: "succeeded", source_compatible: true, result: {
     schema_version: "1.4", identity: { contract_id: null, contract_hash: null, document_id: 4, document_content_hash: "text" },
     summary: [], explanations: [], source_review: { reviewed_sources: ["src_0001"], financial_items: [], additional_changes: [],
       policy_changes: [{ title: "Protect workers", text: "Employers must protect workers.", cited_sources: [] }] },
   } } as unknown as BillEnhancement;
   const view = render(<BillModalDetails billId={1876} document={{ id: 4 } as BillDetail["documents"][number]} enhancement={enhancement} />);
-  expect(screen.getByText("Employers must protect workers.")).toBeVisible();
-  expect(screen.queryByRole("navigation", { name: "Bill explanation pages" })).not.toBeInTheDocument();
-  expect(getReaderItems).not.toHaveBeenCalled();
-  view.rerender(<BillModalDetails billId={1876} document={{ id: 5 } as BillDetail["documents"][number]} enhancement={enhancement} />);
+  expect(screen.getByRole("link", { name: /1\s+Policy changes/i })).toHaveAttribute("href", "/bills/1876?tab=changes");
+  expect(screen.getByRole("link", { name: /0\s+Money & funding/i })).toHaveAttribute("href", "/bills/1876?tab=money");
+  expect(screen.getByRole("link", { name: /0\s+Key terms/i })).toHaveAttribute("href", "/bills/1876?tab=terms");
   expect(screen.queryByText("Employers must protect workers.")).not.toBeInTheDocument();
-});
-
-it("uses the saved explanation only for the exact matching contract and source wording", async () => {
-  const document = { id: 4 } as BillDetail["documents"][number];
-  const enhancement: BillEnhancement = { id: 9, bill_id: 1876, provider: "openai", requested_model: "test",
-    reasoning_effort: "none", prompt_version: "1", output_schema_version: "1.4", source_packet_version: "1",
-    source_fingerprint: "source", request_fingerprint: "request", truncated: false, coverage_notice: null,
-    disclaimer: "", usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
-    created_at: "2026-11-22T00:00:00Z", updated_at: "2026-11-22T00:00:00Z", completed_at: "2026-11-22T00:00:00Z", latest_attempt: null,
-    status: "succeeded", source_compatible: true, result: {
-    schema_version: "1.4", identity: { contract_id: 7, contract_hash: "hash", document_id: 4, document_content_hash: "text" },
-    summary: [], explanations: [{ kind: "line_item", item_id: line.id, target_id: "line_item:line-1", unresolved_reason: null,
-      source_quotes: [{ source_ref: "source-1", quote: "identity fraud" }], status: "explained", original_text: line.display_text,
-      contract_id: 7, contract_hash: "hash", document_id: 4, document_content_hash: "text", text: "Schools must check for fake applications.", cited_sources: [{ source_ref: "source-1", label: "Cited source", section_label: null, quoted_text: "identity fraud", start_char: 0, end_char: 14 }] }],
-  } };
-  const view = render(<BillModalDetails billId={1876} contractId={7} contractHash="hash" document={document} enhancement={enhancement} />);
-  expect(await screen.findByText("Schools must check for fake applications.")).toBeVisible();
-  expect(screen.queryByText(line.display_text)).not.toBeInTheDocument();
-  view.rerender(<BillModalDetails billId={1876} contractId={7} contractHash="new-hash" document={document} enhancement={enhancement} />);
-  expect(screen.getByText(line.display_text)).toBeVisible();
-  expect(screen.queryByText("Schools must check for fake applications.")).not.toBeInTheDocument();
-  if (enhancement.result?.schema_version !== "1.4") throw new Error("Expected reader fixture");
-  enhancement.result.source_review = { reviewed_sources: ["source-1"], financial_items: [], additional_changes: [],
-    policy_changes: [{ title: "Prevent fraud", text: "Schools must check for fake applications.", cited_sources: enhancement.result.explanations[0].cited_sources }] };
-  vi.mocked(getReaderItems).mockClear();
-  view.rerender(<BillModalDetails billId={1876} contractId={7} contractHash="hash" document={document} enhancement={enhancement} />);
-  expect(screen.getByText("Prevent fraud")).toBeVisible();
-  expect(screen.queryByRole("status", { name: "Loading breakdown" })).not.toBeInTheDocument();
   expect(getReaderItems).not.toHaveBeenCalled();
+
+  view.rerender(<BillModalDetails billId={1876} document={{ id: 5 } as BillDetail["documents"][number]} enhancement={enhancement} />);
+  expect(screen.getByText("A detailed breakdown is not available yet.")).toBeVisible();
 });
 
-it("links to full bill tabs instead of slicing or paginating when an enhanced bill has more than 3 changes", () => {
+it("links to full bill tabs with exact counts on enhanced bills with many changes", () => {
   const enhancement = { status: "succeeded", source_compatible: true, result: {
     schema_version: "1.4", identity: { contract_id: 7, contract_hash: "hash", document_id: 4, document_content_hash: "text" },
     summary: [], explanations: [], source_review: {
@@ -83,14 +57,13 @@ it("links to full bill tabs instead of slicing or paginating when an enhanced bi
       enhancement={enhancement}
     />,
   );
-  expect(screen.queryByText("Explanation 1.")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: /5\s+Policy changes/i })).toHaveAttribute("href", "/bills/1876?tab=changes");
   expect(screen.getByRole("link", { name: /1\s+Money & funding/i })).toHaveAttribute("href", "/bills/1876?tab=money");
   expect(screen.getByRole("link", { name: /4\s+Key terms/i })).toHaveAttribute("href", "/bills/1876?tab=terms");
   expect(getReaderItems).not.toHaveBeenCalled();
 });
 
-it("uses contract readerStats directly on large unenhanced bills without fetching reader items", () => {
+it("uses contract readerStats directly on unenhanced bills without fetching reader items", () => {
   render(
     <BillModalDetails
       billId={1876}
@@ -100,16 +73,16 @@ it("uses contract readerStats directly on large unenhanced bills without fetchin
   );
   expect(screen.getByRole("link", { name: /24\s+Bill provisions/i })).toHaveAttribute("href", "/bills/1876?tab=changes");
   expect(screen.getByRole("link", { name: /3\s+Money & funding/i })).toHaveAttribute("href", "/bills/1876?tab=money");
-  expect(screen.queryByText(/Key terms/i)).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /0\s+Key terms/i })).toHaveAttribute("href", "/bills/1876?tab=terms");
   expect(getReaderItems).not.toHaveBeenCalled();
 });
 
-it("retries a failed breakdown load on small unenhanced bills", async () => {
+it("falls back to fetching count and supports retry when contract readerStats are absent", async () => {
   vi.mocked(getReaderItems).mockRejectedValueOnce(new Error("offline"));
   render(<BillModalDetails billId={1876} contractId={7} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the breakdown");
   await userEvent.click(screen.getByRole("button", { name: "Retry breakdown" }));
-  expect(await screen.findByText(line.display_text)).toBeVisible();
+  expect(await screen.findByRole("link", { name: /1\s+Bill provisions/i })).toHaveAttribute("href", "/bills/1876?tab=changes");
 });
 
 it("renders compact civic vote rows with tallies, source links, and overflow count", async () => {

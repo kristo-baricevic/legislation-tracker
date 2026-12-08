@@ -5,15 +5,10 @@ import React from "react";
 import Link from "next/link";
 import { getReaderItems, getVotes, type BillEnhancement, type BillDetail, type VoteListItem, type VotesPage } from "@/lib/api";
 import { dateLabel } from "@/lib/bill-format";
-import { compatibleReader, resolveReaderExplanation } from "@/lib/reader-enhancements";
-import { Evidence } from "../bills/[id]/reader-explanation";
+import { compatibleReader } from "@/lib/reader-enhancements";
 import type { LegalNlpReaderItemsPage } from "@/lib/contracts";
-import { changeCopy } from "@/lib/reader-copy";
-import { SourceEvidence } from "../bills/[id]/source-evidence";
 import styles from "./bill-deck.module.css";
-import ReaderText from "./ReaderText";
 
-const INLINE_CHANGE_LIMIT = 3;
 const RECENT_VOTE_LIMIT = 3;
 const UNVERIFIED_REFERENCE_PLACEHOLDER =
   "This rule refers to another provision. Its full meaning has not been verified yet.";
@@ -35,15 +30,6 @@ function outcomeKind(result: string): "passed" | "failed" | undefined {
   if (/\b(pass|passed|agreed|adopted|confirmed)\b/i.test(result)) return "passed";
   if (/\b(fail|failed|rejected|defeated)\b/i.test(result)) return "failed";
   return undefined;
-}
-
-function withoutDuplicateTitle(text: string, title: string): string {
-  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const paragraphs = text.split(/\n\s*\n/);
-  if (paragraphs.length > 1 && normalize(paragraphs[0]) === normalize(title)) {
-    return paragraphs.slice(1).join("\n\n").trim();
-  }
-  return text.trim();
 }
 
 function ModalVoteRow({ billId, vote }: { billId: number; vote: VoteListItem }) {
@@ -117,11 +103,10 @@ export default function BillModalDetails({
   );
   const hasPolicy = verifiedPolicy.length > 0;
   const knownLineCount = readerStats?.line_item_count ?? null;
-  const largeFromStats = !hasPolicy && knownLineCount !== null && knownLineCount > INLINE_CHANGE_LIMIT;
-  const needsReaderFetch = Boolean(contractId) && !hasPolicy && !largeFromStats;
+  const needsCountFetch = Boolean(contractId) && !hasPolicy && knownLineCount === null;
 
   React.useEffect(() => {
-    if (!needsReaderFetch || !contractId) {
+    if (!needsCountFetch || !contractId) {
       setReaderLoading(false);
       return;
     }
@@ -130,7 +115,7 @@ export default function BillModalDetails({
     setReaderError(false);
     void getReaderItems(contractId, {
       page: 1,
-      pageSize: INLINE_CHANGE_LIMIT + 1,
+      pageSize: 1,
       grouped: true,
       signal: controller.signal,
     })
@@ -138,7 +123,7 @@ export default function BillModalDetails({
       .catch(() => { if (!controller.signal.aborted) setReaderError(true); })
       .finally(() => { if (!controller.signal.aborted) setReaderLoading(false); });
     return () => controller.abort();
-  }, [contractId, needsReaderFetch, readerRetry]);
+  }, [contractId, needsCountFetch, readerRetry]);
 
   React.useEffect(() => {
     let live = true;
@@ -152,16 +137,13 @@ export default function BillModalDetails({
   const totalChanges = hasPolicy
     ? verifiedPolicy.length
     : (knownLineCount ?? reader?.count ?? reader?.results.length ?? 0);
-  const showContentsSummary = hasPolicy
-    ? verifiedPolicy.length > INLINE_CHANGE_LIMIT
-    : largeFromStats || ((reader?.count ?? reader?.results.length ?? 0) > INLINE_CHANGE_LIMIT);
-
   const financialCount = enhanced?.source_review
     ? enhanced.source_review.financial_items.length
     : (readerStats?.financial_item_count ?? 0);
   const definitionCount = readerStats?.definition_item_count ?? 0;
 
-  const contentRows = showContentsSummary
+  const hasBreakdown = hasPolicy || (Boolean(contractId) && (knownLineCount !== null || Boolean(reader)));
+  const contentCards = hasBreakdown
     ? [
         {
           count: totalChanges,
@@ -169,22 +151,18 @@ export default function BillModalDetails({
           subtitle: hasPolicy ? "Cited section breakdown" : "Extracted bill provisions",
           href: `/bills/${billId}?tab=changes`,
         },
-        ...(financialCount > 0
-          ? [{
-              count: financialCount,
-              label: "Money & funding",
-              subtitle: "Credits, grants & spending",
-              href: `/bills/${billId}?tab=money`,
-            }]
-          : []),
-        ...(definitionCount > 0
-          ? [{
-              count: definitionCount,
-              label: "Key terms",
-              subtitle: "Statutory definitions",
-              href: `/bills/${billId}?tab=terms`,
-            }]
-          : []),
+        {
+          count: financialCount,
+          label: "Money & funding",
+          subtitle: financialCount > 0 ? "Credits, grants & spending" : "No funding items listed",
+          href: `/bills/${billId}?tab=money`,
+        },
+        {
+          count: definitionCount,
+          label: "Key terms",
+          subtitle: definitionCount > 0 ? "Statutory definitions" : "No defined terms listed",
+          href: `/bills/${billId}?tab=terms`,
+        },
       ]
     : [];
 
@@ -196,85 +174,37 @@ export default function BillModalDetails({
     <section className={styles.modalChanges}>
       <div className={styles.modalSectionHead}>
         <h3><Link href={`/bills/${billId}?tab=changes`}>What this bill does <span aria-hidden="true">↗</span></Link></h3>
-        {showContentsSummary && <span className={styles.modalSectionNote}>Full breakdown on bill page</span>}
+        {hasBreakdown && <span className={styles.modalSectionNote}>Full breakdown on bill page</span>}
       </div>
 
       {!contractId && !hasPolicy ? (
         <p>A detailed breakdown is not available yet.</p>
-      ) : showContentsSummary ? (
+      ) : readerError && !hasBreakdown ? (
+        <p role="alert">
+          Could not load the breakdown.{" "}
+          <ModalButton disabled={readerLoading} onClick={() => setReaderRetry(n => n + 1)}>
+            Retry breakdown
+          </ModalButton>
+        </p>
+      ) : needsCountFetch && readerLoading && !hasBreakdown ? (
+        <LoadingSpinner active label="Loading breakdown…" />
+      ) : (
         <ul className={styles.modalContents}>
-          {contentRows.map(row => (
-            <li key={row.href}>
-              <Link href={row.href} className={styles.modalContentsRow}>
+          {contentCards.map(card => (
+            <li key={card.href}>
+              <Link href={card.href} className={styles.modalContentsRow}>
                 <span className={styles.modalContentsTop}>
-                  <span className={styles.modalContentsCount}>{row.count}</span>
+                  <span className={styles.modalContentsCount}>{card.count}</span>
                   <span className={styles.modalContentsArrow} aria-hidden="true">↗</span>
                 </span>
                 <span className={styles.modalContentsLabel}>
-                  <strong>{row.label}</strong>
-                  <span>{row.subtitle}</span>
+                  <strong>{card.label}</strong>
+                  <span>{card.subtitle}</span>
                 </span>
               </Link>
             </li>
           ))}
         </ul>
-      ) : (
-        <>
-          {!hasPolicy && readerError && (
-            <p role="alert">
-              Could not load the breakdown.{" "}
-              <ModalButton disabled={readerLoading} onClick={() => setReaderRetry(n => n + 1)}>
-                Retry breakdown
-              </ModalButton>
-            </p>
-          )}
-          <LoadingSpinner active={needsReaderFetch && readerLoading && !reader && !readerError} label="Loading breakdown…" />
-          {hasPolicy && document ? (
-            <ul className={styles.modalChangeList}>
-              {verifiedPolicy.map((item, index) => (
-                <li key={index}>
-                  <strong>{item.title}</strong>
-                  <ReaderText
-                    text={withoutDuplicateTitle(item.text, item.title)}
-                    citation={<Evidence number={index + 1} sources={item.cited_sources} documentId={document.id} />}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : reader && contractId ? (
-            reader.results.length > 0 ? (
-              <ul className={styles.modalChangeList}>
-                {reader.results.map((item, index) => {
-                  const copy = changeCopy(item);
-                  const saved = resolveReaderExplanation(enhancement, identity, "line_item", item.id, item.display_text);
-                  return (
-                    <li key={item.id}>
-                      <strong>{copy.title}</strong>
-                      <ReaderText
-                        text={saved?.text || copy.text}
-                        citation={
-                          saved ? (
-                            <Evidence number={index + 1} sources={saved.cited_sources} documentId={saved.document_id} />
-                          ) : (
-                            <SourceEvidence
-                              number={index + 1}
-                              contractId={contractId}
-                              lineItemId={item.id}
-                              textUrl={document?.text_url}
-                              downloadUrl={document?.download_url}
-                            />
-                          )
-                        }
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p>No detailed changes have been extracted yet.</p>
-            )
-          ) : null}
-        </>
       )}
     </section>
 
