@@ -5,26 +5,209 @@ import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { StableResults } from "@/app/components/StableResults";
-import { compareBillDocuments, compareBillDocumentPassages, type BillDocumentItem, type DocumentComparison, type DocumentSectionComparison } from "@/lib/api";
+import {
+  compareBillDocuments,
+  compareBillDocumentPassages,
+  type BillDocumentItem,
+  type DocumentComparison,
+  type DocumentSectionComparison,
+} from "@/lib/api";
+import { buildDiffBlocks, type DiffSegment } from "@/lib/text-diff";
+import styles from "./bill-version-comparison.module.css";
 
-const button = "cursor-pointer rounded border border-slate-400 px-3 py-2 text-sm font-semibold enabled:hover:bg-slate-100 disabled:cursor-default disabled:opacity-50 dark:border-green-800 dark:enabled:hover:bg-green-950";
 const PAGE_SIZE = 5;
 
+type DiffViewMode = "inline" | "split";
+
 function sectionLabel(key: string) {
-  return key.split("/").map(part => part.replace(/#\d+/g, "").replace(/^sec\.\s*/i, "Section "))
-    .filter((part, index, parts) => index === 0 || part !== parts[index - 1]).join(" · ");
+  return key
+    .split("/")
+    .map(part => part.replace(/#\d+/g, "").replace(/^sec\.\s*/i, "Section "))
+    .filter((part, index, parts) => index === 0 || part !== parts[index - 1])
+    .join(" · ");
 }
 
-function Passage({ label, lines, document }: { label: string; lines: string[]; document: BillDocumentItem }) {
-  return <div className="min-w-0 rounded-lg border border-slate-300 bg-white p-4 dark:border-green-900 dark:bg-green-950/20">
-    <p className="text-sm font-semibold">{label} · {document.version_label}</p>
-    {lines.length ? <p className="mt-3 whitespace-pre-wrap break-words leading-relaxed">{lines.join("\n")}</p>
-      : <p className="mt-3 italic text-slate-600 dark:text-green-600">No corresponding text in this version.</p>}
-    <Link className="mt-3 inline-block text-sm underline" href={`/documents/${document.id}`}>Read this version</Link>
-  </div>;
+function opBadgeLabel(op: "added" | "removed" | "modified") {
+  if (op === "added") return "Added";
+  if (op === "removed") return "Removed";
+  return "Modified";
 }
 
-function ComparisonResults({ billId, before, after }: { billId: number; before: BillDocumentItem; after: BillDocumentItem }) {
+function summaryText(comparison: DocumentComparison) {
+  const total = comparison.sections.length;
+  if (!total) return null;
+  let modified = 0;
+  let added = 0;
+  let removed = 0;
+  for (const s of comparison.sections) {
+    if (s.operation === "added") added += 1;
+    else if (s.operation === "removed") removed += 1;
+    else modified += 1;
+  }
+  const parts = [`${total} ${total === 1 ? "section" : "sections"} changed`];
+  if (modified) parts.push(`${modified} modified`);
+  if (added) parts.push(`${added} added`);
+  if (removed) parts.push(`${removed} removed`);
+  return parts.join(" · ");
+}
+
+function InlineSegments({ segments }: { segments: DiffSegment[] }) {
+  return (
+    <p className={styles.prose}>
+      {segments.map((seg, idx) =>
+        seg.type === "delete" ? (
+          <del key={idx} className={styles.del}>{seg.text}</del>
+        ) : seg.type === "insert" ? (
+          <ins key={idx} className={styles.ins}>{seg.text}</ins>
+        ) : (
+          <span key={idx}>{seg.text}</span>
+        ),
+      )}
+    </p>
+  );
+}
+
+function SplitSideSegments({ segments, side }: { segments: DiffSegment[]; side: "before" | "after" }) {
+  return (
+    <p className={styles.prose}>
+      {segments.map((seg, idx) => {
+        if (side === "before") {
+          if (seg.type === "insert") return null;
+          return seg.type === "delete"
+            ? <del key={idx} className={styles.del}>{seg.text}</del>
+            : <span key={idx}>{seg.text}</span>;
+        }
+        if (seg.type === "delete") return null;
+        return seg.type === "insert"
+          ? <ins key={idx} className={styles.ins}>{seg.text}</ins>
+          : <span key={idx}>{seg.text}</span>;
+      })}
+    </p>
+  );
+}
+
+function SectionCard({
+  section,
+  sectionOp,
+  view,
+  before,
+  after,
+}: {
+  section: DocumentSectionComparison;
+  sectionOp: "added" | "removed" | "modified";
+  view: DiffViewMode;
+  before: BillDocumentItem;
+  after: BillDocumentItem;
+}) {
+  const title = sectionLabel(section.section_key);
+  const allBlocks = section.operations.flatMap(op => buildDiffBlocks(op.before, op.after));
+  const pureAdded = sectionOp === "added" || (allBlocks.length > 0 && allBlocks.every(b => b.kind === "added"));
+  const pureRemoved = sectionOp === "removed" || (allBlocks.length > 0 && allBlocks.every(b => b.kind === "removed"));
+
+  return (
+    <section className={styles.card} aria-label={title}>
+      <header className={styles.cardHeader}>
+        <h4 className={styles.cardTitle}>{title}</h4>
+        <span className={styles.badge} data-op={sectionOp}>{opBadgeLabel(sectionOp)}</span>
+      </header>
+
+      {!allBlocks.length ? (
+        <div className={styles.cardBody}>
+          <p className={styles.note}>No changed passages are available for this section.</p>
+        </div>
+      ) : pureAdded ? (
+        <div className={styles.cardBody}>
+          <div className={styles.addedBlock}>
+            {allBlocks.map((block, index) =>
+              block.kind === "added" ? (
+                <p key={index} className={styles.prose}>{block.lines.join("\n")}</p>
+              ) : null,
+            )}
+          </div>
+        </div>
+      ) : pureRemoved ? (
+        <div className={styles.cardBody}>
+          <div className={styles.removedBlock}>
+            {allBlocks.map((block, index) =>
+              block.kind === "removed" ? (
+                <p key={index} className={styles.prose}>{block.lines.join("\n")}</p>
+              ) : null,
+            )}
+          </div>
+        </div>
+      ) : view === "inline" ? (
+        <div className={styles.cardBody}>
+          {allBlocks.map((block, index) =>
+            block.kind === "modified" ? (
+              <InlineSegments key={index} segments={block.segments} />
+            ) : block.kind === "added" ? (
+              <div key={index} className={styles.addedBlock}>
+                <p className={styles.prose}>{block.lines.join("\n")}</p>
+              </div>
+            ) : (
+              <div key={index} className={styles.removedBlock}>
+                <p className={styles.prose}>{block.lines.join("\n")}</p>
+              </div>
+            ),
+          )}
+        </div>
+      ) : (
+        <div className={styles.splitGrid}>
+          <div className={styles.splitCol}>
+            <p className={styles.splitLabel}>Before · {before.version_label}</p>
+            {allBlocks.some(b => b.kind !== "added") ? (
+              allBlocks.map((block, index) =>
+                block.kind === "modified" ? (
+                  <SplitSideSegments key={index} segments={block.segments} side="before" />
+                ) : block.kind === "removed" ? (
+                  <div key={index} className={styles.removedBlock}>
+                    <p className={styles.prose}>{block.lines.join("\n")}</p>
+                  </div>
+                ) : null,
+              )
+            ) : (
+              <p className={styles.splitEmpty}>Not in this version.</p>
+            )}
+          </div>
+          <div className={styles.splitCol}>
+            <p className={styles.splitLabel}>After · {after.version_label}</p>
+            {allBlocks.some(b => b.kind !== "removed") ? (
+              allBlocks.map((block, index) =>
+                block.kind === "modified" ? (
+                  <SplitSideSegments key={index} segments={block.segments} side="after" />
+                ) : block.kind === "added" ? (
+                  <div key={index} className={styles.addedBlock}>
+                    <p className={styles.prose}>{block.lines.join("\n")}</p>
+                  </div>
+                ) : null,
+              )
+            ) : (
+              <p className={styles.splitEmpty}>Removed in this version.</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {section.truncated && (
+        <p className={styles.cardNotice}>
+          Only part of this section’s changes is shown. Read both full versions for the remaining text.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ComparisonResults({
+  billId,
+  before,
+  after,
+  view,
+}: {
+  billId: number;
+  before: BillDocumentItem;
+  after: BillDocumentItem;
+  view: DiffViewMode;
+}) {
   const [comparison, setComparison] = useState<DocumentComparison | null>(null);
   const [sections, setSections] = useState<DocumentSectionComparison[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,9 +221,9 @@ function ComparisonResults({ billId, before, after }: { billId: number; before: 
     let cancelled = false;
     if (comparison) return;
     setError(null);
-    compareBillDocuments(billId, before.id, after.id).then(result => {
-      if (!cancelled) setComparison(result);
-    }).catch(() => { if (!cancelled) { setError("Comparison unavailable. Please retry."); setLoading(false); } });
+    compareBillDocuments(billId, before.id, after.id)
+      .then(result => { if (!cancelled) setComparison(result); })
+      .catch(() => { if (!cancelled) { setError("Comparison unavailable. Please retry."); setLoading(false); } });
     return () => { cancelled = true; };
   }, [billId, before.id, after.id, retry, comparison]);
 
@@ -50,9 +233,21 @@ function ComparisonResults({ billId, before, after }: { billId: number; before: 
     setError(null);
     if (comparison) {
       const cached = pageCache.current.get(page);
-      (cached ? Promise.resolve(cached) : compareBillDocumentPassages(billId, before.id, after.id,
-        comparison.sections.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(section => section.section_key)))
-        .then(results => { if (!cancelled) { pageCache.current.set(page, results); setSections(results); setShownPage(page); } })
+      (cached
+        ? Promise.resolve(cached)
+        : compareBillDocumentPassages(
+            billId,
+            before.id,
+            after.id,
+            comparison.sections.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(s => s.section_key),
+          ))
+        .then(results => {
+          if (!cancelled) {
+            pageCache.current.set(page, results);
+            setSections(results);
+            setShownPage(page);
+          }
+        })
         .catch(() => { if (!cancelled) setError("Changed passages unavailable. Please retry."); })
         .finally(() => { if (!cancelled) setLoading(false); });
     }
@@ -60,46 +255,103 @@ function ComparisonResults({ billId, before, after }: { billId: number; before: 
   }, [comparison, page, billId, before.id, after.id, retry]);
 
   const pages = Math.ceil((comparison?.sections.length ?? 0) / PAGE_SIZE);
-  return <div className="space-y-4">
-    <StableResults page={shownPage} busy={loading} label="Changed passages">
-    {error && <div role="alert" className="text-sm text-red-700"><p>{error}</p><button className={button} disabled={loading} onClick={() => setRetry(value => value + 1)}>Retry comparison</button></div>}
-    <LoadingSpinner active={(!comparison || !sections) && !error} label="Loading changed passages…" />
-    {comparison && sections && <>
-    <p className="text-sm text-slate-600 dark:text-green-600">
-      Exact changed passages from the selected bill texts—not a summary of their legal effects.
-    </p>
-    {comparison.truncated && <p role="note" className="rounded border border-amber-500 p-3 text-sm">
-      This comparison is incomplete. Only part of the bill text or its changes could be compared. Read both full versions for the complete text.
-    </p>}
-    {comparison.fallback && <p className="text-sm">Section headings could not be matched reliably; changes are grouped by text instead.</p>}
-    {!comparison.sections.length && <p>{comparison.truncated ? "No changes were found in the portion compared." : "No text changes were found between these versions."}</p>}
-    {sections.map(section => <section key={section.section_key} className="space-y-3" aria-label={sectionLabel(section.section_key)}>
-      <h4 className="font-semibold">{sectionLabel(section.section_key)}</h4>
-      {section.operations.map((operation, index) => <div key={index} className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Passage label="Before" document={before} lines={operation.before} />
-        <Passage label="After" document={after} lines={operation.after} />
-      </div>)}
-      {!section.operations.length && <p>No changed passages are available for this section. Open the full versions above to inspect it.</p>}
-      {section.truncated && <p className="text-sm text-amber-800 dark:text-amber-300">Only part of this section’s changes is shown. Check the full versions for the remaining text.</p>}
-    </section>)}
-    </>}
-    </StableResults>
-    {comparison && pages > 1 && <nav aria-label="Comparison pages" className="flex items-center justify-center gap-4">
-      <button className={button} disabled={loading || shownPage === 0} onClick={() => { if (page === shownPage - 1) setRetry(value => value + 1); else setPage(shownPage - 1); }}>Prev</button>
-      <span className="text-sm">Sections {shownPage * PAGE_SIZE + 1}–{Math.min((shownPage + 1) * PAGE_SIZE, comparison.sections.length)} of {comparison.sections.length}</span>
-      <button className={button} disabled={loading || !sections || shownPage + 1 >= pages} onClick={() => { if (page === shownPage + 1) setRetry(value => value + 1); else setPage(shownPage + 1); }}>Next</button>
-    </nav>}
-  </div>;
+  const opByKey = new Map(comparison?.sections.map(s => [s.section_key, s.operation]) ?? []);
+  const summary = comparison ? summaryText(comparison) : null;
+
+  return (
+    <div className={styles.wrap}>
+      <div className={styles.versionLinks}>
+        <span>{summary ?? "Exact bill text changes"}</span>
+        <div className={styles.versionLinksGroup}>
+          <Link href={`/documents/${before.id}`}>Read full before version</Link>
+          <Link href={`/documents/${after.id}`}>Read full after version</Link>
+        </div>
+      </div>
+
+      <StableResults page={shownPage} busy={loading} label="Changed passages" reserveHeight={pages > 1}>
+        {error && (
+          <div role="alert" className="space-y-2 text-sm text-red-700">
+            <p>{error}</p>
+            <button className={styles.button} disabled={loading} onClick={() => setRetry(value => value + 1)}>
+              Retry comparison
+            </button>
+          </div>
+        )}
+        <LoadingSpinner active={(!comparison || !sections) && !error} label="Loading changed passages…" />
+        {comparison && sections && (
+          <div className={styles.sectionList}>
+            {comparison.truncated && (
+              <p role="note" className={styles.warning}>
+                This comparison is incomplete. Only part of the bill text or its changes could be compared. Read both full versions for the complete text.
+              </p>
+            )}
+            {comparison.fallback && (
+              <p className={styles.note}>
+                Section headings could not be matched reliably; changes are grouped by text instead.
+              </p>
+            )}
+            {!comparison.sections.length && (
+              <p className={styles.note}>
+                {comparison.truncated
+                  ? "No changes were found in the portion compared."
+                  : "No text changes were found between these versions."}
+              </p>
+            )}
+            {sections.map(section => (
+              <SectionCard
+                key={section.section_key}
+                section={section}
+                sectionOp={opByKey.get(section.section_key) ?? "modified"}
+                view={view}
+                before={before}
+                after={after}
+              />
+            ))}
+          </div>
+        )}
+      </StableResults>
+
+      {comparison && pages > 1 && (
+        <nav aria-label="Comparison pages" className={styles.pager}>
+          <button
+            className={styles.button}
+            disabled={loading || shownPage === 0}
+            onClick={() => { if (page === shownPage - 1) setRetry(v => v + 1); else setPage(shownPage - 1); }}
+          >
+            Prev
+          </button>
+          <span className={styles.pagerText}>
+            Sections {shownPage * PAGE_SIZE + 1}–{Math.min((shownPage + 1) * PAGE_SIZE, comparison.sections.length)} of {comparison.sections.length}
+          </span>
+          <button
+            className={styles.button}
+            disabled={loading || !sections || shownPage + 1 >= pages}
+            onClick={() => { if (page === shownPage + 1) setRetry(v => v + 1); else setPage(shownPage + 1); }}
+          >
+            Next
+          </button>
+        </nav>
+      )}
+    </div>
+  );
 }
 
-export default function BillVersionComparison({ billId, documents, initialPair }: {
-  billId: number; documents: BillDocumentItem[]; initialPair: [BillDocumentItem, BillDocumentItem] | null;
+export default function BillVersionComparison({
+  billId,
+  documents,
+  initialPair,
+}: {
+  billId: number;
+  documents: BillDocumentItem[];
+  initialPair: [BillDocumentItem, BillDocumentItem] | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState<DiffViewMode>("inline");
   const [beforeId, setBeforeId] = useState<number | undefined>(initialPair?.[0].id ?? documents[0]?.id);
   const [afterId, setAfterId] = useState<number | undefined>(initialPair?.[1].id ?? documents[1]?.id);
   const before = documents.find(doc => doc.id === beforeId);
   const after = documents.find(doc => doc.id === afterId);
+
   function toggleComparison() {
     if (!open && (!before || !after || before.id === after.id)) {
       const first = documents.find(doc => doc.id === initialPair?.[0].id) ?? documents[0];
@@ -110,34 +362,67 @@ export default function BillVersionComparison({ billId, documents, initialPair }
     }
     setOpen(!open);
   }
-  return <div className="mb-6 space-y-4">
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <h3 className="font-semibold">Compare versions</h3>
-        {documents.length < 2 && <p className="mt-1 text-sm">A comparison will be available when at least two bill text versions are available.</p>}
+
+  return (
+    <div className={styles.wrap}>
+      <div className={styles.topBar}>
+        <div>
+          <h3 className={styles.heading}>Compare versions</h3>
+          {documents.length < 2 && (
+            <p className={styles.note}>
+              A comparison will be available when at least two bill text versions are available.
+            </p>
+          )}
+        </div>
+        <button className={styles.button} disabled={documents.length < 2} aria-expanded={open} onClick={toggleComparison}>
+          {open ? "Close comparison" : "Compare versions"}
+        </button>
       </div>
-      <button className={button} disabled={documents.length < 2} aria-expanded={open} onClick={toggleComparison}>
-        {open ? "Close comparison" : "Compare versions"}
-      </button>
+
+      {open && (
+        <>
+          <div className={styles.controlsBar}>
+            <div className={styles.pickers}>
+              <label className={styles.pickerLabel}>
+                <span>Before version</span>
+                <Dropdown value={beforeId} onChange={event => setBeforeId(Number(event.target.value))}>
+                  {documents.map(doc => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.version_label}{doc.is_active_version ? " (current)" : ""} · Document {doc.id}
+                    </option>
+                  ))}
+                </Dropdown>
+              </label>
+              <span className={styles.arrow} aria-hidden="true">→</span>
+              <label className={styles.pickerLabel}>
+                <span>After version</span>
+                <Dropdown value={afterId} onChange={event => setAfterId(Number(event.target.value))}>
+                  {documents.map(doc => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.version_label}{doc.is_active_version ? " (current)" : ""} · Document {doc.id}
+                    </option>
+                  ))}
+                </Dropdown>
+              </label>
+            </div>
+
+            <div className={styles.segment} role="group" aria-label="Diff layout">
+              <button type="button" aria-pressed={view === "inline"} onClick={() => setView("inline")}>
+                Inline
+              </button>
+              <button type="button" aria-pressed={view === "split"} onClick={() => setView("split")}>
+                Side by side
+              </button>
+            </div>
+          </div>
+
+          {before && after && before.id !== after.id ? (
+            <ComparisonResults key={`${before.id}:${after.id}`} billId={billId} before={before} after={after} view={view} />
+          ) : (
+            <p className={styles.note}>Choose two different versions.</p>
+          )}
+        </>
+      )}
     </div>
-    {open && <>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {(["Before", "After"] as const).map(label => <label key={label} className="space-y-2 text-sm font-semibold">
-          <span>{label} version</span>
-          <Dropdown className="block w-full rounded border border-slate-400 bg-white p-2 dark:border-green-800 dark:bg-slate-950"
-            value={label === "Before" ? beforeId : afterId}
-            onChange={event => (label === "Before" ? setBeforeId : setAfterId)(Number(event.target.value))}>
-            {documents.map(doc => <option key={doc.id} value={doc.id}>{doc.version_label}{doc.is_active_version ? " (current)" : ""} · Document {doc.id}</option>)}
-          </Dropdown>
-        </label>)}
-      </div>
-      <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
-        {before && <Link className="underline" href={`/documents/${before.id}`}>Read full before version</Link>}
-        {after && <Link className="underline" href={`/documents/${after.id}`}>Read full after version</Link>}
-      </div>
-      {before && after && before.id !== after.id
-        ? <ComparisonResults key={`${before.id}:${after.id}`} billId={billId} before={before} after={after} />
-        : <p>Choose two different versions.</p>}
-    </>}
-  </div>;
+  );
 }
