@@ -40,13 +40,13 @@ For example, `document_download 0 12 0` means twelve rows are waiting for their 
 
 For pending jobs check `available_at` and stage capacity. For blocked jobs inspect `dependency_keys`; for processing jobs compare `lease_expires_at` with the current time and inspect that worker’s logs. Check the API and worker image versions together when one service accepts an operation and another rejects it.
 
-In the local Compose stack, `INGESTION_STAGE_IN_FLIGHT` limits outstanding stage work. `SIMILARITY_WORK_CONCURRENCY`, `RESEARCH_WORK_CONCURRENCY` and `ENHANCEMENT_WORK_CONCURRENCY` control the dedicated pools. Increasing workers alone cannot clear an upstream rate limit.
+In the local Compose stack, `INGESTION_STAGE_IN_FLIGHT` limits outstanding stage work. `LOCAL_WORK_CONCURRENCY`, `INGESTION_API_CONCURRENCY`, and `INGESTION_HEAVY_CONCURRENCY` control the three consolidated ingestion pools (`worker`, `ingestion-api-worker`, `ingestion-heavy-worker`), while `SIMILARITY_WORK_CONCURRENCY`, `RESEARCH_WORK_CONCURRENCY`, and `ENHANCEMENT_WORK_CONCURRENCY` control the dedicated user-facing pools. Increasing workers alone cannot clear an upstream rate limit.
 
 From the repository root, inspect the local Compose stack and the queues that running Celery workers actually consume:
 
 ```sh
-rtk docker compose --project-name legislation-local --env-file .env.docker ps
-rtk docker compose --project-name legislation-local --env-file .env.docker exec -T worker celery -A config inspect active_queues
+docker compose --project-name legislation-local --env-file .env.docker ps
+docker compose --project-name legislation-local --env-file .env.docker exec -T worker celery -A config inspect active_queues
 ```
 
 [Routing](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/queues.py#L3) · [Enqueue and deduplication](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/work_queue.py#L68) · [Dispatch and recovery](https://github.com/kristo-baricevic/legislation-tracker/blob/75a671b1de700dfc3d47e5ea7e6a5643ec2e75a7/legislation-tracker-backend/apps/ingestion/tasks.py#L1639) · [Local services](../../compose.yaml) · [Enhancement recovery](../bill-enhancement/README.md)

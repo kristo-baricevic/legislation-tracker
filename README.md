@@ -34,23 +34,21 @@ From this repository root, copy `.env.docker.example` to `.env.docker` and fill 
 the required Congress API key, FEC API key, and Django secret. Then run:
 
 ```bash
-rtk proxy bash scripts/docker-up.sh
+./scripts/docker-up.sh
 ```
 
-Open http://localhost:13000. This starts PostgreSQL, Redis, document storage,
-the API, frontend, ingestion worker, similarity worker, research worker, enhancement worker, and
-Celery Beat scheduler. Configuration checks and migrations must succeed before
-the app and workers start. Configuration is shared by every backend service.
+Open http://localhost:13000. This starts PostgreSQL, Redis, MinIO document storage,
+the API, frontend, Celery workers, and Celery Beat scheduler. Configuration checks
+and migrations must succeed before the app and workers start. Configuration is
+shared by every backend service.
 The backend-directory Compose file is **dependencies only**, not an app launcher.
 
-Each ingestion stage has its own queue and single-process worker: bill metadata,
-text versions, relationships, bill votes, roll calls, downloads, document
-analysis, metadata analysis, topics, search indexing, representative details,
-and committee rosters. Bill discovery and vote discovery also have separate
-workers. The default `celery` worker coordinates dispatch and recovery.
-Similarity runs six processes; research and enhancement run two each.
-Their pool sizes can be overridden with `SIMILARITY_WORK_CONCURRENCY`,
-`RESEARCH_WORK_CONCURRENCY`, and `ENHANCEMENT_WORK_CONCURRENCY`.
+Ingestion queues are grouped into three workload-aligned worker pools:
+- `worker` (`LOCAL_WORK_CONCURRENCY`, default `2`): `celery`, `metadata_contract`, `topic_update`, `search_index`
+- `ingestion-api-worker` (`INGESTION_API_CONCURRENCY`, default `4`): `bill`, `bill_versions`, `bill_votes`, `bill_relationships`, `representative_detail`, `roll_call_vote`, `committee_roster`, `discovery`, `vote_discovery`
+- `ingestion-heavy-worker` (`INGESTION_HEAVY_CONCURRENCY`, default `2`, `--max-tasks-per-child=50`): `document_download`, `document_contract`
+
+User-facing workloads stay isolated in dedicated pools: `similarity-worker` (`SIMILARITY_WORK_CONCURRENCY`, default `6`), `research-worker` (`RESEARCH_WORK_CONCURRENCY`, default `2`), and `enhancement-worker` (`ENHANCEMENT_WORK_CONCURRENCY`, default `2`).
 Each ingestion stage admits at most two dispatched/running durable jobs by
 default (`INGESTION_STAGE_IN_FLIGHT`); a backlog in one stage cannot fill
 another stage's slots.
@@ -59,8 +57,19 @@ For an existing installation, set `EXISTING_VOLUMES=true` and the volume names i
 existing volumes **before starting**. Stop the old app workers, scheduler, and
 database/storage containers first; never run two PostgreSQL servers against the
 same volume or two schedulers against the same queue. Do not use `down -v`.
-Stop this stack with `rtk proxy docker compose --env-file .env.docker down`;
+Stop this stack with `docker compose --env-file .env.docker down`;
 named volumes remain intact.
+
+Create a timestamped backup of PostgreSQL, MinIO document storage, and `.env.docker`
+(with optional AES-256 encryption via `BACKUP_PASSPHRASE`) using:
+
+```bash
+./scripts/docker-backup.sh
+```
+
+For production deployments, `docker-compose.production.yml` uses S3-compatible
+object storage (`USE_LOCAL_DOCUMENT_STORAGE=False`) and optionally includes MinIO
+under the `self-hosted-storage` profile (`--profile self-hosted-storage`).
 
 Enhancement workers start automatically. Explicitly set enhancement enablement
 in `.env.docker`, preserving the existing app's setting. Enabling it requires the encryption
@@ -69,7 +78,7 @@ The startup command rejects incomplete enhancement configuration. It does not
 create replacement encryption keys or automatically launch paid enhancements.
 
 Startup regression tests:
-`rtk proxy python3 -m unittest discover -s scripts -p 'test_*.py'`.
+`python3 -m unittest discover -s scripts -p 'test_*.py'`.
 Run after building the backend image. These also check installed runtime
 dependencies and portrait processing without network or database access.
 Set `BACKEND_TEST_IMAGE` to test a separately tagged backend image.
@@ -182,7 +191,7 @@ celery -A config worker -Q similarity --concurrency=1 --prefetch-multiplier=1 -n
 
 For local development, the ingestion worker above consumes the stage queues together.
 The `celery` worker coordinates jobs but does not consume those queues. Use the
-Docker Compose setup for separate workers per ingestion stage.
+Docker Compose setup for workload-isolated worker pools.
 
 **Separate terminal — beat (scheduler)**
 
