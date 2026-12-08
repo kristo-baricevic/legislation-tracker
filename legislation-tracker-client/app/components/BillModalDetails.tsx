@@ -2,80 +2,292 @@
 import { ModalButton } from "./ModalControls";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import React from "react";
-import { createPortal } from "react-dom";
 import Link from "next/link";
-import { getReaderItems, getVotes, getVote, type BillEnhancement, type BillDetail, type VoteDetailItem, type VotesPage } from "@/lib/api";
+import { getReaderItems, getVotes, type BillEnhancement, type BillDetail, type VoteListItem, type VotesPage } from "@/lib/api";
+import { dateLabel } from "@/lib/bill-format";
 import { compatibleReader, resolveReaderExplanation } from "@/lib/reader-enhancements";
 import { Evidence } from "../bills/[id]/reader-explanation";
 import type { LegalNlpReaderItemsPage } from "@/lib/contracts";
 import { changeCopy } from "@/lib/reader-copy";
 import { SourceEvidence } from "../bills/[id]/source-evidence";
-import { VotingRecord } from "../bills/[id]/voting-record";
 import styles from "./bill-deck.module.css";
-import { StableResults } from "./StableResults";
 import ReaderText from "./ReaderText";
 
-export default function BillModalDetails({ billId, contractId, contractHash, enhancement = null, document, paginationTarget }: { billId: number; contractId?: number; contractHash?: string; enhancement?: BillEnhancement | null; document?: BillDetail["documents"][number]; paginationTarget?: string }) {
-  const [pager, setPager] = React.useState<HTMLElement | null>(null);
-  React.useEffect(() => { setPager(paginationTarget ? window.document.getElementById(paginationTarget) : null); }, [paginationTarget]);
-  const [page, setPage] = React.useState(1);
-  const [shownPage, setShownPage] = React.useState(1);
-  const [readerLoading, setReaderLoading] = React.useState(true);
+const INLINE_CHANGE_LIMIT = 3;
+const RECENT_VOTE_LIMIT = 3;
+const UNVERIFIED_REFERENCE_PLACEHOLDER =
+  "This rule refers to another provision. Its full meaning has not been verified yet.";
+
+type ReaderStatsSummary = {
+  line_item_count?: number;
+  financial_item_count?: number;
+  definition_item_count?: number;
+};
+
+function formatChamber(chamber: string): string {
+  const normalized = chamber.trim().toLowerCase();
+  if (normalized === "house") return "House";
+  if (normalized === "senate") return "Senate";
+  return normalized ? normalized[0].toUpperCase() + normalized.slice(1) : "Chamber";
+}
+
+function outcomeKind(result: string): "passed" | "failed" | undefined {
+  if (/\b(pass|passed|agreed|adopted|confirmed)\b/i.test(result)) return "passed";
+  if (/\b(fail|failed|rejected|defeated)\b/i.test(result)) return "failed";
+  return undefined;
+}
+
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+function ModalVoteRow({ billId, vote }: { billId: number; vote: VoteListItem }) {
+  const total = Math.max(0, vote.yeas) + Math.max(0, vote.nays);
+  const yeaPct = total > 0 ? Math.round((vote.yeas / total) * 100) : 0;
+  const kind = outcomeKind(vote.result);
+  return (
+    <li className={styles.voteRow}>
+      <div className={styles.voteTop}>
+        <div className={styles.voteHeadline}>
+          <span className={styles.voteChamber}>{formatChamber(vote.chamber)}</span>
+          <span className={styles.voteSep} aria-hidden="true">·</span>
+          <span className={styles.voteOutcome} data-outcome={kind}>{vote.result}</span>
+          {vote.question && <span className={styles.voteQuestion}>{vote.question}</span>}
+        </div>
+        <span className={styles.voteMeta}>{dateLabel(vote.vote_date)} · Roll call {vote.roll_number}</span>
+      </div>
+      {total > 0 && (
+        <div className={styles.voteBarRow}>
+          <div className={styles.voteBarTrack} role="img" aria-label={`${vote.yeas} Yea, ${vote.nays} Nay`}>
+            <span className={styles.voteBarYea} style={{ width: `${yeaPct}%` }} />
+            <span className={styles.voteBarNay} style={{ width: `${100 - yeaPct}%` }} />
+          </div>
+          <span className={styles.voteTally}>
+            <strong>{vote.yeas}</strong> Yea · <strong>{vote.nays}</strong> Nay
+          </span>
+        </div>
+      )}
+      <div className={styles.voteLinks}>
+        <Link href={`/bills/${billId}?tab=votes`}>Member votes <span aria-hidden="true">↗</span></Link>
+        {vote.source_url && (
+          <a href={vote.source_url} target="_blank" rel="noopener noreferrer" className={styles.voteSourceLink}>
+            Official source <span aria-hidden="true">↗</span>
+          </a>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export default function BillModalDetails({
+  billId,
+  contractId,
+  contractHash,
+  readerStats = null,
+  enhancement = null,
+  document,
+}: {
+  billId: number;
+  contractId?: number;
+  contractHash?: string;
+  readerStats?: ReaderStatsSummary | null;
+  enhancement?: BillEnhancement | null;
+  document?: BillDetail["documents"][number];
+}) {
+  const [readerLoading, setReaderLoading] = React.useState(false);
   const [reader, setReader] = React.useState<LegalNlpReaderItemsPage | null>(null);
   const [readerError, setReaderError] = React.useState(false);
   const [readerRetry, setReaderRetry] = React.useState(0);
-  const [votePage, setVotePage] = React.useState(1);
-  const [shownVotePage, setShownVotePage] = React.useState(1);
-  const [votesLoading, setVotesLoading] = React.useState(true);
   const [votes, setVotes] = React.useState<VotesPage | null>(null);
   const [voteError, setVoteError] = React.useState("");
   const [voteRetry, setVoteRetry] = React.useState(0);
-  const [selected, setSelected] = React.useState<VoteDetailItem | null>(null);
-  const [loadingVote, setLoadingVote] = React.useState<number | null>(null);
-  const selection = React.useRef(0);
+
   const identity = document ? { contractId: contractId ?? null, contractHash: contractHash ?? null, documentId: document.id } : null;
   const enhanced = compatibleReader(enhancement, identity);
-  const policy = enhanced?.source_review?.policy_changes;
-  const hasPolicy = Boolean(policy?.length);
-  const policyPage = Math.min(page, Math.max(1, Math.ceil((policy?.length ?? 0) / 6)));
-  React.useEffect(() => () => { selection.current++; }, []);
+  const verifiedPolicy = (enhanced?.source_review?.policy_changes ?? []).filter(
+    item => item.text !== UNVERIFIED_REFERENCE_PLACEHOLDER,
+  );
+  const hasPolicy = verifiedPolicy.length > 0;
+  const knownLineCount = readerStats?.line_item_count ?? null;
+  const largeFromStats = !hasPolicy && knownLineCount !== null && knownLineCount > INLINE_CHANGE_LIMIT;
+  const needsReaderFetch = Boolean(contractId) && !hasPolicy && !largeFromStats;
+
   React.useEffect(() => {
-    if (!contractId || hasPolicy) return;
+    if (!needsReaderFetch || !contractId) {
+      setReaderLoading(false);
+      return;
+    }
     const controller = new AbortController();
-    setReaderLoading(true); setReaderError(false);
-    void getReaderItems(contractId, { page, pageSize: 6, grouped: true, signal: controller.signal }).then(value => { if (!controller.signal.aborted) { setReader(value); setShownPage(page); } }).catch(() => { if (!controller.signal.aborted) setReaderError(true); }).finally(() => { if (!controller.signal.aborted) setReaderLoading(false); });
+    setReaderLoading(true);
+    setReaderError(false);
+    void getReaderItems(contractId, {
+      page: 1,
+      pageSize: INLINE_CHANGE_LIMIT + 1,
+      grouped: true,
+      signal: controller.signal,
+    })
+      .then(value => { if (!controller.signal.aborted) setReader(value); })
+      .catch(() => { if (!controller.signal.aborted) setReaderError(true); })
+      .finally(() => { if (!controller.signal.aborted) setReaderLoading(false); });
     return () => controller.abort();
-  }, [contractId, page, readerRetry, hasPolicy]);
+  }, [contractId, needsReaderFetch, readerRetry]);
+
   React.useEffect(() => {
     let live = true;
-    selection.current++; setSelected(null); setLoadingVote(null); setVotesLoading(true); setVoteError("");
-    void getVotes(billId, { page: votePage }).then(value => { if (live) { setVotes(value); setShownVotePage(votePage); } }).catch(() => { if (live) setVoteError("Voting history could not be loaded."); }).finally(() => { if (live) setVotesLoading(false); });
-    return () => { live = false; selection.current++; };
-  }, [billId, votePage, voteRetry]);
-  async function selectVote(id: number) {
-    const token = ++selection.current;
-    setLoadingVote(id); setSelected(null); setVoteError("");
-    try { const result = await getVote(id); if (selection.current === token) setSelected(result); }
-    catch { if (selection.current === token) setVoteError("Could not load member positions. Try again."); }
-    finally { if (selection.current === token) setLoadingVote(null); }
-  }
-  const currentPage = policy?.length ? policyPage : shownPage;
-  const pending = !policy?.length && readerLoading;
-  const next = policy?.length ? policyPage * 6 < policy.length : Boolean(reader?.next);
-  const pagination = <nav className={styles.modalPagination} aria-label="Bill explanation pages"><ModalButton disabled={pending || currentPage === 1} onClick={() => { setPage(currentPage - 1); setReaderRetry(n => n + 1); }}>Prev</ModalButton><span>Page {currentPage}</span><ModalButton disabled={pending || !next} onClick={() => { setPage(currentPage + 1); setReaderRetry(n => n + 1); }}>Next</ModalButton></nav>;
+    setVoteError("");
+    void getVotes(billId, { page: 1 })
+      .then(value => { if (live) setVotes(value); })
+      .catch(() => { if (live) setVoteError("Voting history could not be loaded."); });
+    return () => { live = false; };
+  }, [billId, voteRetry]);
+
+  const totalChanges = hasPolicy
+    ? verifiedPolicy.length
+    : (knownLineCount ?? reader?.count ?? reader?.results.length ?? 0);
+  const showContentsSummary = hasPolicy
+    ? verifiedPolicy.length > INLINE_CHANGE_LIMIT
+    : largeFromStats || ((reader?.count ?? reader?.results.length ?? 0) > INLINE_CHANGE_LIMIT);
+
+  const financialCount = enhanced?.source_review
+    ? enhanced.source_review.financial_items.length
+    : (readerStats?.financial_item_count ?? 0);
+  const definitionCount = readerStats?.definition_item_count ?? 0;
+
+  const contentRows = showContentsSummary
+    ? [
+        {
+          label: hasPolicy ? "Policy changes" : "Bill provisions",
+          count: pluralize(totalChanges, "provision", "provisions"),
+          action: "Read breakdown",
+          href: `/bills/${billId}?tab=changes`,
+        },
+        ...(financialCount > 0
+          ? [{
+              label: "Money & funding",
+              count: pluralize(financialCount, "financial provision", "financial provisions"),
+              action: "View money",
+              href: `/bills/${billId}?tab=money`,
+            }]
+          : []),
+        ...(definitionCount > 0
+          ? [{
+              label: "Key terms",
+              count: pluralize(definitionCount, "defined term", "defined terms"),
+              action: "View glossary",
+              href: `/bills/${billId}?tab=terms`,
+            }]
+          : []),
+      ]
+    : [];
+
+  const recentVotes = votes?.results?.slice(0, RECENT_VOTE_LIMIT) ?? [];
+  const totalVotes = votes?.count ?? recentVotes.length;
+  const hasMoreVotes = totalVotes > RECENT_VOTE_LIMIT || Boolean(votes?.next);
+
   return <>
-    <section className={styles.modalChanges}><h3><Link href={`/bills/${billId}?tab=changes`}>What this bill does <span aria-hidden="true">↗</span></Link></h3>
-      {!contractId && !hasPolicy ? <p>A detailed breakdown is not available yet.</p> : <>
-        <StableResults page={currentPage} busy={pending} label="Bill explanations">
-        {!hasPolicy && readerError && <p role="alert">Could not load the breakdown. <ModalButton disabled={readerLoading} onClick={() => setReaderRetry(n => n + 1)}>Retry breakdown</ModalButton></p>}
-        <LoadingSpinner active={!hasPolicy && !reader && !readerError} label="Loading breakdown…" />
-        {policy?.length && document ? <ul className={styles.modalChangeList}>{policy.slice((policyPage - 1) * 6, policyPage * 6).map((item, index) => <li key={index}><strong>{item.title}</strong><ReaderText text={item.text} citation={<Evidence number={(policyPage - 1) * 6 + index + 1} sources={item.cited_sources} documentId={document.id} />} /></li>)}</ul> : reader && contractId && <><ul className={styles.modalChangeList}>{reader.results.map((item, index) => { const copy = changeCopy(item); const saved = resolveReaderExplanation(enhancement, identity, "line_item", item.id, item.display_text); return <li key={item.id}><strong>{copy.title}</strong><ReaderText text={saved?.text || copy.text} citation={saved ? <Evidence number={(shownPage - 1) * 6 + index + 1} sources={saved.cited_sources} documentId={saved.document_id} /> : <SourceEvidence number={(shownPage - 1) * 6 + index + 1} contractId={contractId} lineItemId={item.id} textUrl={document?.text_url} downloadUrl={document?.download_url} />} /></li>; })}</ul>
-        {!reader.results.length && <p>No detailed changes have been extracted yet.</p>}
-        </>}
-        </StableResults>
-        {pager ? createPortal(pagination, pager) : pagination}
-      </>}
+    <section className={styles.modalChanges}>
+      <div className={styles.modalSectionHead}>
+        <h3><Link href={`/bills/${billId}?tab=changes`}>What this bill does <span aria-hidden="true">↗</span></Link></h3>
+        {showContentsSummary && <span className={styles.modalSectionNote}>Full breakdown on bill page</span>}
+      </div>
+
+      {!contractId && !hasPolicy ? (
+        <p>A detailed breakdown is not available yet.</p>
+      ) : showContentsSummary ? (
+        <ul className={styles.modalContents}>
+          {contentRows.map(row => (
+            <li key={row.href}>
+              <Link href={row.href} className={styles.modalContentsRow}>
+                <span className={styles.modalContentsLabel}>
+                  <strong>{row.label}</strong>
+                  <span>{row.count}</span>
+                </span>
+                <span className={styles.modalContentsAction}>{row.action} <span aria-hidden="true">↗</span></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          {!hasPolicy && readerError && (
+            <p role="alert">
+              Could not load the breakdown.{" "}
+              <ModalButton disabled={readerLoading} onClick={() => setReaderRetry(n => n + 1)}>
+                Retry breakdown
+              </ModalButton>
+            </p>
+          )}
+          <LoadingSpinner active={needsReaderFetch && readerLoading && !reader && !readerError} label="Loading breakdown…" />
+          {hasPolicy && document ? (
+            <ul className={styles.modalChangeList}>
+              {verifiedPolicy.map((item, index) => (
+                <li key={index}>
+                  <strong>{item.title}</strong>
+                  <ReaderText
+                    text={item.text}
+                    citation={<Evidence number={index + 1} sources={item.cited_sources} documentId={document.id} />}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : reader && contractId ? (
+            reader.results.length > 0 ? (
+              <ul className={styles.modalChangeList}>
+                {reader.results.map((item, index) => {
+                  const copy = changeCopy(item);
+                  const saved = resolveReaderExplanation(enhancement, identity, "line_item", item.id, item.display_text);
+                  return (
+                    <li key={item.id}>
+                      <strong>{copy.title}</strong>
+                      <ReaderText
+                        text={saved?.text || copy.text}
+                        citation={
+                          saved ? (
+                            <Evidence number={index + 1} sources={saved.cited_sources} documentId={saved.document_id} />
+                          ) : (
+                            <SourceEvidence
+                              number={index + 1}
+                              contractId={contractId}
+                              lineItemId={item.id}
+                              textUrl={document?.text_url}
+                              downloadUrl={document?.download_url}
+                            />
+                          )
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p>No detailed changes have been extracted yet.</p>
+            )
+          ) : null}
+        </>
+      )}
     </section>
-    {votes?.results?.length ? <VotingRecord loading={votesLoading} headingHref={`/bills/${billId}?tab=votes`} votes={votes.results} selectedVote={selected} loadingVoteId={loadingVote} error={voteError} onSelect={id => void selectVote(id)} onCollapse={() => setSelected(null)} page={shownVotePage} hasNext={Boolean(votes.next)} onPrevious={() => { setVotePage(Math.max(1, shownVotePage - 1)); setVoteRetry(n => n + 1); }} onNext={() => { setVotePage(shownVotePage + 1); setVoteRetry(n => n + 1); }} /> : voteError ? <p role="alert">{voteError} <ModalButton onClick={() => setVoteRetry(n => n + 1)}>Retry votes</ModalButton></p> : null}
+
+    {recentVotes.length > 0 ? (
+      <section className={styles.modalVotes}>
+        <div className={styles.modalSectionHead}>
+          <h3><Link href={`/bills/${billId}?tab=votes`}>Voting record <span aria-hidden="true">↗</span></Link></h3>
+          <Link href={`/bills/${billId}?tab=votes`} className={styles.modalSectionNote}>
+            Full roll call <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+        <ul className={styles.voteList}>
+          {recentVotes.map(vote => <ModalVoteRow key={vote.id} billId={billId} vote={vote} />)}
+        </ul>
+        {hasMoreVotes && (
+          <p className={styles.voteMore}>
+            <Link href={`/bills/${billId}?tab=votes`}>
+              See all {totalVotes} roll-call votes <span aria-hidden="true">↗</span>
+            </Link>
+          </p>
+        )}
+      </section>
+    ) : voteError ? (
+      <p role="alert">{voteError} <ModalButton onClick={() => setVoteRetry(n => n + 1)}>Retry votes</ModalButton></p>
+    ) : null}
   </>;
 }
