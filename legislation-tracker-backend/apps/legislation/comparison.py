@@ -500,18 +500,32 @@ def _section_map(document):
         occurrences: dict[str, int] = {}
         containers: list[tuple[int, str]] = []
         active_end = -1
-        for section in sections:
+        preamble = _clean_comparison_text(source[: sections[0].span.start_char])
+        if preamble:
+            result["Preamble#1"] = preamble
+        for idx, section in enumerate(sections):
             while containers and containers[-1][0] <= section.span.start_char:
                 containers.pop()
             if has_statutory_sections:
                 if section.level != "section":
                     if section.span.start_char >= active_end:
-                        containers.append(
-                            (
-                                section.span.end_char,
-                                _comparison_section_label(section.label),
-                            )
+                        label = _comparison_section_label(section.label)
+                        parts = [item[1] for item in containers] + [label]
+                        base = "/".join(parts)
+                        # Capture container-only header/intro before its first child span.
+                        child_start = (
+                            sections[idx + 1].span.start_char
+                            if idx + 1 < len(sections)
+                            and sections[idx + 1].span.start_char < section.span.end_char
+                            else section.span.end_char
                         )
+                        intro = _clean_comparison_text(
+                            source[section.span.start_char : child_start]
+                        )
+                        if intro:
+                            occurrences[base] = occurrences.get(base, 0) + 1
+                            result[f"{base}#{occurrences[base]}"] = intro
+                        containers.append((section.span.end_char, label))
                     continue
                 if section.span.start_char < active_end:
                     continue

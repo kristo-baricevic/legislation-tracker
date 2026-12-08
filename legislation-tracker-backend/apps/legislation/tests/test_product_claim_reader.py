@@ -117,7 +117,6 @@ def test_long_document_from_official_format_to_cited_whole_bill_summary(
     from apps.legislation.enhancements.schema import validate_enhancement_output
     from apps.legislation.enhancements.source_packet import build_document_preflight
 
-    settings.LLM_CLAIM_READER_ENABLED = True
     # Every office has its own duty. Repeated phrasing must not erase a section.
     sections = []
     for office in range(1, 251):
@@ -648,7 +647,6 @@ def test_dashboard_and_bill_select_same_verified_reference_upgrade(
     from apps.legislation.tests.test_enhancement_tasks import _pending_attempt
     from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
 
-    settings.LLM_CLAIM_READER_ENABLED = True
     install_reader(source_bill, count=0)
     from apps.legislation.tasks import _worker_preflight
 

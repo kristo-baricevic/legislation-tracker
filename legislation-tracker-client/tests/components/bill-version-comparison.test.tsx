@@ -78,6 +78,12 @@ it("highlights inline word edits, separates appended clauses, and toggles side-b
   await user.click(screen.getByRole("button", { name: "Side by side" }));
   expect(screen.getByText("Before · Version 1")).toBeVisible();
   expect(screen.getByText("After · Version 3")).toBeVisible();
+  expect(screen.getByText("Before · Version 1").parentElement?.textContent).toContain(
+    "Revenue Ruling 59-60 as in effect in 2025.",
+  );
+  expect(screen.getByText("After · Version 3").parentElement?.textContent).toContain(
+    "Revenue Ruling 59-60 as modified over time.",
+  );
 });
 
 it("retries failed passage requests and discloses incomplete comparisons", async () => {

@@ -1,7 +1,6 @@
-# Source-first private bill analysis
+# Source-first private bill analysis (Retired)
 
-Implementation status: integrated behind `LLM_SOURCE_FIRST_ENABLED=False`.
-This is not a three-bill semantic acceptance or a production rollout.
+> **Status: Retired.** The `2.0-source-first` executor, `LLM_SOURCE_FIRST_ENABLED` flag, and `evaluate_source_first` command have been removed in favor of the `1.4` `claims-1` reader pipeline. This document is kept solely as historical context for migrations `0016`–`0017` and `0035`.
 
 ## Execution contract
 

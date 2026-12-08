@@ -1,4 +1,4 @@
-"""Run with: rtk proxy python3 -m unittest discover -s scripts -p 'test_*.py'."""
+"""Run with: python3 -m unittest discover -s scripts -p 'test_*.py'."""
 import json
 import os
 from pathlib import Path
@@ -20,7 +20,7 @@ class DockerStartupTests(unittest.TestCase):
             env = {k: v for k, v in os.environ.items() if k not in values}
             env["DOCKER_ENV_FILE"] = env_file.name
             return subprocess.run(
-                ["rtk", "proxy", "docker", "compose", "--env-file", env_file.name,
+                ["docker", "compose", "--env-file", env_file.name,
                  "-f", str(ROOT / "compose.yaml"), "config", "--format", "json"],
                 env=env, capture_output=True, text=True,
             )

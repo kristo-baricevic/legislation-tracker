@@ -409,7 +409,10 @@ def test_shared_result_needs_no_key_and_hides_payer_history(
             user=enhancement_owner, bill=source_bill, confirmed=confirmation
         )
         from apps.legislation.enhancements.reader_batches import execute_reader_batches
-        from apps.legislation.enhancements.source_packet import build_enhancement_preflight
+        from apps.legislation.enhancements.source_packet import (
+            build_enhancement_preflight,
+        )
+
         from .test_product_claim_reader import OfflineModel
 
         saved = first.enhancement
@@ -607,7 +610,6 @@ def test_newer_partial_claim_reader_beats_older_legacy_none_completeness(
     from apps.legislation.tests.test_product_claim_reader import OfflineModel, run
     from apps.legislation.tests.test_reader_enhancement_pipeline import install_reader
 
-    settings.LLM_CLAIM_READER_ENABLED = True
     install_reader(source_bill, count=0)
     doc = source_bill.documents.get()
     doc.extracted_text = (

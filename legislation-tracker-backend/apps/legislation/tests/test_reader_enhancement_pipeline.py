@@ -32,7 +32,6 @@ def test_provider_rejection_keeps_private_reason_with_capture_off(
 
     from .test_enhancement_openai_provider import FakeClientFactory, FakeResponses
 
-    settings.LLM_CLAIM_READER_ENABLED = True
     settings.LLM_DIAGNOSTIC_RETENTION_DAYS = 0
     install_reader(source_bill, count=0)
     error = BadRequestError(
@@ -83,7 +82,6 @@ def test_partial_claim_reader_publishes_only_supported_money(
     from apps.accounts.dashboard_bill_cards import add_card_summaries
     from apps.legislation.enhancements.shared import shared_enhancement
 
-    settings.LLM_CLAIM_READER_ENABLED = True
     settings.LLM_READER_CALLS_PER_DELIVERY = delivery_limit
     paid_requests = []
     monkeypatch.setattr(

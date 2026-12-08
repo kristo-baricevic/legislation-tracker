@@ -142,6 +142,42 @@ def test_document_comparison_preserves_bill_order_and_title_scope():
 
 
 @pytest.mark.django_db
+def test_document_comparison_detects_preamble_and_title_heading_edits_without_duplicating_sections():
+    bill = Bill.objects.create(
+        jurisdiction="federal",
+        session=119,
+        bill_number="HR 914",
+        title="Preamble and title edit bill",
+        status="Introduced",
+    )
+    before = BillDocument.objects.create(
+        bill=bill,
+        version_label="Introduced",
+        extracted_text=(
+            "An Act to support rural schools.\n"
+            "TITLE I—OLD TITLE\n"
+            "SEC. 101. Grants\nUnchanged body."
+        ),
+    )
+    after = BillDocument.objects.create(
+        bill=bill,
+        version_label="Engrossed",
+        extracted_text=(
+            "An Act to support rural public schools.\n"
+            "TITLE I—NEW TITLE\n"
+            "SEC. 101. Grants\nUnchanged body."
+        ),
+    )
+
+    diff = compare_document_sections(before=before, after=after)
+
+    assert [(item.section_key, item.operation) for item in diff.sections] == [
+        ("Preamble#1", "modified"),
+        ("Title I#1", "modified"),
+    ]
+
+
+@pytest.mark.django_db
 def test_document_comparison_reports_source_truncation_instead_of_hiding_tail_changes():
     bill = Bill.objects.create(
         jurisdiction="federal",

@@ -24,6 +24,8 @@ def test_production_compose_blocks_runtime_services_until_migration_succeeds(tmp
         "ENV_FILE": str(env_file),
         "NEXT_PUBLIC_API_URL": "https://app.example.test",
         "POSTGRES_PASSWORD": "test-password",
+        "AWS_ACCESS_KEY_ID": "test-access-key",
+        "AWS_SECRET_ACCESS_KEY": "test-secret-key",
     }
     result = subprocess.run(
         [

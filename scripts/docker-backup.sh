@@ -27,6 +27,26 @@ timestamp="$(date -u +%Y%m%d-%H%M%S)"
 dest="$backup_root/$timestamp"
 mkdir -p "$dest"
 
+completed=0
+cleanup_incomplete() {
+  if [[ "$completed" -eq 0 && -d "$dest" ]]; then
+    printf 'Backup failed; removing incomplete directory %s\n' "$dest" >&2
+    rm -rf "$dest"
+  fi
+}
+trap cleanup_incomplete EXIT
+
+write_sha256sums() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$@"
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$@"
+  else
+    printf 'Missing sha256sum or shasum for checksum generation.\n' >&2
+    return 1
+  fi
+}
+
 read_env_var() {
   local key="$1"
   local default_val="$2"
@@ -56,6 +76,10 @@ printf '  - Dumping Postgres (%s)...\n' "$pg_db"
 docker compose --env-file "$env_file" exec -T postgres \
   pg_dump -U "$pg_user" -d "$pg_db" -Fc \
   > "$dest/postgres.dump"
+if [[ ! -s "$dest/postgres.dump" ]]; then
+  printf 'Postgres dump is empty.\n' >&2
+  exit 1
+fi
 
 # 2. Read-only archive of the MinIO document storage volume.
 printf '  - Archiving MinIO volume (%s)...\n' "$minio_vol"
@@ -82,7 +106,7 @@ fi
 # 4. Write checksums and restore notes.
 (
   cd "$dest"
-  shasum -a 256 postgres.dump minio_data.tar.gz env.docker.backup* > SHA256SUMS
+  write_sha256sums postgres.dump minio_data.tar.gz env.docker.backup* > SHA256SUMS
 )
 
 cat > "$dest/RESTORE.txt" <<EOF
@@ -91,19 +115,25 @@ Postgres volume:      $postgres_vol
 MinIO volume:         $minio_vol
 
 Restore steps (never run 'docker compose down -v' on a DB you want to keep):
-1. Verify checksums:
-   (cd "$dest" && shasum -a 256 -c SHA256SUMS)
+1. Verify checksums (use 'sha256sum -c' on Linux or 'shasum -a 256 -c' on macOS):
+   (cd "$dest" && (command -v sha256sum >/dev/null && sha256sum -c SHA256SUMS || shasum -a 256 -c SHA256SUMS))
 2. Restore .env.docker (keep original Fernet LLM_CREDENTIAL_ENCRYPTION_KEYS!):
    cp "$dest/env.docker.backup" .env.docker
    # Or if encrypted:
    # openssl enc -d -aes-256-cbc -pbkdf2 -in "$dest/env.docker.backup.enc" -out .env.docker
-3. Restore Postgres into a running postgres container:
+3. Stop application/worker containers before restoring Postgres:
+   docker compose --env-file .env.docker stop api client worker ingestion-api-worker ingestion-heavy-worker enhancement-worker research-worker similarity-worker beat
+4. Restore Postgres into the running postgres container:
    docker compose --env-file .env.docker exec -T postgres \\
-     pg_restore -U "$pg_user" -d "$pg_db" --clean --if-exists < "$dest/postgres.dump"
-4. Restore MinIO volume:
+     pg_restore -U "$pg_user" -d "$pg_db" --single-transaction --clean --if-exists < "$dest/postgres.dump"
+5. Restore MinIO volume (clears hidden .minio.sys metadata too):
+   docker compose --env-file .env.docker stop minio
    docker run --rm -v "${minio_vol}:/target" -v "${dest}:/backup:ro" alpine:3.20 \\
-     sh -c "rm -rf /target/* && tar -xzf /backup/minio_data.tar.gz -C /target"
+     sh -c "find /target -mindepth 1 -delete && tar -xzf /backup/minio_data.tar.gz -C /target"
+6. Start the stack again:
+   ./scripts/docker-up.sh
 EOF
 
+completed=1
 printf 'Backup complete: %s\n' "$dest"
 ls -lh "$dest"

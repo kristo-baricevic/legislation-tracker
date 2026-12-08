@@ -135,3 +135,8 @@ it("shows a source-linked fallback even before analysis is generated", async () 
   expect(selectedSection().getByRole("link", { name: "Introduced in House" })).toHaveAttribute("href", "/documents/511");
   expect(screen.queryByText("No bill summary is available yet.")).not.toBeInTheDocument();
 });
+
+it("formats sponsor names with generational suffixes cleanly beside the avatar", async () => {
+  show({ ...detail, sponsor: 42, sponsor_name: "Casey, Robert P., Jr. (PA-senate)", sponsor_bioguide_id: "C001070" });
+  expect(await screen.findByText("Robert P. Casey, Jr.")).toBeVisible();
+});

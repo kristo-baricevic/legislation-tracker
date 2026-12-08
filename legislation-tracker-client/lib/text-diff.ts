@@ -82,7 +82,6 @@ function coalesceChanges(segments: DiffSegment[]): DiffSegment[] {
       }
     }
     if (deleted) result.push({ type: "delete", text: deleted });
-    if (deleted && inserted) result.push({ type: "equal", text: " " });
     if (inserted) result.push({ type: "insert", text: inserted });
     idx = end;
   }

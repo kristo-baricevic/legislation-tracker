@@ -19,11 +19,15 @@ type BillModalProps = { bill: BillListItem; onClose: () => void; fallbackFocus?:
 
 function formatSponsorLabel(name: string | null | undefined): string {
   if (!name) return "";
-  return name
+  const cleaned = name
     .replace(/^(Rep\.|Sen\.)\s*/i, "")
     .replace(/\s*(?:\[[^\]]*\]|\([^)]*\))\s*$/, "")
-    .replace(/^([^,]+),\s*(.+)$/, "$2 $1")
     .trim();
+  const suffixMatch = cleaned.match(/,\s*(Jr\.?|Sr\.?|II|III|IV|V)$/i);
+  const suffix = suffixMatch ? `, ${suffixMatch[1]}` : "";
+  const withoutSuffix = suffixMatch ? cleaned.slice(0, suffixMatch.index).trim() : cleaned;
+  const formatted = withoutSuffix.replace(/^([^,]+),\s*(.+)$/, "$2 $1").trim();
+  return `${formatted}${suffix}`;
 }
 
 export default function BillDeckModal(props: BillModalProps) {

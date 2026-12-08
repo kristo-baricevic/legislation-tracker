@@ -28,8 +28,10 @@ class Command(BaseCommand):
                 "Enhancements explicitly disabled; restore the original encryption keys to enable them."
             )
         if options["initialize_storage"]:
+            import time
+
             import boto3
-            from botocore.exceptions import ClientError
+            from botocore.exceptions import BotoCoreError, ClientError
 
             client_kwargs = {
                 "aws_access_key_id": settings.AWS_ACCESS_KEY_ID,
@@ -41,10 +43,17 @@ class Command(BaseCommand):
                 client_kwargs["region_name"] = settings.AWS_S3_REGION_NAME
             storage = boto3.client("s3", **client_kwargs)
             bucket = settings.AWS_STORAGE_BUCKET_NAME
-            try:
-                storage.head_bucket(Bucket=bucket)
-            except ClientError as exc:
-                if exc.response["Error"]["Code"] not in ("404", "NoSuchBucket"):
-                    raise CommandError("Document storage is not accessible") from exc
-                storage.create_bucket(Bucket=bucket)
+            for attempt in range(5):
+                try:
+                    storage.head_bucket(Bucket=bucket)
+                    break
+                except ClientError as exc:
+                    if exc.response["Error"]["Code"] not in ("404", "NoSuchBucket"):
+                        raise CommandError("Document storage is not accessible") from exc
+                    storage.create_bucket(Bucket=bucket)
+                    break
+                except BotoCoreError as exc:
+                    if attempt == 4:
+                        raise CommandError("Document storage is not reachable") from exc
+                    time.sleep(2)
         self.stdout.write(self.style.SUCCESS("Docker configuration ready."))

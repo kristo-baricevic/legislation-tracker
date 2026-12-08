@@ -375,9 +375,8 @@ def test_full_pinned_s1071_has_executable_complete_bounded_plan(
 
 @pytest.mark.django_db
 def test_product_claim_reader_plans_entire_pinned_large_bill(
-    tmp_path, offline_large_bill_settings, pinned_s1071_source, settings
+    tmp_path, offline_large_bill_settings, pinned_s1071_source
 ):
-    settings.LLM_CLAIM_READER_ENABLED = True
     raw, text = pinned_s1071_source
     document = _stored_document(raw, tmp_path, text=text)
     with planning_for(("openai", "offline-large-bill"), owned_target=0):

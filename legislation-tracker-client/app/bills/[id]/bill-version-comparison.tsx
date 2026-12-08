@@ -268,7 +268,7 @@ function ComparisonResults({
         </div>
       </div>
 
-      <StableResults page={shownPage} busy={loading} label="Changed passages" reserveHeight={pages > 1}>
+      <StableResults page={shownPage} busy={loading} label="Changed passages" reserveHeight={false}>
         {error && (
           <div role="alert" className="space-y-2 text-sm text-red-700">
             <p>{error}</p>

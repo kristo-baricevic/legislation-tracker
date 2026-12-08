@@ -204,6 +204,10 @@
   padding: 0 3px;
 }
 
+.del + .ins {
+  margin-left: .25em;
+}
+
 .addedBlock {
   border-left: 3px solid var(--topic-2);
   background: color-mix(in srgb, var(--topic-2) 8%, var(--paper));
