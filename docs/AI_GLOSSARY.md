@@ -122,9 +122,8 @@ limits. The entire plan is fingerprinted. Every batch must return every assigned
 definition before the result is published. There are no automatic paid retries.
 Usage is accumulated and saved between calls, with source, credential, and lease
 checks before continuing and again before publication.
-Existing saved analyses are not regenerated automatically. Schemas 1.1 and 1.2
-remain readable. The optional, disabled `2.0-source-first` pipeline does not yet
-emit glossary refinements.
+Existing saved analyses are not regenerated automatically. Schemas 1.1–1.4
+remain readable.
 
 Regression coverage:
 

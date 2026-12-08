@@ -333,12 +333,11 @@ Current verification for the implementation branch:
   consistency, and the production webpack build passed.
 
 No automated suite sends a live OpenAI request or uses a real provider key.
-# Source-first rollout
+# Source-first rollout (retired)
 
-The optional `2.0-source-first` pipeline, per-call audit records, aggregate spending
-confirmation, partial retries and versioned reader are documented in
-[SOURCE_FIRST_ANALYSIS.md](SOURCE_FIRST_ANALYSIS.md). Its flag defaults off pending
-independent benchmark acceptance. Legacy generation and stored results remain supported.
+The experimental `2.0-source-first` pipeline documented in
+[SOURCE_FIRST_ANALYSIS.md](SOURCE_FIRST_ANALYSIS.md) has been retired in favor of
+the `1.4` `claims-1` reader pipeline. Stored `1.1`–`1.4` reader results remain readable.
 
 ## Provider credentials and harness evaluation
 
