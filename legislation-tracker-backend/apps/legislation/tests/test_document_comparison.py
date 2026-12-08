@@ -30,12 +30,12 @@ def test_document_comparison_matches_federal_sections_by_label_not_position():
     diff = compare_document_sections(before=before, after=after)
 
     assert [(item.section_key, item.operation) for item in diff.sections] == [
-        ("sec. 1#1", "modified"),
+        ("SEC. 1#1", "modified"),
     ]
 
 
 @pytest.mark.django_db
-def test_document_comparison_scopes_duplicate_subsection_labels_to_their_parent_path():
+def test_document_comparison_diffs_top_level_sections_without_duplicate_subclause_cards():
     bill = Bill.objects.create(
         jurisdiction="federal",
         session=119,
@@ -45,31 +45,99 @@ def test_document_comparison_scopes_duplicate_subsection_labels_to_their_parent_
     )
     before = BillDocument.objects.create(
         bill=bill,
-        version_label="Introduced",
+        version_label="Introduced in Senate",
         extracted_text=(
-            "SEC. 1. FIRST\n"
-            "(a) First provision.\n"
-            "SEC. 2. SECOND\n"
-            "(a) Second provision."
+            "SEC. 1. Short title\n"
+            "This Act may be cited as the Example Act.\n"
+            "SEC. 2. Amending definition\n"
+            "(a) In General.—Amended by adding:\n"
+            "[[QUOTED_BLOCK_START]]\n"
+            "(B) Old rule text.\n"
+            ".\n"
+            "[[QUOTED_BLOCK_END]]\n"
+            "(b) Effective Date.—Applies upon enactment."
         ),
     )
     after = BillDocument.objects.create(
         bill=bill,
-        version_label="Reported",
+        version_label="Engrossed in Senate",
         extracted_text=(
-            "SEC. 1. FIRST\n"
-            "(a) First provision.\n"
-            "(a) Added provision.\n"
-            "SEC. 2. SECOND\n"
-            "(a) Second provision."
+            "SEC. 1. Short title\n"
+            "This Act may be cited as the Example Act.\n"
+            "SEC. 2. Amending definition\n"
+            "(a) In General.—Amended by adding:\n"
+            "[[QUOTED_BLOCK_START]]\n"
+            "(B)\n"
+            "(i) Revised rule text.\n"
+            "(ii) Clause (i) shall not—\n"
+            "(I) preclude regulations; or\n"
+            "(II) modify obligations.\n"
+            ".\n"
+            "[[QUOTED_BLOCK_END]]\n"
+            "(b) Effective Date.—Applies upon enactment."
         ),
     )
 
     diff = compare_document_sections(before=before, after=after)
 
     assert [(item.section_key, item.operation) for item in diff.sections] == [
-        ("sec. 1#1", "modified"),
-        ("sec. 1#1/(a)#2", "added"),
+        ("SEC. 2#1", "modified"),
+    ]
+    passage = compare_document_section(
+        before=before, after=after, section_key="SEC. 2#1"
+    )
+    assert len(passage.operations) == 1
+    assert passage.operations[0]["operation"] == "replace"
+    assert passage.operations[0]["before"] == ["(B) Old rule text."]
+    assert passage.operations[0]["after"] == [
+        "(B)",
+        "(i) Revised rule text.",
+        "(ii) Clause (i) shall not—",
+        "(I) preclude regulations; or",
+        "(II) modify obligations.",
+    ]
+    assert all(
+        "QUOTED_BLOCK" not in line
+        for op in passage.operations
+        for line in (*op["before"], *op["after"])
+    )
+
+
+@pytest.mark.django_db
+def test_document_comparison_preserves_bill_order_and_title_scope():
+    bill = Bill.objects.create(
+        jurisdiction="federal",
+        session=119,
+        bill_number="HR 913",
+        title="Ordered section diff bill",
+        status="Introduced",
+    )
+    before = BillDocument.objects.create(
+        bill=bill,
+        version_label="Introduced",
+        extracted_text=(
+            "TITLE I—FIRST\n"
+            "SEC. 2. Two\nOld two.\n"
+            "TITLE II—SECOND\n"
+            "SEC. 10. Ten\nOld ten."
+        ),
+    )
+    after = BillDocument.objects.create(
+        bill=bill,
+        version_label="Engrossed",
+        extracted_text=(
+            "TITLE I—FIRST\n"
+            "SEC. 2. Two\nNew two.\n"
+            "TITLE II—SECOND\n"
+            "SEC. 10. Ten\nNew ten."
+        ),
+    )
+
+    diff = compare_document_sections(before=before, after=after)
+
+    assert [(item.section_key, item.operation) for item in diff.sections] == [
+        ("Title I/SEC. 2#1", "modified"),
+        ("Title II/SEC. 10#1", "modified"),
     ]
 
 
