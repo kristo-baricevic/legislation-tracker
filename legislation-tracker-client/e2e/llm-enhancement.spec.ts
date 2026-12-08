@@ -1,9 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 const API_BASE = process.env.E2E_API_URL ?? "http://127.0.0.1:18000";
-const sourceFirst = process.env.LLM_SOURCE_FIRST_ENABLED === "True";
 
-for (const billNumber of (sourceFirst ? ["HR SOURCE E2E"] : ["HR SOURCE E2E", "HR READER E2E"])) {
+for (const billNumber of ["HR READER E2E"]) {
 test(`a user saves a key and reads a durable enhancement for ${billNumber}`, async ({
   page,
   request,
@@ -88,7 +87,6 @@ test(`a user saves a key and reads a durable enhancement for ${billNumber}`, asy
   await expect(confirmation).toContainText("estimated input tokens");
   await expect(confirmation).toContainText("provider may charge your account");
   await captureView("estimate");
-  if (sourceFirst) await expect(confirmation).toContainText(/Up to \d+ calls/);
   await page.getByRole("button", { name: "Confirm and enhance" }).click();
 
   await expect(page.getByRole("button", { name: /Queued…|Enhancing…|Enhanced/ }).first()).toBeVisible();
@@ -96,9 +94,7 @@ test(`a user saves a key and reads a durable enhancement for ${billNumber}`, asy
   await expect(enhanced).toBeEnabled({ timeout: 25_000 });
   await enhanced.click();
   await expect(enhanced).toHaveAttribute("aria-pressed", "true");
-  const summary = reader ? "Rural hospitals would receive $100 in grants." : sourceFirst
-    ? "The Secretary must award $100 in grants to rural hospitals."
-    : "The bill directs the Secretary to award grants to rural hospitals.";
+  const summary = "Rural hospitals would receive $100 in grants.";
   await expect(page.getByRole("paragraph").filter({hasText: summary}).first()).toBeVisible();
   await page.getByRole("button", { name: "Original", exact: true }).click();
   await expect(enhanced).toHaveAttribute("aria-pressed", "false");
@@ -137,13 +133,6 @@ test(`a user saves a key and reads a durable enhancement for ${billNumber}`, asy
     await expect(evidence.getByRole("link", {name: "Read bill text"})).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(citation).toBeFocused();
-  } else if (sourceFirst) {
-    expect(result.schema_version).toBe("2.0-source-first");
-    expect(result.quality.semantic_review_status).toBe("unreviewed");
-  } else {
-    expect(result.overview[0].cited_sources).toEqual(expect.arrayContaining([
-      expect.objectContaining({source_ref: "src_0001"}),
-    ]));
   }
 });
 }

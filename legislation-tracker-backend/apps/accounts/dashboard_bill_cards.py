@@ -6,8 +6,8 @@ from django.utils.html import strip_tags
 
 from apps.legislation.enhancements.shared import (
     _reader_result_valid,
-    _source_first_inputs,
     preferred_publications,
+    published_enhancement_filter,
     source_compatible,
     validation_key,
 )
@@ -32,12 +32,10 @@ def _card_candidate_batches(bill_ids, status, chosen, documents):
             source_manifest_json__execution_settings__claim_contract="claims-1",
             result_json__isnull=False,
         )
+    elif status == "succeeded":
+        candidates = candidates.filter(published_enhancement_filter())
     else:
         candidates = candidates.filter(status=status)
-    if status == "succeeded":
-        candidates = candidates.filter(result_json__isnull=False).exclude(
-            result_completeness="partial"
-        )
     previews = candidates.only(
         "bill_id",
         "created_at",
@@ -67,10 +65,10 @@ def _card_candidate_batches(bill_ids, status, chosen, documents):
             if bill_id in chosen or doc is None:
                 continue
             older |= (
-                Q(bill_id=bill_id, source_manifest_json__document_id=doc.pk)
-                & (
-                    Q(source_manifest_json__document_content_hash=doc.reader_text_hash)
-                    | Q(output_schema_version="2.0-source-first")
+                Q(
+                    bill_id=bill_id,
+                    source_manifest_json__document_id=doc.pk,
+                    source_manifest_json__document_content_hash=doc.reader_text_hash,
                 )
                 & (
                     Q(created_at__lt=cursor.created_at)
@@ -171,17 +169,12 @@ def _enhanced_cards(bills):
                 bill = bills[row.bill_id]
                 document = documents_by_bill[bill.pk]
                 contract = contracts.get(bill.latest_contract_id)
-                inputs = None
-                if row.output_schema_version == "2.0-source-first":
-                    inputs = _source_first_inputs(row, document)
-                    if inputs is None:
-                        continue
-                elif not source_compatible(row, bill, identity=(document, contract)):
+                if not source_compatible(row, bill, identity=(document, contract)):
                     continue
                 if row.status == "succeeded":
                     receipt = validity.get(validation_key(row))
                     if receipt is None:
-                        valid = _reader_result_valid(row, source_first_inputs=inputs)
+                        valid = _reader_result_valid(row)
                     else:
                         valid = receipt["valid"]
                         row.public_preview = receipt.get("preview", "")

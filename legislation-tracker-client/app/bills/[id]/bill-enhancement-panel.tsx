@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import CardTooltip from "@/app/components/CardTooltip";
-import SourceFirstAnalysis from "./source-first-analysis";
 import { EnhancementEstimateDialog, confirmationFromEstimate, unfinishedPartsLabel } from "@/app/components/EnhancementEstimateDialog";
 
 import {
@@ -52,15 +51,102 @@ function CitedSources({ sources }: { sources: EnhancementCitedSource[] }) {
 function EnhancementResult({ enhancement }: { enhancement: BillEnhancement }) {
   const result = enhancement.result;
   if (!result) return null;
-  if (result.schema_version === "1.4") return <div className="mt-3 space-y-4">
-    {result.summary.map((item, index) => <div key={`summary-${index}`}><p>{item.text}</p><CitedSources sources={item.cited_sources} /></div>)}
-    {result.explanations.map(item => <div key={item.target_id}>
-      <p>{item.status === "explained" ? item.text : item.original_text}</p>
-      {item.status === "unresolved" && <p className="text-sm">{item.unresolved_reason}</p>}
-      <CitedSources sources={item.cited_sources} />
-    </div>)}
-  </div>;
-  if (result.schema_version === "2.0-source-first") return <SourceFirstAnalysis result={result} />;
+  if (result.schema_version === "1.4") {
+    const policyChanges = result.source_review?.policy_changes ?? [];
+    const financialItems = result.source_review?.financial_items ?? [];
+    const additionalChanges = result.source_review?.additional_changes ?? [];
+    const explanations = result.explanations ?? [];
+    const coverageGaps = result.coverage_gaps ?? [];
+    const hasContent =
+      result.summary.length > 0 ||
+      policyChanges.length > 0 ||
+      financialItems.length > 0 ||
+      additionalChanges.length > 0 ||
+      explanations.length > 0;
+    if (!hasContent) {
+      return <p className="mt-3 text-sm text-slate-600 dark:text-green-500">No displayable analysis content in this result.</p>;
+    }
+    return (
+      <div className="mt-3 max-w-3xl space-y-5 font-sans leading-relaxed text-slate-900 dark:text-green-200">
+        {coverageGaps.length > 0 && (
+          <p className="text-xs text-amber-900 dark:text-amber-300">
+            {coverageGaps.length} source {coverageGaps.length === 1 ? "passage" : "passages"} had unfinished coverage.
+          </p>
+        )}
+        {result.summary.length > 0 && (
+          <section>
+            <h3 className="text-sm font-semibold">Summary</h3>
+            <div className="mt-2 space-y-3">
+              {result.summary.map((item, index) => (
+                <div key={`summary-${index}`}>
+                  <p>{item.text}</p>
+                  <CitedSources sources={item.cited_sources} />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+        {policyChanges.length > 0 && (
+          <section>
+            <h3 className="text-sm font-semibold">Policy changes ({policyChanges.length})</h3>
+            <ul className="mt-2 space-y-4">
+              {policyChanges.map((item, index) => (
+                <li key={`policy-${index}`}>
+                  {item.title && <p className="font-semibold">{item.title}</p>}
+                  <p>{item.text}</p>
+                  <CitedSources sources={item.cited_sources} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {financialItems.length > 0 && (
+          <section>
+            <h3 className="text-sm font-semibold">Money ({financialItems.length})</h3>
+            <ul className="mt-2 space-y-4">
+              {financialItems.map((item, index) => (
+                <li key={`money-${index}`} className="border-l-2 border-amber-400 pl-3">
+                  <p className="font-semibold">
+                    {item.label}
+                    {item.amount_display ? ` · ${item.amount_display}` : ""}
+                  </p>
+                  <p>{item.text}</p>
+                  <CitedSources sources={item.cited_sources} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {additionalChanges.length > 0 && (
+          <section>
+            <h3 className="text-sm font-semibold">Additional changes ({additionalChanges.length})</h3>
+            <ul className="mt-2 space-y-3">
+              {additionalChanges.map((item, index) => (
+                <li key={`additional-${index}`}>
+                  <p>{item.text}</p>
+                  <CitedSources sources={item.cited_sources} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {explanations.length > 0 && (
+          <section>
+            <h3 className="text-sm font-semibold">Explanations ({explanations.length})</h3>
+            <ul className="mt-2 space-y-3">
+              {explanations.map((item) => (
+                <li key={item.target_id}>
+                  <p>{item.status === "explained" ? item.text : item.original_text}</p>
+                  {item.status === "unresolved" && <p className="text-xs text-slate-600 dark:text-green-500">{item.unresolved_reason}</p>}
+                  <CitedSources sources={item.cited_sources} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="mt-5 max-w-3xl space-y-6 font-sans leading-relaxed text-slate-900 dark:text-green-200">
       {enhancement.coverage_notice && <p className="text-sm text-amber-900 dark:text-amber-300">{enhancement.coverage_notice}</p>}
@@ -204,7 +290,11 @@ export default function BillEnhancementPanel({
   const [featureAvailable, setFeatureAvailable] = useState<boolean | null>(null);
   const [estimate, setEstimate] = useState<BillEnhancementEstimate | null>(null);
   const [{ job: enhancement, reader: activeReader }, setEnhancement] = useBillEnhancementState();
+  const [selectedHistoryId, setSelectedHistoryId] = useState<number | null>(null);
   const [selectedHistory, setSelectedHistory] = useState<BillEnhancement | null>(null);
+  const [historyLoadingId, setHistoryLoadingId] = useState<number | null>(null);
+  const [historyNotice, setHistoryNotice] = useState<{ id: number; message: string; attempts?: BillEnhancement["attempts"] } | null>(null);
+  const historySelection = useRef(0);
   const [history, setHistory] = useState<BillEnhancementsPage | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -227,14 +317,15 @@ export default function BillEnhancementPanel({
   const [confirming, setConfirming] = useState<"create" | "retry" | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const isFederal = jurisdiction.trim().toLowerCase() === "federal";
-  const { setEnhancement: publishGlossary, setAnalysisPending } = useAiGlossary();
+  const { setEnhancement: publishGlossary, setAnalysisPending, setMode } = useAiGlossary();
+  const displayedReader = selectedHistory ?? activeReader;
   useEffect(() => {
     // Publish the chosen reader and release the placeholder together. Never
     // interpret an unresolved lookup as "no enhancement" on the initial paint.
     setAnalysisPending(signedIn === null || featureAvailable === null || loading);
     if (signedIn === null || !featureAvailable) publishGlossary(null);
-    else publishGlossary(activeReader);
-  }, [activeReader, signedIn, featureAvailable, loading, publishGlossary, setAnalysisPending]);
+    else publishGlossary(displayedReader);
+  }, [displayedReader, signedIn, featureAvailable, loading, publishGlossary, setAnalysisPending]);
   useEffect(() => {
     publishGlossary(null);
     return () => publishGlossary(null);
@@ -248,7 +339,11 @@ export default function BillEnhancementPanel({
     setFeatureAvailable(null);
     setEstimate(null);
     setEnhancement(null);
+    setSelectedHistoryId(null);
     setSelectedHistory(null);
+    setHistoryLoadingId(null);
+    setHistoryNotice(null);
+    historySelection.current += 1;
     setHistory(null);
     setHistoryPage(1);
     setError(null);
@@ -405,17 +500,51 @@ export default function BillEnhancementPanel({
     };
   }, [billId, enhancementId, pollDelaySeconds, shouldPoll, setEnhancement]);
 
+  function clearSelectedHistory() {
+    historySelection.current += 1;
+    setSelectedHistoryId(null);
+    setSelectedHistory(null);
+    setHistoryLoadingId(null);
+    setHistoryNotice(null);
+  }
+
   async function selectHistoryItem(item: BillEnhancement) {
+    if (activeReader?.id === item.id) {
+      clearSelectedHistory();
+      setMode("ai");
+      return;
+    }
     const owner = generation.current;
-    setError(null);
+    const requestId = ++historySelection.current;
+    setHistoryLoadingId(item.id);
+    setHistoryNotice(null);
     try {
       const selected = await getBillEnhancement(billId, item.id);
-      if (owner !== generation.current) return;
+      if (owner !== generation.current || requestId !== historySelection.current) return;
+      const canDisplay =
+        selected.status === "succeeded" &&
+        Boolean(selected.result) &&
+        (selected.source_compatible ?? !selected.stale);
+      if (!canDisplay) {
+        const message = !selected.result
+          ? selected.status === "succeeded"
+            ? "Cannot display: saved result did not pass current validation checks."
+            : `No saved analysis for this run (${selected.status.replaceAll("_", " ")}).`
+          : "Cannot display on the bill page: this result is for an older bill version.";
+        setHistoryNotice({ id: item.id, message, attempts: selected.attempts });
+        return;
+      }
+      setSelectedHistoryId(selected.id);
       setSelectedHistory(selected);
+      setMode("ai");
     } catch (reason) {
-      if (owner !== generation.current) return;
+      if (owner !== generation.current || requestId !== historySelection.current) return;
       if (reason instanceof ApiError && reason.status === 401) setSignedIn(false);
-      else setError("Could not load the selected enhancement.");
+      else setHistoryNotice({ id: item.id, message: "Could not load the selected enhancement." });
+    } finally {
+      if (owner === generation.current && requestId === historySelection.current) {
+        setHistoryLoadingId(null);
+      }
     }
   }
 
@@ -433,6 +562,7 @@ export default function BillEnhancementPanel({
         : await createBillEnhancement(billId, confirmation);
       if (owner !== generation.current) return;
       setEnhancement(updated);
+      clearSelectedHistory();
       setLiveFailure(["failed", "refused", "outcome_unknown"].includes(updated.status));
       setHistoryPage(1);
       setHistory((current) => current ? {
@@ -519,6 +649,14 @@ export default function BillEnhancementPanel({
             (partialRetry ? <CardTooltip text={unfinishedPartsLabel(unfinishedCount)}>{action}</CardTooltip> : action)}
           {partialRetry && <button type="button" disabled={preparing || submitting || Boolean(confirming)}
             className="rounded-md border px-4 py-2 text-sm enabled:hover:bg-wash" onClick={() => void prepareEnhancement(true)}>Re-run enhancement</button>}
+          {selectedHistory && (
+            <span role="status" className="inline-flex items-center gap-2 rounded-md border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs text-amber-950 dark:border-amber-600 dark:bg-amber-950/30 dark:text-amber-200">
+              Viewing #{selectedHistory.id} ({historyDate(selectedHistory.created_at)})
+              <button type="button" className="font-semibold underline" onClick={clearSelectedHistory}>
+                Return to latest
+              </button>
+            </span>
+          )}
         </div>
         {!blockedByReconciliation && failed && liveFailure && !error && <p role="alert" className="mt-1 text-sm text-red-700">{enhancement?.status === "outcome_unknown" ? "Enhancement status unknown." : "Enhancement failed."}</p>}
         {blockedByReconciliation && (
@@ -576,21 +714,61 @@ export default function BillEnhancementPanel({
           {history && history.results.length === 0 && <p className="mt-2 text-slate-600 dark:text-green-600">No prior enhancements.</p>}
           {history && history.results.length > 0 && (
             <ol className="mt-3 space-y-2">
-              {history.results.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 border border-slate-300 p-3 dark:border-green-900/70">
-                  <span>
-                    {historyDate(item.created_at)} · {item.status.replaceAll("_", " ")} · {item.requested_model}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void selectHistoryItem(item)}
-                    aria-label={`View enhancement from ${historyDate(item.created_at)}`}
-                    className="border border-slate-600 px-3 py-1 font-semibold hover:bg-slate-100 dark:border-green-700 dark:hover:bg-green-950/40"
-                  >
-                    View result
-                  </button>
+              {history.results.map((item) => {
+                const isViewing = displayedReader?.id === item.id;
+                const isLoadingRow = historyLoadingId === item.id;
+                const rowNotice = historyNotice?.id === item.id ? historyNotice : null;
+                const completenessLabel =
+                  item.result_completeness && item.result_completeness !== "none"
+                    ? ` (${item.result_completeness})`
+                    : "";
+                return (
+                <li key={item.id} className={`border p-3 ${isViewing ? "border-slate-900 bg-slate-50/70 dark:border-green-500 dark:bg-green-950/30" : "border-slate-300 dark:border-green-900/70"}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span>
+                      #{item.id} · {historyDate(item.created_at)} · {item.status.replaceAll("_", " ")}{completenessLabel} · {item.requested_model}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {selectedHistoryId === item.id && (
+                        <button
+                          type="button"
+                          onClick={clearSelectedHistory}
+                          className="text-xs underline"
+                        >
+                          Return to latest
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isViewing || isLoadingRow}
+                        aria-pressed={isViewing}
+                        onClick={() => void selectHistoryItem(item)}
+                        aria-label={`View enhancement from ${historyDate(item.created_at)}`}
+                        className="border border-slate-600 px-3 py-1 font-semibold hover:bg-slate-100 disabled:cursor-default disabled:opacity-60 dark:border-green-700 dark:hover:bg-green-950/40"
+                      >
+                        {isLoadingRow ? "Loading…" : isViewing ? "Viewing" : "View result"}
+                      </button>
+                    </div>
+                  </div>
+                  {rowNotice && (
+                    <div role="status" className="mt-2 border-t border-slate-200 pt-2 text-xs text-slate-700 dark:border-green-900/50 dark:text-green-400">
+                      <p>{rowNotice.message}</p>
+                      {rowNotice.attempts && rowNotice.attempts.some((a) => a.failure_detail || a.failure_category) && (
+                        <ul className="mt-1 space-y-0.5">
+                          {rowNotice.attempts.map((attempt) => (
+                            <li key={attempt.id}>
+                              Attempt {attempt.sequence}: {attempt.status}
+                              {attempt.failure_category ? ` · ${attempt.failure_category.replaceAll("_", " ")}` : ""}
+                              {attempt.failure_detail?.message ? ` — ${attempt.failure_detail.message}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </li>
-              ))}
+                );
+              })}
             </ol>
           )}
           {history && (history.previous || history.next) && (
@@ -602,11 +780,6 @@ export default function BillEnhancementPanel({
           )}
         </div>
       )}
-      {signedIn && selectedHistory && <section className="mt-4 border-t pt-4" aria-label="Selected historical analysis">
-        <button type="button" className="underline" onClick={() => setSelectedHistory(null)}>Close historical analysis</button>
-        <p className="mt-2 text-sm">Historical analysis only; this does not change the bill page.</p>
-        <EnhancementResult enhancement={selectedHistory} />
-      </section>}
     </details>}
     </>
   );

@@ -36,6 +36,8 @@ MONEY = obj(
     kind=enum(
         "appropriation",
         "authorization",
+        "grant",
+        "tax_credit",
         "set_aside",
         "payment",
         "fee",
@@ -54,6 +56,7 @@ MONEY = obj(
         "at_most",
         "greater_than",
         "less_than",
+        "between",
         "higher_of",
         "lower_of",
         "unspecified",
@@ -68,7 +71,8 @@ MONEY = obj(
 )
 MONEY["properties"]["kind"]["description"] = (
     "Classify the legal effect. Authorization allows Congress to provide money later; "
-    "appropriation actually provides spending authority. Damages compensate an injured person. "
+    "appropriation actually provides spending authority. Use tax_credit for tax credits "
+    "and grant for grant programs. Damages compensate an injured person. "
     "A fund deposit directs where collected money goes. Use other only if no category fits."
 )
 CLAIM = obj(
@@ -80,7 +84,7 @@ CLAIM = obj(
     text=TEXT,
     money={
         "anyOf": [MONEY, {"type": "null"}],
-        "description": "Include project-cost triggers, wage floors, grants and limits. A monetary example of harm or a personal income eligibility cutoff is not by itself a financial provision: explain it in the policy text with money null. Preserve the printed numeric boundary: greater_than and less_than exclude the boundary; at_least and at_most include it. Never add or subtract a cent.",
+        "description": "Include project-cost triggers, wage floors, grants, tax credits and limits. A monetary example of harm or a personal income eligibility cutoff is not by itself a financial provision: explain it in the policy text with money null. Preserve the printed numeric boundary: greater_than and less_than exclude the boundary; at_least and at_most include it. For a numeric range (such as between $100 million and $200 million), use comparator between with value as the lower bound and benchmark as the numeric upper bound. Never add or subtract a cent.",
     },
     actor=NULL_TEXT,
     recipient=NULL_TEXT,
@@ -292,7 +296,28 @@ def money_badge(money):
         unit = money["unit"].strip()
         amount += (" " if unit.casefold().startswith("per ") else " per ") + unit
     comparator = money["comparator"]
-    if comparator in {"higher_of", "lower_of"}:
+    if comparator == "between":
+        upper_raw = (money["benchmark"] or "").strip()
+        if money["measure"] == "USD":
+            upper_val = (
+                Decimal(upper_raw)
+                if re.fullmatch(r"[0-9]{1,20}(?:\.[0-9]{1,10})?", upper_raw)
+                else next(iter(usd_values(upper_raw)), None)
+            )
+            upper = f"${upper_val:,f}" if upper_val is not None else upper_raw
+            if money["unit"] and upper_val is not None:
+                unit = money["unit"].strip()
+                upper += (" " if unit.casefold().startswith("per ") else " per ") + unit
+        elif money["measure"] == "percent" and re.fullmatch(
+            r"[0-9]{1,20}(?:\.[0-9]{1,10})?", upper_raw
+        ):
+            upper = f"{upper_raw}%"
+            if money["base"]:
+                upper += " of " + money["base"]
+        else:
+            upper = upper_raw
+        amount = f"{amount}–{upper}"
+    elif comparator in {"higher_of", "lower_of"}:
         amount = (
             comparator.split("_")[0].capitalize()
             + " of "
@@ -341,19 +366,38 @@ def mechanically_supported(claim, evidence, owned):
     if money is None:
         return True
     value = money["value"]
-    if money["comparator"] in ("higher_of", "lower_of") and not money["benchmark"]:
+    if (
+        money["comparator"] in ("higher_of", "lower_of", "between")
+        and not money["benchmark"]
+    ):
         return False
     if money["measure"] == "USD":
         if value is None:
             return money["comparator"] in {"unspecified", "unknown"}
-        return value is not None and Decimal(value) in amounts
+        if Decimal(value) not in amounts:
+            return False
+        if money["comparator"] == "between":
+            upper_raw = money["benchmark"].strip()
+            upper_vals = (
+                {Decimal(upper_raw)}
+                if re.fullmatch(r"[0-9]{1,20}(?:\.[0-9]{1,10})?", upper_raw)
+                else usd_values(upper_raw)
+            )
+            return len(upper_vals) == 1 and upper_vals <= amounts
+        return True
     if money["measure"] == "percent":
-        percentages = re.findall(
-            r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:percent\b|%)", cited, re.I
+        percentages = set(
+            map(
+                Decimal,
+                re.findall(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:percent\b|%)", cited, re.I),
+            )
         )
-        return bool(
-            money["base"]
-            and value is not None
-            and Decimal(value) in map(Decimal, percentages)
-        )
+        if not (money["base"] and value is not None and Decimal(value) in percentages):
+            return False
+        if money["comparator"] == "between":
+            upper_raw = money["benchmark"].strip().rstrip("%").strip()
+            if not re.fullmatch(r"[0-9]{1,20}(?:\.[0-9]{1,10})?", upper_raw):
+                return False
+            return Decimal(upper_raw) in percentages
+        return True
     return value is None

@@ -3,7 +3,6 @@ from pathlib import Path
 import pytest
 
 from apps.ingestion.document_download import extract_document_text
-from apps.legislation.enhancements.source_graph import audit_graph, build_source_graph
 
 
 @pytest.mark.parametrize("body", ["legis-body", "engrossed-amendment-body"])
@@ -46,10 +45,8 @@ def test_xml_sections_own_quoted_amendments_not_contents_or_adjacent_headers(bod
     <text>Starts in May.</text></section></title></{body}><attestation>Signed</attestation></bill>""".encode()
     text = extract_document_text(xml, "application/xml", "bill.xml")
     boundaries = xml_boundaries(xml, text)
-    g = build_source_graph("different-bill", "IH", text, xml_sections=boundaries)
     assert [row[0] for row in boundaries] == ["a", "b"]
-    assert len(g.units) == 2 and not audit_graph(g, text)
-    parts = [g.passages[u.own_passage_ids[0]].text for u in g.units]
+    parts = [text[row[1] : row[2]] for row in boundaries]
     assert "$4" in parts[0] and "II" not in parts[0]
     assert "Starts in May" in parts[1] and "Signed" not in parts[1]
     with pytest.raises(ValueError):
@@ -68,10 +65,7 @@ def test_s1071_eah_18343_real_sections_survive_split_number_and_heading():
         ("H3B4EED465B8A4B8D8A9335595DB1BFDA", "Sec. 8805"),
         ("H08AE0501C5214B949D629D2130697AF4", "Sec. 8806"),
     ]
-    graph = build_source_graph(
-        "18343", "Engrossed Amendment House", text, xml_sections=rows
-    )
-    parts = [graph.passages[u.own_passage_ids[0]].text for u in graph.units]
+    parts = [text[r[1] : r[2]] for r in rows]
     assert len(parts) == 2
     assert parts[0].startswith("8805.\nBriefing") and "Disinterment" not in parts[0]
     assert parts[1].startswith("8806.\nDisinterment")

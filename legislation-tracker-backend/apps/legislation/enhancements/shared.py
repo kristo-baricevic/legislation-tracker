@@ -3,160 +3,6 @@
 from apps.legislation.models import BillEnhancement
 
 
-def _source_first_inputs(saved, document):
-    from .source_graph import document_fingerprint
-    from .source_packet import PreflightUnavailable
-    from .xml_sections import stored_xml_sections
-
-    manifest = saved.source_manifest_json
-    if (
-        document is None
-        or manifest.get("document_id") != document.pk
-        or manifest.get("source_kind") != "pinned_passages"
-        or manifest.get("document_version_label") != document.version_label
-        or manifest.get("document_content_hash", document.reader_text_hash)
-        != document.reader_text_hash
-    ):
-        return None
-    from hashlib import sha256
-
-    from django.core.cache import cache
-
-    from .source_graph import NORMALIZATION_VERSION
-    from .xml_sections import XML_SECTION_VERSION
-
-    cache_key = None
-    aligned = None
-    if document.content_hash and document.object_storage_key:
-        identity = (
-            document.pk,
-            document.version_label,
-            document.content_hash,
-            document.reader_text_hash,
-            document.object_storage_key,
-            document.content_type,
-            NORMALIZATION_VERSION,
-            XML_SECTION_VERSION,
-        )
-        cache_key = (
-            "reader-section-identity:" + sha256(repr(identity).encode()).hexdigest()
-        )
-        aligned = cache.get(cache_key)
-    if aligned is None:
-        try:
-            sections = stored_xml_sections(document, None)
-        except PreflightUnavailable:
-            return None
-        aligned = (
-            document_fingerprint(
-                str(document.pk),
-                document.version_label,
-                document.reader_text_hash,
-                sections,
-            ),
-            sections,
-        )
-        if cache_key:
-            cache.set(cache_key, aligned, timeout=21600)
-    fingerprint, sections = aligned
-    if saved.source_fingerprint != fingerprint:
-        return None
-    return document, sections
-
-
-def _source_first_graph(inputs):
-    from .source_graph import build_source_graph
-
-    document, sections = inputs
-    text = document.extracted_text or document.raw_text or ""
-    return build_source_graph(
-        str(document.pk), document.version_label, text, xml_sections=sections
-    )
-
-
-def source_first_reuse(saved):
-    """Reuse individually verified siblings even when an old partial reader fails."""
-    from .provision_pipeline import verified_reuse_row
-    from .source_first_schema import VERSION
-
-    result = saved.result_json
-    if not isinstance(result, dict) or result.get("schema_version") != VERSION:
-        return None
-    document = saved.bill.documents.filter(
-        pk=saved.source_manifest_json.get("document_id")
-    ).first()
-    inputs = _source_first_inputs(saved, document)
-    if inputs is None:
-        return None
-    if _reader_result_valid(saved, source_first_inputs=inputs):
-        return result
-    graph = _source_first_graph(inputs)
-    if result.get("document_fingerprint") != graph.document_fingerprint:
-        return None
-    units = {unit.id: unit for unit in graph.units}
-    provisions = result.get("provisions")
-    if not isinstance(provisions, list):
-        return None
-    rows = []
-    for row in provisions:
-        if not isinstance(row, dict) or row.get("status") != "explained":
-            continue
-        try:
-            verified_reuse_row(row, units, graph)
-        except (KeyError, TypeError, ValueError):
-            continue
-        rows.append(row)
-    if rows:
-        return {
-            "schema_version": VERSION,
-            "document_fingerprint": graph.document_fingerprint,
-            "provisions": rows,
-        }
-    return None
-
-
-def _source_first_result_valid(saved, inputs):
-    from .provision_pipeline import _publication, verified_reuse_row
-    from .provision_validation import validate_combined
-    from .source_graph import audit_graph
-
-    graph = _source_first_graph(inputs)
-    if audit_graph(graph, graph.source_text):
-        return False
-    result = saved.result_json
-    units = {unit.id: unit for unit in graph.units}
-    accepted, unresolved = {}, {}
-    for row in result["provisions"]:
-        if not isinstance(row, dict):
-            return False
-        uid = row["unit_id"]
-        if row["status"] == "explained":
-            accepted[uid] = verified_reuse_row(row, units, graph)
-        elif row["status"] == "unresolved":
-            unresolved[uid] = row["unresolved_reason"]
-        else:
-            return False
-    completeness = "partial" if unresolved else "complete"
-    if saved.result_completeness != completeness or validate_combined(
-        list(accepted.values())
-    ):
-        return False
-    synopsis = result["synopsis"]
-    projected = _publication(
-        graph,
-        result["plan_fingerprint"],
-        accepted,
-        unresolved,
-        {k: synopsis[k] for k in ("text", "explanation_ids")},
-    )
-    # Publications predating per-provision digests still receive the original
-    # source, schema, and coverage checks above.
-    for rebuilt, saved_row in zip(projected["provisions"], result["provisions"], strict=False):
-        if "publication_digest" not in saved_row:
-            rebuilt.pop("publication_digest", None)
-    return projected == result
-
-
 def validation_key(saved):
     import hashlib
 
@@ -165,12 +11,10 @@ def validation_key(saved):
     # Only the 1.4 readers changed their summary validation rules.
     projection = 22 if saved.output_schema_version == "1.4" else 21
     identity = f"bill-validation:projection-{projection}:{saved.source_fingerprint}:{saved.output_schema_version}:{VALIDATOR_VERSION}:{saved.validation_digest}"
-    if saved.output_schema_version == "2.0-source-first":
-        identity += f":{saved.result_completeness}"
     return hashlib.sha256(identity.encode()).hexdigest()
 
 
-def _reader_result_valid(saved, *, source_first_inputs=None):
+def _reader_result_valid(saved):
     import copy
     from types import SimpleNamespace
 
@@ -180,14 +24,6 @@ def _reader_result_valid(saved, *, source_first_inputs=None):
 
     from .schema import validate_enhancement_output
 
-    if saved.output_schema_version == "2.0-source-first":
-        if source_first_inputs is None:
-            document = saved.bill.documents.filter(
-                pk=saved.source_manifest_json.get("document_id")
-            ).first()
-            source_first_inputs = _source_first_inputs(saved, document)
-            if source_first_inputs is None:
-                return False
     fingerprint = validation_key(saved)
     cached = BillProcessingCache.objects.filter(pk=fingerprint).first()
     if cached:
@@ -206,15 +42,12 @@ def _reader_result_valid(saved, *, source_first_inputs=None):
                 SimpleNamespace(source_snapshot=saved.source_snapshot_json),
                 review["policy_drafts"],
             )
-        if saved.output_schema_version == "2.0-source-first":
-            valid = _source_first_result_valid(saved, source_first_inputs)
-        else:
-            validate_enhancement_output(
-                result,
-                saved.source_snapshot_json,
-                expected_version=saved.output_schema_version,
-                aggregate_glossary=True,
-            )
+        validate_enhancement_output(
+            result,
+            saved.source_snapshot_json,
+            expected_version=saved.output_schema_version,
+            aggregate_glossary=True,
+        )
     except (ValidationError, KeyError, TypeError, ValueError):
         valid = False
     saved.public_preview = ""
@@ -222,13 +55,9 @@ def _reader_result_valid(saved, *, source_first_inputs=None):
         from .serializers import _expanded_result
 
         public = _expanded_result(saved, preview_only=True)
-        if public.get("schema_version") == "2.0-source-first":
-            saved.public_preview = public["synopsis"]["text"]
-        else:
-            saved.public_preview = " ".join(
-                item["text"]
-                for item in public.get("summary", public.get("overview", []))
-            )
+        saved.public_preview = " ".join(
+            item["text"] for item in public.get("summary", public.get("overview", []))
+        )
     saved.public_preview = saved.public_preview[:800]
     BillProcessingCache.objects.get_or_create(
         pk=fingerprint,
@@ -274,8 +103,6 @@ def source_compatible(enhancement, bill, *, identity=None):
     manifest = enhancement.source_manifest_json
     if not document or manifest.get("document_id") != document.pk:
         return False
-    if enhancement.output_schema_version == "2.0-source-first":
-        return _source_first_inputs(enhancement, document) is not None
     if manifest.get("document_content_hash") != document.reader_text_hash:
         return False
     if enhancement.output_schema_version == "1.4":
@@ -302,8 +129,20 @@ def source_compatible(enhancement, bill, *, identity=None):
     return enhancement.output_schema_version in {"1.1", "1.2", "1.3"}
 
 
+def published_enhancement_filter():
+    from django.db.models import Q
+
+    return Q(status=BillEnhancement.Status.SUCCEEDED, result_json__isnull=False) & (
+        ~Q(result_completeness="partial")
+        | Q(
+            published_attempt__isnull=False,
+            source_manifest_json__execution_settings__claim_contract="claims-1",
+        )
+    )
+
+
 def shared_enhancement(bill, *, include_active=True):
-    # Prefer an already validated result over another user's newer attempt.
+    # Prefer the most recent validated publication over older runs or active jobs.
     statuses = [BillEnhancement.Status.SUCCEEDED, "claim_partial"]
     if include_active:
         statuses += [BillEnhancement.Status.RUNNING, BillEnhancement.Status.PENDING]
@@ -314,10 +153,8 @@ def shared_enhancement(bill, *, include_active=True):
             .defer("result_json", "source_snapshot_json")
             .order_by("-created_at", "-id")
         )
-        if status != "claim_partial":
-            rows = rows.filter(status=status)
         if status == BillEnhancement.Status.SUCCEEDED:
-            rows = rows.exclude(result_json=None).exclude(result_completeness="partial")
+            rows = rows.filter(published_enhancement_filter())
         elif status == "claim_partial":
             rows = rows.filter(
                 published_attempt__isnull=False,
@@ -325,18 +162,15 @@ def shared_enhancement(bill, *, include_active=True):
                 source_manifest_json__execution_settings__claim_contract="claims-1",
                 result_json__isnull=False,
             )
+        else:
+            rows = rows.filter(status=status)
         for saved in rows:
-            inputs = None
-            if saved.output_schema_version == "2.0-source-first":
-                inputs = _source_first_inputs(saved, identity[0])
-                if inputs is None:
-                    continue
-            elif not source_compatible(saved, bill, identity=identity):
+            if not source_compatible(saved, bill, identity=identity):
                 continue
             if status in (
                 BillEnhancement.Status.SUCCEEDED,
                 "claim_partial",
-            ) and not _reader_result_valid(saved, source_first_inputs=inputs):
+            ) and not _reader_result_valid(saved):
                 continue
             if status == "claim_partial":
                 saved.status = (

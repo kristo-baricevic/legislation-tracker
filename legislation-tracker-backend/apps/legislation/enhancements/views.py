@@ -18,7 +18,6 @@ from .model_selection import (
     credential_target,
     planning_for,
     reasoning_effort,
-    saved_claim_mode,
     saved_owned_token_target,
 )
 from .prompts import TRUNCATED_COVERAGE_NOTICE
@@ -32,7 +31,6 @@ from .service import (
     retry_allowed,
     retry_enhancement_attempt,
     reusable_claim_inventory,
-    reusable_publication,
 )
 from .shared import shared_enhancement, source_compatible
 from .source_packet import PreflightUnavailable, build_enhancement_preflight
@@ -226,7 +224,6 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
             with planning_for(
                 pair,
                 owned_target=saved_owned_token_target(paused),
-                claim_mode=saved_claim_mode(paused.enhancement),
             ):
                 try:
                     candidate = build_enhancement_preflight(
@@ -304,10 +301,6 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                     "matching_enhancement": matching_payload,
                 }
             )
-        reused = reusable_publication(matching, credential) if matching else None
-        if reused and not rerun:
-            with planning_for(credential_target(credential)):
-                preflight = build_enhancement_preflight(bill, reuse_result=reused)
         inventory = None if rerun else reusable_claim_inventory(matching)
         if inventory is not None:
             from .claim_schedule import apply_budget, unfinished_budget
@@ -335,7 +328,7 @@ class BillEnhancementEstimateView(PrivateEnhancementMixin, APIView):
                     else "unknown"
                 ),
                 "unfinished_part_count": matching_payload["unfinished_part_count"]
-                if matching_payload and not rerun and (reused or inventory is not None)
+                if matching_payload and not rerun and inventory is not None
                 else 0,
                 "estimator": "Conservative UTF-8 byte estimate",
                 "can_enhance": True,

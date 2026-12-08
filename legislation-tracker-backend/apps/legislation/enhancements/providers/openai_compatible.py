@@ -463,49 +463,6 @@ class OpenAICompatibleEnhancementProvider:
             schema_name="citation_repair_v1",
         )
 
-    def _source_first(
-        self, *, api_key=None, request=None, timeout_seconds=None, stage="generation"
-    ):
-        instructions, transport = harness.prepare_source_first(
-            stage, request.request_envelope["source_first_payload"]
-        )
-        payload, schema = transport.payload, transport.schema
-        harness.ensure_source_first_fits(instructions, payload, schema)
-        result = self._generate(
-            api_key=api_key,
-            request=request,
-            timeout_seconds=timeout_seconds,
-            input_payload=payload,
-            instructions=instructions,
-            schema=schema,
-            schema_name=f"source_first_{stage}",
-        )
-        return harness.decode_source_first_output(transport, result)
-
-    def generate_provisions(self, *, api_key=None, request=None, timeout_seconds=None):
-        return self._source_first(
-            api_key=api_key,
-            request=request,
-            timeout_seconds=timeout_seconds,
-            stage="generation",
-        )
-
-    def repair_provisions(self, *, api_key=None, request=None, timeout_seconds=None):
-        return self._source_first(
-            api_key=api_key,
-            request=request,
-            timeout_seconds=timeout_seconds,
-            stage="repair",
-        )
-
-    def generate_synopsis(self, *, api_key=None, request=None, timeout_seconds=None):
-        return self._source_first(
-            api_key=api_key,
-            request=request,
-            timeout_seconds=timeout_seconds,
-            stage="synopsis",
-        )
-
     def _generation_arguments(
         self, *, request, input_payload, instructions, schema, schema_name
     ):

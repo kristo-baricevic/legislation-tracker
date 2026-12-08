@@ -331,7 +331,7 @@ def test_reader_step_persists_success_and_never_blindly_replays_a_dispatch(
             second = wrapper.enhance_bill(api_key="test", request=p, timeout_seconds=1)
             assert second.output == first.output and second.usage.total_tokens == 0
             assert second.resolved_model == first.resolved_model
-            from apps.legislation.enhancements.source_first_worker import step_usage
+            from apps.legislation.enhancements.reader_steps import step_usage
 
             assert step_usage(a.pk).total_tokens == (
                 0 if crash == "legacy_cache" else 15
@@ -443,7 +443,7 @@ def test_completed_source_call_reused_across_attempts_and_shifted_document_offse
 def test_usage_query_does_not_load_saved_responses(
     source_bill, enhancement_owner, enhancement_settings, django_assert_num_queries
 ):
-    from apps.legislation.enhancements.source_first_worker import step_usage
+    from apps.legislation.enhancements.reader_steps import step_usage
     from apps.legislation.models import BillEnhancementStep
 
     with enhancement_settings:

@@ -182,7 +182,6 @@ LLM_READER_MODEL_CAPACITIES = env.json("LLM_READER_MODEL_CAPACITIES", default={}
 # Zero derives a finite, confirmable budget from the complete source inventory.
 # A positive value remains an explicit operator spending ceiling.
 LLM_READER_MAX_CALLS = env.int("LLM_READER_MAX_CALLS", default=0)
-LLM_CLAIM_READER_ENABLED = env.bool("LLM_CLAIM_READER_ENABLED", default=True)
 LLM_READER_CALLS_PER_DELIVERY = env.int("LLM_READER_CALLS_PER_DELIVERY", default=8)
 LLM_ENHANCEMENT_PROVIDER_TIMEOUT_SECONDS = env.int(
     "LLM_ENHANCEMENT_PROVIDER_TIMEOUT_SECONDS",
@@ -392,4 +391,3 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Custom user (must be before first migration that touches auth)
 AUTH_USER_MODEL = "accounts.User"
-LLM_SOURCE_FIRST_ENABLED = env.bool("LLM_SOURCE_FIRST_ENABLED", default=False)

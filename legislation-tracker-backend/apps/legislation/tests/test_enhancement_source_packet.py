@@ -79,11 +79,13 @@ def test_complete_request_prefers_full_text_over_fragments_when_it_fits():
     first = build_enhancement_preflight(bill)
     second = build_enhancement_preflight(Bill.objects.get(pk=bill.pk))
 
+    assert first.output_schema_version == "1.4"
+    assert first.source_manifest["execution_settings"]["claim_contract"] == "claims-1"
     assert first.source_snapshot[0]["kind"] == "document_chunk"
     assert (
         first.source_snapshot[0]["quoted_text"] == bill.documents.get().extracted_text
     )
-    assert first.estimated_input_tokens == len(first.request_bytes)
+    assert first.estimated_input_tokens == first.source_manifest["budget"]["maximum_input"]
     assert first.request_fingerprint == hashlib.sha256(first.request_bytes).hexdigest()
     assert first.request_bytes == second.request_bytes
     assert first.source_fingerprint == second.source_fingerprint
@@ -116,18 +118,20 @@ def test_document_text_is_used_when_contract_has_no_usable_evidence():
 
     preflight = build_enhancement_preflight(bill)
 
-    assert preflight.source_snapshot == [
-        {
-            "source_ref": "src_0001",
-            "kind": "document_chunk",
-            "field_path": None,
-            "section_label": "Introduced",
-            "quoted_text": text,
-            "start_char": 0,
-            "end_char": len(text),
-            "text_sha256": hashlib.sha256(text.encode()).hexdigest(),
-        }
-    ]
+    assert preflight.output_schema_version == "1.4"
+    first = preflight.source_snapshot[0]
+    assert {k: first[k] for k in ("source_ref", "kind", "field_path", "section_label", "quoted_text", "start_char", "end_char", "text_sha256")} == {
+        "source_ref": "src_0001",
+        "kind": "document_chunk",
+        "field_path": None,
+        "section_label": "Introduced",
+        "quoted_text": text,
+        "start_char": 0,
+        "end_char": len(text),
+        "text_sha256": hashlib.sha256(text.encode()).hexdigest(),
+    }
+    scans = [s for s in preflight.source_snapshot if s.get("discovery_source")]
+    assert "".join(s["quoted_text"] for s in scans) == text
 
 
 @pytest.mark.django_db
@@ -174,7 +178,7 @@ def test_current_active_document_replaces_older_contract_evidence():
 
     preflight = build_enhancement_preflight(bill)
 
-    assert preflight.source_manifest["source_kind"] == "document_chunk"
+    assert preflight.source_manifest["source_kind"] == "reader_targets"
     assert preflight.source_manifest["document_id"] == current_document.id
     assert preflight.source_snapshot[0]["section_label"] == "Engrossed"
     assert preflight.source_snapshot[0]["quoted_text"] == current_text
@@ -235,12 +239,14 @@ def test_source_selection_shrinks_until_the_complete_request_fits():
         LLM_ENHANCEMENT_MAX_REQUEST_BYTES=byte_limit,
         LLM_ENHANCEMENT_MAX_ESTIMATED_INPUT_TOKENS=byte_limit,
     ):
-        preflight = build_enhancement_preflight(bill)
+        sources, envelope, request_bytes = source_packet.select_document_sources(
+            bill, document.extracted_text, document.version_label
+        )
 
-    assert len(preflight.request_bytes) <= byte_limit
-    assert preflight.estimated_input_tokens <= byte_limit
-    assert preflight.truncated is True
-    assert len(preflight.source_snapshot) < 10
+    assert len(request_bytes) <= byte_limit
+    assert source_packet.estimate_input_tokens(request_bytes) <= byte_limit
+    assert envelope["source_packet"]["truncated"] is True
+    assert len(sources) < 10
 
 
 @pytest.mark.django_db
@@ -316,7 +322,7 @@ def test_stale_contract_evidence_is_rejected_and_document_offsets_remain_exact()
 
     preflight = build_enhancement_preflight(bill)
 
-    assert preflight.source_manifest["source_kind"] == "document_chunk"
+    assert preflight.source_manifest["source_kind"] == "reader_targets"
     first = preflight.source_snapshot[0]
     assert first["start_char"] == 3
     assert (

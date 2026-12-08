@@ -14,7 +14,6 @@ from .dispatch import request_enhancement_dispatch
 from .model_selection import (
     credential_target,
     planning_for,
-    saved_claim_mode,
     saved_owned_token_target,
     selectable,
 )
@@ -147,26 +146,6 @@ def unfinished_part_count(saved) -> int:
 
         explanations = {fingerprint(claim) for claims in pending.values() for claim in claims}
         return len(gaps) + len(explanations) + int(summary)
-    if saved.output_schema_version == "2.0-source-first":
-        rows = result.get("provisions")
-        if not isinstance(rows, list):
-            return 0
-        return len({
-            row["unit_id"]
-            for row in rows
-            if isinstance(row, dict)
-            and row.get("status") == "unresolved"
-            and isinstance(row.get("unit_id"), str)
-            and row["unit_id"]
-            and isinstance(row.get("unresolved_reason"), str)
-            and row.get("unresolved_reason")
-            not in {
-                "source_context_unresolved",
-                "unexplained_source",
-                "input_limit",
-                "output_limit",
-            }
-        })
     return 0
 
 
@@ -213,21 +192,6 @@ def retry_allowed(attempt: BillEnhancementAttempt | None) -> bool:
             and credential.validated_at > attempt.completed_at
         )
     return attempt.failure_category in USER_RETRYABLE_FAILURES
-
-
-def reusable_publication(enhancement, credential):
-    from .shared import source_first_reuse
-
-    published = enhancement.published_attempt
-    if (
-        enhancement.output_schema_version == "2.0-source-first"
-        and enhancement.result_completeness == "partial"
-        and published
-        and published.credential_id == credential.pk
-        and published.credential_revision == credential.revision
-    ):
-        return source_first_reuse(enhancement)
-    return None
 
 
 def execution_config(provider, model, credential):
@@ -300,7 +264,6 @@ def _build_locked_preflight(
     credential,
     *,
     owned_target=None,
-    claim_mode=None,
     reuse_publication=True,
 ):
     bill = Bill.objects.select_for_update().get(pk=bill_id)
@@ -308,7 +271,6 @@ def _build_locked_preflight(
         with planning_for(
             credential_target(credential),
             owned_target=owned_target,
-            claim_mode=claim_mode,
         ):
             return bill, build_enhancement_preflight(
                 bill, reuse_publication=reuse_publication
@@ -511,13 +473,11 @@ def retry_enhancement_attempt(
         if reader_reconciliation_required(latest):
             raise EnhancementServiceError("reconciliation_required")
         paused = latest and latest.status == "paused"
-        claim_mode = saved_claim_mode(enhancement) if paused else None
         owned_target = saved_owned_token_target(latest) if paused else None
         _, preflight = _build_locked_preflight(
             locked_bill.pk,
             credential,
             owned_target=owned_target,
-            claim_mode=claim_mode,
             reuse_publication=not enhancement.rerun_after,
         )
         base_fingerprint = preflight.request_fingerprint
@@ -528,16 +488,6 @@ def retry_enhancement_attempt(
             != (preflight.provider, preflight.requested_model)
         ):
             raise EnhancementServiceError("preflight_changed")
-        reused_result = reusable_publication(enhancement, credential)
-        if reused_result:
-            with planning_for(
-                credential_target(credential),
-                owned_target=owned_target,
-                claim_mode=claim_mode,
-            ):
-                preflight = build_enhancement_preflight(
-                    locked_bill, reuse_result=reused_result
-                )
         inventory = reusable_claim_inventory(enhancement)
         if inventory is not None:
             from .claim_schedule import apply_budget, unfinished_budget
@@ -557,7 +507,6 @@ def retry_enhancement_attempt(
         with planning_for(
             credential_target(credential),
             owned_target=owned_target,
-            claim_mode=claim_mode,
         ):
             attempt = _create_attempt(
                 enhancement=enhancement,
@@ -565,7 +514,6 @@ def retry_enhancement_attempt(
                 estimated_input_tokens=preflight.estimated_input_tokens,
                 sequence=latest.sequence + 1,
                 approved_request_fingerprint=preflight.request_fingerprint,
-                reused_result=reused_result,
             )
             if inventory is not None:
                 attempt.execution_config = {
