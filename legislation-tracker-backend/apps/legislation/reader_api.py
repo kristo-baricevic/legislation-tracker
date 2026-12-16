@@ -158,7 +158,9 @@ def _public_timeline(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def _public_definition(item: dict[str, Any]) -> dict[str, Any]:
-    return {
+    from .extraction.glossary import clean_definition_display, clean_definition_text
+
+    result = {
         key: item.get(key)
         for key in (
             "id",
@@ -172,6 +174,11 @@ def _public_definition(item: dict[str, Any]) -> dict[str, Any]:
             "definition_type",
         )
     }
+    if isinstance(result.get("display_text"), str):
+        result["display_text"] = clean_definition_display(result["display_text"])
+    if isinstance(result.get("definition"), str):
+        result["definition"] = clean_definition_text(result["definition"])
+    return result
 
 
 def reader_items_page(
