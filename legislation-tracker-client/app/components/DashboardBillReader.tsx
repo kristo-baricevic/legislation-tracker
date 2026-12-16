@@ -75,7 +75,7 @@ export default function DashboardBillReader({ bill, children, inModal = false }:
     enhancement_id: reader.id, enhancement_status: "succeeded" } : bill;
   const enhanced = !!reader || (!saved && status === "succeeded");
   const Action = inModal ? ModalButton : ActionButton;
-  return <>{children(summary ? <p className="my-2 line-clamp-4 text-sm leading-relaxed">{plainBillText(summary)}</p> : null, bill.jurisdiction === "federal" && <>
+  return <>{children(summary ? <p className="my-2 line-clamp-6 text-sm leading-relaxed">{plainBillText(summary)}</p> : null, bill.jurisdiction === "federal" && <>
     <Action type="button" className={inModal ? "min-w-[6.5rem]" : "min-w-[6.5rem] rounded-md border border-slate-400 px-3 py-1.5 text-sm disabled:opacity-65"} style={enhanced ? { backgroundColor: "#735099", borderColor: "#735099", color: "#ffffff", opacity: 1 } : undefined} aria-busy={busy} disabled={enhanced || status === "pending" || status === "running"} onClick={() => void act(false)}>
       {enhanced ? "Enhanced" : status === "pending" ? "Queued" : status === "running" ? "Enhancing" : busy ? "Preparing…" : status === "paused" ? "Continue" : "Enhance"}
     </Action>

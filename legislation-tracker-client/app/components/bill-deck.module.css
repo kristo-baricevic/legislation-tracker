@@ -88,7 +88,7 @@
 .cardTopics { color: var(--muted); font-size: .82rem; margin: 0; }
 /* Keep the sponsor attached to the timeline; spare space belongs above it. */
 .sponsor { display: flex; align-items: center; font-size: .9rem; margin: auto 0 0; }
-.actionText { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.actionText { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .cardFooter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; font-size: .75rem; color: var(--muted); padding-top: .9rem; border-top: 1px solid var(--line); }
 .cardFooter > span { white-space: nowrap; }
 .cardFooter time { color: var(--ink); }
