@@ -147,10 +147,15 @@ describe("BillDetailPage", () => {
     expect(links.closest("header")).toContainElement(screen.getByRole("heading", { name: "HR 10 · Congress 119" }));
     await userEvent.click(await screen.findByRole("tab", { name: "Versions" }));
     const versions = screen.getByRole("tabpanel", { name: "Versions" });
+    const compareHeading = within(versions).getByRole("heading", { name: "Compare versions" });
     const historyHeading = within(versions).getByRole("heading", { name: "Bill history" });
     const versionsHeading = within(versions).getByRole("heading", { name: "Bill versions" });
+    expect(compareHeading).toBeVisible();
     expect(historyHeading).toBeVisible();
     expect(versionsHeading).toBeVisible();
+    expect(
+      Boolean(compareHeading.compareDocumentPosition(historyHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
     expect(
       Boolean(historyHeading.compareDocumentPosition(versionsHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);

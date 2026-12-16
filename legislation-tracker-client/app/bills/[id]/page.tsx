@@ -416,6 +416,11 @@ function BillDetailInner({ routeId }: { routeId: string }) {
 
           </ReaderTabPanel>
           <ReaderTabPanel tab="versions">
+          <BillChangeExperience
+            billId={bill.id}
+            contracts={comparisonContracts ?? []}
+            documents={bill.documents}
+          />
           <BillHistory key={bill.id} billId={bill.id} />
           {bill.documents && bill.documents.length > 0 && (
             <div className="mb-6">
@@ -464,11 +469,6 @@ function BillDetailInner({ routeId }: { routeId: string }) {
               </ul>
             </div>
           )}
-          <BillChangeExperience
-            billId={bill.id}
-            contracts={comparisonContracts ?? []}
-            documents={bill.documents}
-          />
           </ReaderTabPanel>
           <ReaderTabPanel tab="similar">
             <SimilarBills key={`similar-${bill.id}`} billId={bill.id} />
