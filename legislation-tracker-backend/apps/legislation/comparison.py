@@ -461,10 +461,22 @@ _QUOTED_BLOCK_MARKER_RE = re.compile(
     r"(?m)^[ \t]*\[\[QUOTED_BLOCK_(?:START|END)\]\][ \t]*\n?|"
     r"\[\[QUOTED_BLOCK_(?:START|END)\]\]"
 )
+_GPO_BOILERPLATE_RE = re.compile(
+    r"(?m)^[ \t]*\[\d+(?:st|nd|rd|th)\s+Congress\s+Public\s+Law\s+\d+\][ \t]*\n?|"
+    r"^[ \t]*\[From the U\.S\. Government Publishing Office\][ \t]*\n?|"
+    r"^[ \t]*\[\[Page\s+[^\]]+\]\][ \t]*\n?|"
+    r"\[\[Page\s+[^\]]+\]\]|"
+    r"[ \t]*<<NOTE:[^>]+>>"
+)
+
+
+def _strip_gpo_boilerplate(value: str) -> str:
+    return _GPO_BOILERPLATE_RE.sub("", value)
 
 
 def _clean_comparison_text(value: str) -> str:
     cleaned = value.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = _strip_gpo_boilerplate(cleaned)
     cleaned = _QUOTED_BLOCK_TRAIL_DOT_RE.sub("", cleaned)
     cleaned = _QUOTED_BLOCK_MARKER_RE.sub("", cleaned)
     lines = [line.rstrip() for line in cleaned.splitlines()]
@@ -481,7 +493,9 @@ def _comparison_section_label(label: str) -> str:
 
 
 def _section_map(document):
-    complete_source = document.extracted_text or document.raw_text or ""
+    complete_source = _strip_gpo_boilerplate(
+        (document.extracted_text or document.raw_text or "").replace("\r\n", "\n").replace("\r", "\n")
+    )
     source_truncated = len(complete_source) > 50_000
     source = complete_source[:50_000]
     if not source:

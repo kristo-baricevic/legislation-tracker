@@ -278,3 +278,35 @@ def test_document_comparison_aligns_renumbered_sections_as_modified():
         before=before, after=after, section_key="Title I/SEC. 10101#1"
     )
     assert any(op["operation"] == "replace" for op in passage.operations)
+
+
+@pytest.mark.django_db
+def test_document_comparison_strips_gpo_public_law_boilerplate():
+    bill = Bill.objects.create(
+        jurisdiction="federal",
+        session=119,
+        bill_number="HR 916",
+        title="Public law bill",
+        status="Enacted",
+    )
+    before = BillDocument.objects.create(
+        bill=bill,
+        version_label="Enrolled Bill",
+        extracted_text="SEC. 1. Short title\nThis Act may be cited as the Clean Act.",
+    )
+    after = BillDocument.objects.create(
+        bill=bill,
+        version_label="Public Law",
+        extracted_text=(
+            "[119th Congress Public Law 21]\n"
+            "[From the U.S. Government Publishing Office]\n"
+            "[[Page 71]]\n"
+            "[[Page 139 STAT. 72]]\n"
+            "SEC. 1. Short title <<NOTE: July 4, 2025 - [H.R. 1]>>\n"
+            "This Act may be cited as the Clean Act."
+        ),
+    )
+
+    diff = compare_document_sections(before=before, after=after)
+
+    assert diff.sections == ()
