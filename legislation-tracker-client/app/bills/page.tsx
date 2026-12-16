@@ -889,9 +889,11 @@ function BillsCatalog() {
           {!loading && error ? <span role="alert">{error}</span> : null}
         </div>
 
-        <LoadingSpinner centered active={openingSavedSearch || (loading && (!page || shownFilters !== resultFilters))} label="Loading bills…" />
-
-        {!openingSavedSearch && !(loading && shownFilters !== resultFilters) && page && (
+        {openingSavedSearch || (loading && (!page || shownFilters !== resultFilters)) ? (
+          <div className="flex min-h-48 items-center justify-center">
+            <LoadingSpinner active label="Loading bills…" />
+          </div>
+        ) : page ? (
           <>
             {firstShownPage > 1 && <ActionButton type="button" disabled={loading}
               onClick={() => setPageNum(firstShownPage - 1)}
@@ -917,7 +919,7 @@ function BillsCatalog() {
               {!loading && error && <button type="button" onClick={() => setRetryResults(value => value + 1)} className="rounded border border-control px-3 py-1 text-ink">Retry loading bills</button>}
             </div>
           </>
-        )}
+        ) : null}
       </div>
     </div>
   );
