@@ -38,7 +38,7 @@ export default function BillCard({ bill, onOpen, onOpenLink, titleAction, contex
       {titleAction ? <div className={styles.titleRow}>{title}{titleAction}</div> : title}
       {summary}
       {bill.highlights?.[0] && <p className={styles.cardTopics}>{bill.highlights[0].segments.map((segment, index) => segment.matched ? <mark key={index}>{segment.text}</mark> : <span key={index}>{segment.text}</span>)}</p>}
-      {context ?? <div className={styles.sponsor}>{bill.sponsor_id ? <RepresentativeAvatarBadge id={bill.sponsor_id} name={bill.sponsor_name || "Sponsor"} congress={bill.session} party={bill.sponsor_party} representative={bill.sponsor_bioguide_id ? { bioguide_id: bill.sponsor_bioguide_id } : undefined} notes={["Introduced this bill", ...(sponsorState ? [`State: ${sponsorState}`] : [])]} /> : <span>Sponsor not recorded</span>}</div>}
+      {context ?? <div className={styles.sponsor}>{bill.sponsor_id ? <RepresentativeAvatarBadge id={bill.sponsor_id} name={bill.sponsor_name || "Sponsor"} congress={bill.session} party={bill.sponsor_party} representative={bill.sponsor_bioguide_id || bill.sponsor_image_url ? { bioguide_id: bill.sponsor_bioguide_id ?? "", image_url: bill.sponsor_image_url } : undefined} notes={["Introduced this bill", ...(sponsorState ? [`State: ${sponsorState}`] : [])]} /> : <span>Sponsor not recorded</span>}</div>}
       {stage ? <StageTrack stage={stage} color={color} /> : <p className={styles.actionText}>{readable(bill.status || "Status unavailable")}</p>}
       <div className={styles.cardFooter}><span>Last action<br /><time>{dateLabel(bill.last_action_at)}</time></span>{footer}</div>
       {feedback}

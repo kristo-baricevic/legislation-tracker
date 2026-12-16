@@ -58,9 +58,28 @@ PARAPHRASES = {
 }
 
 
+def clean_definition_text(value: str) -> str:
+    cleaned = re.sub(r"^[\s,;:\u2014\u2013\-.]+", "", value or "")
+    cleaned = re.sub(r"\s*\u2014\s+", ": ", cleaned)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
+def clean_definition_display(display_text: str) -> str:
+    if not display_text:
+        return display_text
+    cleaned = re.sub(
+        r"^(Legal definition|Includes|Excludes):\s*[,;:\u2014\u2013\-.]+\s*",
+        r"\1: ",
+        display_text,
+    )
+    cleaned = re.sub(r"\s*\u2014\s+", ": ", cleaned)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
 def explain_definition(term, definition, definition_type):
+    cleaned = clean_definition_text(definition)
     if definition_type != "means":
-        return f"{'Includes' if definition_type == 'includes' else 'Excludes'}: {definition.rstrip('.')}."
+        return f"{'Includes' if definition_type == 'includes' else 'Excludes'}: {cleaned.rstrip('.')}."
     if re.search(r"\bmeaning (?:given|assigned|provided)\b", definition, re.I):
         return f"Unresolved legal reference. This bill defines “{term}” by reference to another law; its meaning has not been verified here. Open the legal definition for the citation."
     return PARAPHRASES.get(
@@ -68,5 +87,5 @@ def explain_definition(term, definition, definition_type):
             normalized(term.removeprefix("``").removesuffix("''")),
             normalized(definition),
         ),
-        f"Legal definition: {definition.rstrip('.')}.",
+        f"Legal definition: {cleaned.rstrip('.')}.",
     )

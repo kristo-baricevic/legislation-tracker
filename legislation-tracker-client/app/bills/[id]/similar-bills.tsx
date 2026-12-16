@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import BillCard from "@/app/components/BillCard";
 import DashboardBillReader from "@/app/components/DashboardBillReader";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
@@ -11,7 +12,25 @@ import { useReaderPanelVisible } from "./reader-tabs";
 const PAGE_SIZE = 6;
 const MAX_RELATED_LIMIT = 50;
 
-export default function SimilarBills({ billId }: { billId: number }) {
+export default function SimilarBills({
+  billId,
+  hasAccount = false,
+  trackingReady = false,
+  trackingError = null,
+  trackedBillIds = [],
+  pendingBillIds,
+  onToggleFollow,
+  onRetryTracking,
+}: {
+  billId: number;
+  hasAccount?: boolean;
+  trackingReady?: boolean;
+  trackingError?: string | null;
+  trackedBillIds?: number[];
+  pendingBillIds?: ReadonlySet<number>;
+  onToggleFollow?: (targetBillId: number) => void;
+  onRetryTracking?: () => void;
+}) {
   const panelVisible = useReaderPanelVisible();
   const [items, setItems] = useState<RelatedBillItem[] | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -96,6 +115,12 @@ export default function SimilarBills({ billId }: { billId: number }) {
 
       <LoadingSpinner active={loading && items === null} label="Loading similar bills…" />
 
+      {trackingError && (
+        <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
+          {trackingError}
+        </p>
+      )}
+
       {!loading && error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700 dark:text-red-300">
           <span>{error}</span>
@@ -130,7 +155,33 @@ export default function SimilarBills({ billId }: { billId: number }) {
                     summary={summary}
                     feedback={feedback}
                     footer={
-                      enhance ? <div className="bill-card-actions">{enhance}</div> : undefined
+                      <div className="bill-card-actions">
+                        {hasAccount ? (
+                          trackingReady ? (
+                            <button
+                              type="button"
+                              aria-disabled={pendingBillIds?.has(currentBill.id) ?? false}
+                              aria-pressed={trackedBillIds.includes(currentBill.id)}
+                              onClick={() => onToggleFollow?.(currentBill.id)}
+                            >
+                              {trackedBillIds.includes(currentBill.id) ? "Unfollow" : "Follow"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!trackingError}
+                              aria-busy={!trackingError}
+                              aria-label={trackingError ? "Retry follow status" : "Loading follow status"}
+                              onClick={() => onRetryTracking?.()}
+                            >
+                              {trackingError ? "Retry" : "Follow"}
+                            </button>
+                          )
+                        ) : (
+                          <Link href="/login">Log in to follow</Link>
+                        )}
+                        {enhance}
+                      </div>
                     }
                   />
                 )}

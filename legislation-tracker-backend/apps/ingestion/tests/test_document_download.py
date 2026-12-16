@@ -312,6 +312,28 @@ def test_extract_congress_xml_does_not_truncate_late_sections():
     assert text.endswith("The Secretary shall publish the final report.")
 
 
+def test_extract_congress_xml_supports_engrossed_amendment_doc():
+    payload = (
+        b"<amendment-doc>"
+        b"<metadata><dc:title xmlns:dc='http://purl.org/dc/elements/1.1/'>101 HR 1 EAS</dc:title></metadata>"
+        b"<engrossed-amendment-body>"
+        b"<amendment><amendment-instruction><text>Strike all.</text></amendment-instruction>"
+        b"<amendment-block>"
+        b"<title><enum>I</enum><header>Agriculture</header>"
+        b"<section><enum>10101.</enum><header>Thrifty food plan</header>"
+        b"<text>Section 3(u) is amended.</text></section></title>"
+        b"</amendment-block></amendment>"
+        b"</engrossed-amendment-body></amendment-doc>"
+    )
+
+    text = document_download.extract_text_from_xml_or_html(payload, "application/xml")
+
+    assert "101 HR 1 EAS" not in text
+    assert "TITLE I Agriculture" in text
+    assert "SEC. 10101. Thrifty food plan" in text
+    assert "Section 3(u) is amended." in text
+
+
 def _missing_bucket_error():
     return ClientError(
         {

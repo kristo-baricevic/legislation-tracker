@@ -65,6 +65,14 @@ def test_glossary_rules_do_not_reuse_explanation_when_legal_meaning_changes():
     assert explain_definition("eligible entity", text, "excludes").startswith(
         "Excludes:"
     )
+    assert (
+        explain_definition("monetary sanctions", ", with respect to any action, any monies.", "means")
+        == "Legal definition: with respect to any action, any monies."
+    )
+    assert (
+        explain_definition("successful enforcement", ", with respect to any action, any settlement.", "includes")
+        == "Includes: with respect to any action, any settlement."
+    )
 
 
 def test_glossary_gold_facts_catch_lost_qualifiers_and_wrong_term_attribution():

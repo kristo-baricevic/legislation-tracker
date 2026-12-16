@@ -1009,3 +1009,45 @@ def test_bill_topic_filter_matches_only_primary_topic():
     )
     assert combined.status_code == 200
     assert [bill["id"] for bill in combined.json()["results"]] == [primary_health.id]
+
+
+@pytest.mark.django_db
+def test_bill_enhanced_filter_distinguishes_enhanced_and_unenhanced_bills():
+    from apps.legislation.models import BillEnhancement
+
+    enhanced_bill = Bill.objects.create(
+        jurisdiction="federal",
+        session=119,
+        bill_number="HR 401",
+        title="Enhanced Act",
+        status="introduced",
+    )
+    unenhanced_bill = Bill.objects.create(
+        jurisdiction="federal",
+        session=119,
+        bill_number="HR 402",
+        title="Unenhanced Act",
+        status="introduced",
+    )
+    BillEnhancement.objects.create(
+        bill=enhanced_bill,
+        status=BillEnhancement.Status.SUCCEEDED,
+        provider="openai",
+        requested_model="test-model",
+        prompt_version="reader-8",
+        output_schema_version="1.4",
+        source_packet_version="reader-8",
+        source_fingerprint="src-1",
+        request_fingerprint="req-1",
+    )
+
+    all_res = APIClient().get("/api/bills/")
+    assert {b["id"] for b in all_res.json()["results"]} >= {enhanced_bill.id, unenhanced_bill.id}
+
+    enh_res = APIClient().get("/api/bills/?enhanced=enhanced")
+    assert enh_res.status_code == 200
+    assert [b["id"] for b in enh_res.json()["results"]] == [enhanced_bill.id]
+
+    unenh_res = APIClient().get("/api/bills/?enhanced=unenhanced")
+    assert unenh_res.status_code == 200
+    assert [b["id"] for b in unenh_res.json()["results"]] == [unenhanced_bill.id]

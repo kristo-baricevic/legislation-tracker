@@ -361,6 +361,7 @@ def build_ranking(profile, filters=None):
             "sponsor_id": row.sponsor_id,
             "sponsor_name": row.sponsor.name if row.sponsor else None,
             "sponsor_bioguide_id": row.sponsor.bioguide_id if row.sponsor else None,
+            "sponsor_image_url": row.sponsor.image_url if row.sponsor else None,
             "sponsor_party": row.sponsor.party if row.sponsor else None,
             "introduced_at": (
                 row.introduced_at.isoformat() if row.introduced_at else None

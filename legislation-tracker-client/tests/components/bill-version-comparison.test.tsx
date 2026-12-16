@@ -86,14 +86,15 @@ it("highlights inline word edits, separates appended clauses, and toggles side-b
   );
 });
 
-it("retries failed passage requests and discloses incomplete comparisons", async () => {
+it("retries failed passage requests without showing verbose truncation banners", async () => {
   vi.mocked(compareBillDocuments).mockResolvedValue({ ...result(), truncated: true });
   vi.mocked(compareBillDocumentPassages).mockRejectedValueOnce(new Error("unavailable"));
   const user = show();
   await user.click(screen.getByRole("button", { name: "Compare versions" }));
   await user.click(await screen.findByRole("button", { name: "Retry comparison" }));
   expect(await screen.findByText("New passage SEC. 1#1")).toBeVisible();
-  expect(screen.getByRole("note")).toHaveTextContent("This comparison is incomplete");
+  expect(screen.queryByText(/This comparison is incomplete/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Only part of this section/)).not.toBeInTheDocument();
 });
 
 it("does not display a stale request after changing versions or closing", async () => {

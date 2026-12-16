@@ -421,6 +421,15 @@ def _render_congress_xml_element(
         observe(element, start, lines.length)
 
 
+def _render_body_children(body: ElementTree.Element, lines: _BoundedTextLines) -> None:
+    for child in body:
+        child_tag = _xml_tag(child)
+        if child_tag in _XML_STRUCTURAL_TAGS:
+            _render_congress_xml_element(child, lines)
+        elif child_tag in {"amendment", "amendment-block", "legis-body"}:
+            _render_body_children(child, lines)
+
+
 def _extract_congress_xml(text: str, max_text_chars: int) -> str | None:
     try:
         root = ElementTree.fromstring(text)
@@ -431,11 +440,18 @@ def _extract_congress_xml(text: str, max_text_chars: int) -> str | None:
         None,
     )
     if legislative_body is None:
+        legislative_body = next(
+            (
+                element
+                for element in root.iter()
+                if _xml_tag(element) in {"engrossed-amendment-body", "amendment-body"}
+            ),
+            None,
+        )
+    if legislative_body is None:
         return None
     lines = _BoundedTextLines(max_text_chars)
-    for child in legislative_body:
-        if _xml_tag(child) in _XML_STRUCTURAL_TAGS:
-            _render_congress_xml_element(child, lines)
+    _render_body_children(legislative_body, lines)
     return lines.render().strip()
 
 

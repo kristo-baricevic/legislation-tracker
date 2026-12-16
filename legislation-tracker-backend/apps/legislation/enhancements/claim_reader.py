@@ -117,9 +117,18 @@ def consolidate(claims, evidence, send, *, duplicate_of=None):
     return [c for i, c in enumerate(claims) if i not in dropped]
 
 
+_QUOTED_MARKER_ONLY_RE = re.compile(
+    r"^[\s.,;:\-\u2014\"'“”]*(?:\[\[QUOTED_BLOCK_(?:START|END)\]\][\s.,;:\-\u2014\"'“”]*)+$"
+)
+
+
 def standalone_marker(text):
-    # Only a bare numbering token is unambiguously structural without context.
-    return bool(re.fullmatch(r"\s*(?:\([A-Za-z0-9]+\)\s*)+", text))
+    # Bare numbering tokens and internal quoted-block markers are unambiguously
+    # structural without context.
+    return bool(
+        re.fullmatch(r"\s*(?:\([A-Za-z0-9]+\)\s*)+", text)
+        or _QUOTED_MARKER_ONLY_RE.fullmatch(text)
+    )
 
 
 def assess_batch(evidence, owned, send, *, unresolved_money=None, retained=()):
