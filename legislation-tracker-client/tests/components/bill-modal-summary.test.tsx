@@ -140,3 +140,19 @@ it("formats sponsor names with generational suffixes cleanly beside the avatar",
   show({ ...detail, sponsor: 42, sponsor_name: "Casey, Robert P., Jr. (PA-senate)", sponsor_bioguide_id: "C001070" });
   expect(await screen.findByText("Robert P. Casey, Jr.")).toBeVisible();
 });
+
+it("does not request v2.1 reader-items for legacy 2.0-legal-nlp contracts", async () => {
+  show({
+    ...detail,
+    latest_contract: {
+      ...detail.latest_contract,
+      schema_version: "2.0-legal-nlp",
+      orientation: null,
+      reader_stats: null,
+      coverage_note: null,
+      plain_summary: "Legacy summary.",
+    },
+  });
+  await screen.findByRole("heading", { name: "Summary" });
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("reader-items"))).toBe(false);
+});

@@ -99,6 +99,14 @@ function BillsCatalog() {
     const topicId = parseTopicIdFromSearchParam(rawTopicIdFromUrl);
     return topicId ? String(topicId) : "";
   });
+  const [secondaryTopicIdFilter, setSecondaryTopicIdFilter] = useState<string>(() => {
+    const topicId = parseTopicIdFromSearchParam(searchParams.get("secondary_topic_id"));
+    return topicId ? String(topicId) : "";
+  });
+  const [tertiaryTopicIdFilter, setTertiaryTopicIdFilter] = useState<string>(() => {
+    const topicId = parseTopicIdFromSearchParam(searchParams.get("tertiary_topic_id"));
+    return topicId ? String(topicId) : "";
+  });
   const [topicFuzzyFilter, setTopicFuzzyFilter] = useState(
     () => searchParams.get("topic") ?? "",
   );
@@ -177,6 +185,8 @@ function BillsCatalog() {
     const params = new URLSearchParams(searchParamsKey);
     const nextQuery = params.get("q") ?? "";
     const nextTopicId = parseTopicIdFromSearchParam(params.get("topic_id"));
+    const nextSecondaryTopicId = parseTopicIdFromSearchParam(params.get("secondary_topic_id"));
+    const nextTertiaryTopicId = parseTopicIdFromSearchParam(params.get("tertiary_topic_id"));
     setPageNum(parsePositiveIntegerFilter(params.get("page") ?? "") ?? 1);
     setIdFilter(params.get("id") ?? "");
     setBillNumberFilter(params.get("bill_number") ?? "");
@@ -189,6 +199,8 @@ function BillsCatalog() {
     setTrackingFilter(params.get("tracking") ?? "");
     setSponsorFilter(params.get("sponsor") ?? "");
     setTopicIdFilter(nextTopicId ? String(nextTopicId) : "");
+    setSecondaryTopicIdFilter(nextSecondaryTopicId ? String(nextSecondaryTopicId) : "");
+    setTertiaryTopicIdFilter(nextTertiaryTopicId ? String(nextTertiaryTopicId) : "");
     setTopicFuzzyFilter(params.get("topic") ?? "");
     if (nextQuery !== queryInputRef.current) {
       queryInputRef.current = nextQuery;
@@ -277,7 +289,7 @@ function BillsCatalog() {
     };
   }, [pendingSavedAck]);
 
-  const resultFilters = JSON.stringify([idFilter, billNumberFilter, sessionFilter, jurisdictionFilter, statusFilter, trackingFilter, sponsorFilter, topicIdFilter, topicFuzzyFilter, queryFilter, sort, filterAccount]);
+  const resultFilters = JSON.stringify([idFilter, billNumberFilter, sessionFilter, jurisdictionFilter, statusFilter, trackingFilter, sponsorFilter, topicIdFilter, secondaryTopicIdFilter, tertiaryTopicIdFilter, topicFuzzyFilter, queryFilter, sort, filterAccount]);
   const resultsKey = JSON.stringify([resultFilters, resultsRevision]);
 
   useEffect(() => {
@@ -322,6 +334,12 @@ function BillsCatalog() {
     const topicIdParsed = topicIdFilter
       ? parsePositiveIntegerFilter(topicIdFilter)
       : undefined;
+    const secondaryTopicIdParsed = secondaryTopicIdFilter
+      ? parsePositiveIntegerFilter(secondaryTopicIdFilter)
+      : undefined;
+    const tertiaryTopicIdParsed = tertiaryTopicIdFilter
+      ? parsePositiveIntegerFilter(tertiaryTopicIdFilter)
+      : undefined;
 
     const refreshLoadedPages = committedResults.current.filters === resultFilters && committedResults.current.revision !== resultsRevision;
     const start = refreshLoadedPages ? 1 : pageNum;
@@ -337,6 +355,8 @@ function BillsCatalog() {
       sponsor: sponsorFilter || undefined,
       topic: topicFuzzyFilter || undefined,
       topic_id: topicIdParsed,
+      secondary_topic_id: secondaryTopicIdParsed,
+      tertiary_topic_id: tertiaryTopicIdParsed,
       q: queryFilter || undefined,
       sort,
     });
@@ -387,6 +407,8 @@ function BillsCatalog() {
     filterAccount,
     sponsorFilter,
     topicIdFilter,
+    secondaryTopicIdFilter,
+    tertiaryTopicIdFilter,
     topicFuzzyFilter,
     filterMetaReady,
     topicUrlError,
@@ -408,11 +430,13 @@ function BillsCatalog() {
     if (trackingFilter) next.set("tracking", trackingFilter);
     if (sponsorFilter) next.set("sponsor", sponsorFilter);
     if (topicIdFilter) next.set("topic_id", topicIdFilter);
+    if (secondaryTopicIdFilter) next.set("secondary_topic_id", secondaryTopicIdFilter);
+    if (tertiaryTopicIdFilter) next.set("tertiary_topic_id", tertiaryTopicIdFilter);
     if (topicFuzzyFilter) next.set("topic", topicFuzzyFilter);
     if (queryFilter) next.set("q", queryFilter);
     if (selectedSort) next.set("sort", selectedSort);
     return next.toString();
-  }, [billNumberFilter, idFilter, jurisdictionFilter, pageNum, queryFilter, sessionFilter, selectedSort, sponsorFilter, statusFilter, trackingFilter, topicFuzzyFilter, topicIdFilter]);
+  }, [billNumberFilter, idFilter, jurisdictionFilter, pageNum, queryFilter, sessionFilter, selectedSort, sponsorFilter, statusFilter, trackingFilter, topicFuzzyFilter, topicIdFilter, secondaryTopicIdFilter, tertiaryTopicIdFilter]);
 
   useEffect(() => {
     if (!filterMetaReady) return;
@@ -533,6 +557,8 @@ function BillsCatalog() {
     const session = parsePositiveIntegerFilter(sessionFilter ?? "");
     const id = parsePositiveIntegerFilter(idFilter);
     const topicId = parsePositiveIntegerFilter(topicIdFilter);
+    const secondaryTopicId = parsePositiveIntegerFilter(secondaryTopicIdFilter);
+    const tertiaryTopicId = parsePositiveIntegerFilter(tertiaryTopicIdFilter);
     if (session) query.session = session;
     if (id) query.id = id;
     if (billNumberFilter) query.bill_number = billNumberFilter;
@@ -541,6 +567,8 @@ function BillsCatalog() {
     if (trackingFilter) query.tracking = trackingFilter;
     if (sponsorFilter) query.sponsor = sponsorFilter;
     if (topicId) query.topic_id = topicId;
+    if (secondaryTopicId) query.secondary_topic_id = secondaryTopicId;
+    if (tertiaryTopicId) query.tertiary_topic_id = tertiaryTopicId;
     if (topicFuzzyFilter) query.topic = topicFuzzyFilter;
     if (queryFilter) query.q = queryFilter;
     if (selectedSort) query.sort = selectedSort;
@@ -575,6 +603,8 @@ function BillsCatalog() {
       setTrackingFilter(typeof query.tracking === "string" ? query.tracking : "");
       setSponsorFilter(typeof query.sponsor === "string" ? query.sponsor : "");
       setTopicIdFilter(typeof query.topic_id === "number" ? String(query.topic_id) : "");
+      setSecondaryTopicIdFilter(typeof query.secondary_topic_id === "number" ? String(query.secondary_topic_id) : "");
+      setTertiaryTopicIdFilter(typeof query.tertiary_topic_id === "number" ? String(query.tertiary_topic_id) : "");
       setTopicFuzzyFilter(typeof query.topic === "string" ? query.topic : "");
       const nextQuery = typeof query.q === "string" ? query.q : "";
       if (nextQuery !== queryInputRef.current) {
@@ -675,13 +705,31 @@ function BillsCatalog() {
               />
             </label>
             <SelectField
-              label="Topic (exact)"
+              label="Primary topic"
               value={topicIdFilter}
               options={topicOptions}
               onChange={(value) => {
                 setPageNum(1);
                 setTopicIdFilter(value);
                 if (value) setTopicFuzzyFilter("");
+              }}
+            />
+            <SelectField
+              label="Secondary topic"
+              value={secondaryTopicIdFilter}
+              options={topicOptions}
+              onChange={(value) => {
+                setPageNum(1);
+                setSecondaryTopicIdFilter(value);
+              }}
+            />
+            <SelectField
+              label="Tertiary topic"
+              value={tertiaryTopicIdFilter}
+              options={topicOptions}
+              onChange={(value) => {
+                setPageNum(1);
+                setTertiaryTopicIdFilter(value);
               }}
             />
             <label className="flex flex-col gap-1 text-sm">

@@ -15,6 +15,7 @@ from django.db.models import (
     OuterRef,
     Q,
     QuerySet,
+    Subquery,
     Value,
     Window,
 )
@@ -438,11 +439,35 @@ def apply_bill_list_filters(
             else queryset.filter(sponsor__name__icontains=sponsor)
         )
     if params.get("topic_id") is not None:
-        queryset = queryset.filter(bill_topics__topic_id=params["topic_id"]).distinct()
+        primary_topic = primary_bill_topic_subquery()
+        queryset = queryset.annotate(
+            _primary_topic_id=Subquery(primary_topic.values("topic_id")[:1])
+        ).filter(_primary_topic_id=params["topic_id"])
     elif params.get("topic"):
         topic = params["topic"].strip()
-        queryset = queryset.filter(
-            Q(bill_topics__topic__name__icontains=topic)
-            | Q(bill_topics__topic__slug__icontains=topic)
-        ).distinct()
+        primary_topic = primary_bill_topic_subquery()
+        queryset = queryset.annotate(
+            _primary_topic_name=Subquery(primary_topic.values("topic__name")[:1]),
+            _primary_topic_slug=Subquery(primary_topic.values("topic__slug")[:1]),
+        ).filter(
+            Q(_primary_topic_name__icontains=topic)
+            | Q(_primary_topic_slug__icontains=topic)
+        )
+    if params.get("secondary_topic_id") is not None:
+        secondary_topic = primary_bill_topic_subquery()
+        queryset = queryset.annotate(
+            _secondary_topic_id=Subquery(secondary_topic.values("topic_id")[1:2])
+        ).filter(_secondary_topic_id=params["secondary_topic_id"])
+    if params.get("tertiary_topic_id") is not None:
+        tertiary_topic = primary_bill_topic_subquery()
+        queryset = queryset.annotate(
+            _tertiary_topic_id=Subquery(tertiary_topic.values("topic_id")[2:3])
+        ).filter(_tertiary_topic_id=params["tertiary_topic_id"])
     return queryset
+
+
+def primary_bill_topic_subquery() -> QuerySet[BillTopic]:
+    return BillTopic.objects.filter(bill_id=OuterRef("pk")).order_by(
+        F("confidence_score").desc(nulls_last=True),
+        "id",
+    )

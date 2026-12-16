@@ -464,6 +464,8 @@ export interface GetBillsParams {
   jurisdiction?: string;
   topic?: string;
   topic_id?: number;
+  secondary_topic_id?: number;
+  tertiary_topic_id?: number;
   q?: string;
   sort?: "recent_activity" | "oldest_activity" | "relevance" | "unsorted";
 }
@@ -488,6 +490,8 @@ export async function getBills(params?: GetBillsParams): Promise<BillsPage> {
   if (params?.jurisdiction?.trim()) sp.set("jurisdiction", params.jurisdiction.trim());
   if (params?.topic?.trim()) sp.set("topic", params.topic.trim());
   if (params?.topic_id != null) sp.set("topic_id", String(params.topic_id));
+  if (params?.secondary_topic_id != null) sp.set("secondary_topic_id", String(params.secondary_topic_id));
+  if (params?.tertiary_topic_id != null) sp.set("tertiary_topic_id", String(params.tertiary_topic_id));
   if (params?.q?.trim()) sp.set("q", params.q.trim());
   if (params?.sort) sp.set("sort", params.sort);
   const q = sp.toString();

@@ -3,6 +3,7 @@ import LoadingSpinner from "@/app/components/LoadingSpinner";
 import Link from "next/link";
 import React from "react";
 import { getBill, getPublicBillReader, type BillEnhancement, type BillListItem, type BillDetailSummary } from "@/lib/api";
+import { isLegalNlpV21ContractSummary } from "@/lib/contracts";
 import { dateLabel, ordinal, readable, topicColor } from "@/lib/bill-format";
 import { enhancementSummary } from "@/lib/reader-enhancements";
 import { stageFor } from "@/lib/bill-stage";
@@ -65,6 +66,7 @@ function BillModal({ bill, onClose, fallbackFocus, enhance, feedback }: BillModa
   const contractDocument = detail?.documents.find(document => document.id === contract?.document);
   const source = detail?.documents.find(document => document.is_active_version) ?? contractDocument;
   const sameDocument = contractDocument?.id === source?.id;
+  const isV21Contract = Boolean(contract && isLegalNlpV21ContractSummary(contract));
   const synopsis = (sameDocument ? contract?.orientation?.purpose_clause?.trim() : "") || source?.reader_summary || (sameDocument ? contract?.plain_summary?.trim() : "") || "";
   const summary = detail?.summary_preview?.replace(/<[^>]*>/g, " ").trim() ?? "";
   const readerSummary = expectsEnhancement ? enhancementSummary(enhancement) : bill.card_summary;
@@ -88,7 +90,7 @@ function BillModal({ bill, onClose, fallbackFocus, enhance, feedback }: BillModa
         {!waitingForSummary && !readerSummary && (summary ? <p className={styles.note}>Source: {detail.summary_source || "Stored bill summary"}.{detail.summary_version_code ? ` Summary version: ${detail.summary_version_code}.` : ""}</p> : synopsis && source && <p className={styles.note}>Source: <Link href={`/documents/${source.id}`}>{source.version_label || "Bill text"}</Link>.</p>)}
       </section>
       <LoadingSpinner active={enhancementLoading} label="Loading explanations…" />
-      {enhancementLoading ? null : enhancementError ? <p role="alert" className="text-sm text-red-700">Couldn’t load explanations. <button onClick={() => setEnhancementRetry(value => value + 1)}>Retry explanations</button></p> : <BillModalDetails key={`${bill.id}:${contract?.id}`} billId={bill.id} contractId={sameDocument ? contract?.id : undefined} contractHash={contract?.contract_hash} readerStats={sameDocument ? contract?.reader_stats : null} enhancement={enhancement} document={source} />}
+      {enhancementLoading ? null : enhancementError ? <p role="alert" className="text-sm text-red-700">Couldn’t load explanations. <button onClick={() => setEnhancementRetry(value => value + 1)}>Retry explanations</button></p> : <BillModalDetails key={`${bill.id}:${contract?.id}`} billId={bill.id} contractId={sameDocument && isV21Contract ? contract?.id : undefined} contractHash={contract?.contract_hash} readerStats={sameDocument && isV21Contract ? contract?.reader_stats : null} enhancement={enhancement} document={source} />}
     </>}
     </div>
     <footer className={styles.modalFooter}>

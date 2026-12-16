@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useId, useState, type ReactNode } from "react";
 import { useUrlTab } from "@/lib/use-url-tab";
 
-const tabs = { changes: "What this bill does", money: "Money", votes: "Votes & sponsor", terms: "Key terms", versions: "Versions" };
+const tabs = { changes: "What this bill does", money: "Money", votes: "Votes & sponsor", terms: "Key terms", versions: "Versions", similar: "Similar bills" };
 type Tab = keyof typeof tabs;
 const Navigation = createContext<{ active: Tab; select: (tab: Tab) => void; id: string; termsFloor: number } | null>(null);
 const PanelVisible = createContext(true);

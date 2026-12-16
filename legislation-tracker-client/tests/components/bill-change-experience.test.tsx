@@ -155,6 +155,35 @@ describe("BillChangeExperience", () => {
     expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Newer change");
   });
 
+  it("groups same-day events under one date and deduplicates repeated summaries", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBillChanges).mockResolvedValueOnce({
+      results: [
+        { id: 4, type: "status_update", occurred_at: "2026-09-01T16:00:00Z", summary: "Bill status changed", before: null, after: { status: "Reported" }, document_id: null, contract_id: null },
+        { id: 3, type: "document_added", occurred_at: "2026-09-01T15:00:00Z", summary: "A new bill text version is available", before: null, after: { version_label: "Reported in House" }, document_id: 22, contract_id: null },
+        { id: 2, type: "document_added", occurred_at: "2026-09-01T14:00:00Z", summary: "A new bill text version is available", before: null, after: { version_label: "Introduced in House" }, document_id: 21, contract_id: null },
+        { id: 1, type: "bill_created", occurred_at: "2026-08-31T14:00:00Z", summary: "Bill added to the tracker", before: null, after: {}, document_id: null, contract_id: null },
+      ],
+      page_end_cursor: null,
+      stream_head_cursor: "head",
+      older_cursor: null,
+      has_more_newer: false,
+      has_more_older: false,
+      unread_count: 0,
+      personalized: false,
+      initial_window_truncated: false,
+    });
+
+    render(<BillHistory billId={10} />);
+    await screen.findByText("Bill status changed");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getAllByText("A new bill text version is available")).toHaveLength(1);
+    await user.hover(screen.getByText("A new bill text version is available"));
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Version: Reported in House");
+    expect(tooltip).toHaveTextContent("Version: Introduced in House");
+  });
+
   it("compares selected bill versions as readable before/after passages and closes", async () => {
     const user = userEvent.setup();
     vi.mocked(compareBillContracts).mockResolvedValue({
