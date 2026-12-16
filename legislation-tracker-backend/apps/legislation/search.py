@@ -453,6 +453,16 @@ def apply_bill_list_filters(
             Q(_primary_topic_name__icontains=topic)
             | Q(_primary_topic_slug__icontains=topic)
         )
+    if params.get("secondary_topic_id") is not None:
+        secondary_topic = primary_bill_topic_subquery()
+        queryset = queryset.annotate(
+            _secondary_topic_id=Subquery(secondary_topic.values("topic_id")[1:2])
+        ).filter(_secondary_topic_id=params["secondary_topic_id"])
+    if params.get("tertiary_topic_id") is not None:
+        tertiary_topic = primary_bill_topic_subquery()
+        queryset = queryset.annotate(
+            _tertiary_topic_id=Subquery(tertiary_topic.values("topic_id")[2:3])
+        ).filter(_tertiary_topic_id=params["tertiary_topic_id"])
     return queryset
 
 

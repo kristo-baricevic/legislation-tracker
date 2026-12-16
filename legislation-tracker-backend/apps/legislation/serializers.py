@@ -18,6 +18,8 @@ class BillListQuerySerializer(PaginatedQuerySerializer):
     sponsor = serializers.CharField(required=False, allow_blank=True)
     topic = serializers.CharField(required=False, allow_blank=True)
     topic_id = serializers.IntegerField(required=False, min_value=1)
+    secondary_topic_id = serializers.IntegerField(required=False, min_value=1)
+    tertiary_topic_id = serializers.IntegerField(required=False, min_value=1)
     q = serializers.CharField(required=False, allow_blank=False, trim_whitespace=True)
     sort = serializers.ChoiceField(
         choices=("recent_activity", "oldest_activity", "relevance", "unsorted"),
