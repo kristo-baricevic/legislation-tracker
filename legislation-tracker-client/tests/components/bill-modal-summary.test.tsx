@@ -101,10 +101,12 @@ it("does not refer to a summary above when neither summary source exists", async
 });
 
 it("keeps the official bill summary while using the matching document synopsis", async () => {
-  show({ ...detail, summary_preview: "Official overview from an earlier version.", summary_source: "crs", summary_version_code: "earlier" });
+  show({ ...detail, summary_preview: "Official overview from an earlier version.", summary_source: "crs", summary_version_code: "00" });
   await screen.findByRole("heading", { name: "Summary" });
   expect(screen.getByText("Official overview from an earlier version.")).toBeInTheDocument();
   expect(selectedSection().queryByText(synopsis)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Summary version/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Source:\s*crs/i)).not.toBeInTheDocument();
 });
 
 it("uses a source-based document summary when no extracted purpose exists", async () => {
