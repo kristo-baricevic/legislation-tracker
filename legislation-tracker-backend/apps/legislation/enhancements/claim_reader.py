@@ -118,7 +118,7 @@ def consolidate(claims, evidence, send, *, duplicate_of=None):
 
 
 _QUOTED_MARKER_ONLY_RE = re.compile(
-    r"^\s*(?:\[\[QUOTED_BLOCK_(?:START|END)\]\]|[\s.,;:\-\u2014\"'“”])+\s*$"
+    r"^[\s.,;:\-\u2014\"'“”]*(?:\[\[QUOTED_BLOCK_(?:START|END)\]\][\s.,;:\-\u2014\"'“”]*)+$"
 )
 
 

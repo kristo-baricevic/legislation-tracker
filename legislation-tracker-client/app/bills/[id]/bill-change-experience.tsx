@@ -189,23 +189,8 @@ export function BillHistory({ billId }: { billId: number }) {
     setError(null);
     (async () => {
       try {
-        let first = await getBillChanges(billId);
+        const first = await getBillChanges(billId);
         let merged = mergeEvents([], first.results);
-        let olderCursor = first.has_more_older ? first.older_cursor : null;
-        let pageCount = 1;
-        while (!cancelled && olderCursor && pageCount < MAX_HISTORY_PAGES) {
-          const next = await getBillChanges(billId, { beforeCursor: olderCursor });
-          merged = mergeEvents(merged, next.results);
-          olderCursor = next.has_more_older && next.older_cursor !== olderCursor ? next.older_cursor : null;
-          pageCount += 1;
-        }
-        let newerCursor = first.has_more_newer ? first.page_end_cursor : null;
-        while (!cancelled && newerCursor && pageCount < MAX_HISTORY_PAGES) {
-          const next = await getBillChanges(billId, { afterCursor: newerCursor });
-          merged = mergeEvents(merged, next.results);
-          newerCursor = next.has_more_newer && next.page_end_cursor && next.page_end_cursor !== newerCursor ? next.page_end_cursor : null;
-          pageCount += 1;
-        }
         if (!cancelled) {
           setChanges({
             ...first,
@@ -214,6 +199,39 @@ export function BillHistory({ billId }: { billId: number }) {
             has_more_newer: false,
             initial_window_truncated: false,
           });
+        }
+        let olderCursor = first.has_more_older ? first.older_cursor : null;
+        let pageCount = 1;
+        while (!cancelled && olderCursor && pageCount < MAX_HISTORY_PAGES) {
+          const next = await getBillChanges(billId, { beforeCursor: olderCursor });
+          merged = mergeEvents(merged, next.results);
+          olderCursor = next.has_more_older && next.older_cursor !== olderCursor ? next.older_cursor : null;
+          pageCount += 1;
+          if (!cancelled) {
+            setChanges({
+              ...first,
+              results: merged,
+              has_more_older: false,
+              has_more_newer: false,
+              initial_window_truncated: false,
+            });
+          }
+        }
+        let newerCursor = first.has_more_newer ? first.page_end_cursor : null;
+        while (!cancelled && newerCursor && pageCount < MAX_HISTORY_PAGES) {
+          const next = await getBillChanges(billId, { afterCursor: newerCursor });
+          merged = mergeEvents(merged, next.results);
+          newerCursor = next.has_more_newer && next.page_end_cursor && next.page_end_cursor !== newerCursor ? next.page_end_cursor : null;
+          pageCount += 1;
+          if (!cancelled) {
+            setChanges({
+              ...first,
+              results: merged,
+              has_more_older: false,
+              has_more_newer: false,
+              initial_window_truncated: false,
+            });
+          }
         }
       } catch (cause: unknown) {
         if (!cancelled) {

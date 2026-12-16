@@ -115,6 +115,12 @@ export default function SimilarBills({
 
       <LoadingSpinner active={loading && items === null} label="Loading similar bills…" />
 
+      {trackingError && (
+        <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
+          {trackingError}
+        </p>
+      )}
+
       {!loading && error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700 dark:text-red-300">
           <span>{error}</span>
