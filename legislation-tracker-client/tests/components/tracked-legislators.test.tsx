@@ -39,6 +39,7 @@ it("shows saved profile basics, top topics, party color, and the newest sponsore
   expect(screen.getByRole("tooltip")).toHaveTextContent("Education Act");
   fireEvent.blur(screen.getByRole("link", { name: "HR 22" }));
   expect(screen.getByRole("link", {name: "Melanie Stansbury"})).toHaveAttribute("href", "/representatives/242?congress=119");
+  expect(screen.getByRole("link", {name: "View Melanie Stansbury profile"})).toHaveAttribute("href", "/representatives/242?congress=119");
   expect(screen.getByRole("article")).toHaveAttribute("data-party", "democrat");
   expect(await screen.findByRole("link", { name: "Education" })).toHaveAttribute("href", "/bills?topic_id=9");
   fireEvent.error(screen.getByRole("img"));

@@ -16,9 +16,10 @@ import { LegislatorCard } from "./TrackedLegislators";
 
 export interface RepresentativeRecommendationsProps {
   filters?: RecommendationFilters;
+  congress?: number | null;
   renderName?: (representative: { id: number; name: string; chamber: string }) => React.ReactNode;
 }
-export default function RepresentativeRecommendations({ renderName, filters }: RepresentativeRecommendationsProps) {
+export default function RepresentativeRecommendations({ congress = null, renderName, filters }: RepresentativeRecommendationsProps) {
   const filterQuery = recommendationFilterQuery({ ...filters, sort: undefined });
   const load = React.useCallback((options: Parameters<typeof getRepresentativeRecommendations>[0]) => getRepresentativeRecommendations(options, Object.fromEntries(new URLSearchParams(filterQuery))), [filterQuery]);
   const heading = React.useRef<HTMLHeadingElement>(null);
@@ -76,7 +77,7 @@ export default function RepresentativeRecommendations({ renderName, filters }: R
     <DashboardRowBody kind="legislatorDiscovery" loading={state.loading && !state.data} label="Loading recommended representatives">
     {state.data && <div className="min-h-5 text-sm text-red-700" aria-live="polite">{state.error && <span role="alert">{state.error}</span>}</div>}
     {visible.length && state.data ? <>
-      <div className={cards.row} role="region" aria-label="Recommended representatives" tabIndex={0}>{visible.map(item => <LegislatorCard key={item.representative_id} representative={{ ...item.topic_activity_evidence.representative, id: item.representative_id, name: item.name, bioguide_id: item.bioguide_id }} facts={item.card} renderName={renderName} activity={item.topic_activity_evidence}
+      <div className={cards.row} role="region" aria-label="Recommended representatives" tabIndex={0}>{visible.map(item => <LegislatorCard key={item.representative_id} representative={{ ...item.topic_activity_evidence.representative, id: item.representative_id, name: item.name, bioguide_id: item.bioguide_id }} facts={item.card} congress={congress} renderName={renderName} activity={item.topic_activity_evidence}
         headerAction={<DismissRecommendation kind="representative" id={item.representative_id} name={item.name} scope={state.scope} onDismiss={state.dismiss} />}
         actions={<RecommendationFollowButton key={state.scope?.sessionGeneration} label={`${followed.has(item.representative_id) ? "Unfollow" : "Follow"} representative ${item.name}`} followed={followed.has(item.representative_id)} onToggle={() => follow(item.representative_id)}>{followed.has(item.representative_id) ? "Unfollow" : "Follow"}</RecommendationFollowButton>}>
         <div className={cards.similarAvatars}>{item.reasons.filter(reason => reason.kind === "followed_representative_activity").map(reason => {
