@@ -1,5 +1,5 @@
 import { getSession, type AuthSession } from "./api";
-import { capturePersonalizedScope, isPersonalizedScopeCurrent, subscribePersonalizedChanges } from "./personalized-scope";
+import { capturePersonalizedScope, isKnownLoggedOut, isPersonalizedScopeCurrent, subscribePersonalizedChanges } from "./personalized-scope";
 import { refreshResearchPolls } from "./research-poll";
 import { useSyncExternalStore } from "react";
 
@@ -40,6 +40,7 @@ function install() {
 export function dashboardSession(allowCached = false) {
   install();
   const scope = capturePersonalizedScope();
+  if (isKnownLoggedOut()) return Promise.resolve(null);
   if (!flight || (validUntil && (!allowCached || Date.now() >= validUntil))) {
     validUntil = 0;
     const pending = getSession({ scope }, true).then(session => {

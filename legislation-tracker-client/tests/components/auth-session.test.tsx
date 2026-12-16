@@ -85,6 +85,7 @@ describe("cookie-backed web authentication", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
 
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/"));
+    expect(router.refresh).not.toHaveBeenCalled();
     const logoutRequest = requests.find((request) =>
       request.url.endsWith("/api/auth/session/logout/"),
     );
