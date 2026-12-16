@@ -71,6 +71,90 @@ function readableChangeDetail(change: BillChangesPage["results"][number]): strin
   return null;
 }
 
+interface HistoryEntry {
+  id: number;
+  summary: string;
+  metadata: string;
+}
+
+interface HistoryDayGroup {
+  dayKey: string;
+  dateLabel: string;
+  occurredAt: string;
+  entries: HistoryEntry[];
+}
+
+function eventMetadataLines(change: BillChangesPage["results"][number]): string[] {
+  const date = new Date(change.occurred_at);
+  return [
+    Number.isNaN(date.getTime()) ? change.occurred_at : date.toLocaleString(),
+    change.type.replaceAll("_", " "),
+    readableChangeDetail(change),
+    change.document_id != null && `Document #${change.document_id}`,
+    change.contract_id != null && `Contract #${change.contract_id}`,
+  ].filter((line): line is string => Boolean(line));
+}
+
+function groupHistoryByDate(
+  events: BillChangesPage["results"],
+): HistoryDayGroup[] {
+  const groups: HistoryDayGroup[] = [];
+  const byDay = new Map<
+    string,
+    {
+      group: HistoryDayGroup;
+      entriesBySummary: Map<string, { entry: HistoryEntry; lines: Set<string> }>;
+    }
+  >();
+
+  for (const change of events) {
+    const date = new Date(change.occurred_at);
+    const valid = !Number.isNaN(date.getTime());
+    const dayKey = valid
+      ? `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
+      : change.occurred_at;
+    const dateLabel = valid
+      ? date.toLocaleDateString(undefined, {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        })
+      : change.occurred_at;
+
+    let bucket = byDay.get(dayKey);
+    if (!bucket) {
+      const group: HistoryDayGroup = {
+        dayKey,
+        dateLabel,
+        occurredAt: change.occurred_at,
+        entries: [],
+      };
+      bucket = { group, entriesBySummary: new Map() };
+      byDay.set(dayKey, bucket);
+      groups.push(group);
+    }
+
+    const summaryKey = change.summary.trim().toLowerCase();
+    const lines = eventMetadataLines(change);
+    const existing = bucket.entriesBySummary.get(summaryKey);
+    if (existing) {
+      for (const line of lines) existing.lines.add(line);
+      existing.entry.metadata = [...existing.lines].join("\n");
+    } else {
+      const lineSet = new Set(lines);
+      const entry: HistoryEntry = {
+        id: change.id,
+        summary: change.summary,
+        metadata: [...lineSet].join("\n"),
+      };
+      bucket.entriesBySummary.set(summaryKey, { entry, lines: lineSet });
+      bucket.group.entries.push(entry);
+    }
+  }
+
+  return groups;
+}
+
 export default function BillChangeExperience({
   billId,
   documents,
@@ -178,29 +262,37 @@ export function BillHistory({ billId }: { billId: number }) {
       {changes &&
         (changes.results.length ? (
           <ol aria-label="Bill actions" className="ml-1">
-            {changes.results.map((change) => {
-              const date = new Date(change.occurred_at);
-              const metadata = [
-                date.toLocaleString(),
-                change.type.replaceAll("_", " "),
-                readableChangeDetail(change),
-                change.document_id != null && `Document #${change.document_id}`,
-                change.contract_id != null && `Contract #${change.contract_id}`,
-              ].filter(Boolean).join("\n");
-              return (
-                <li key={change.id} className="relative pb-4 pl-5 last:pb-0 before:absolute before:top-2 before:-bottom-2 before:left-0 before:border-l before:border-slate-300 last:before:hidden dark:before:border-green-800">
-                  <span aria-hidden="true" className="absolute top-1.5 left-0 size-2 -translate-x-[3px] rounded-full bg-slate-500 dark:bg-green-400" />
-                  <CardTooltip text={metadata}>
-                    <span tabIndex={0} className="flex cursor-default flex-wrap items-baseline gap-x-3 rounded-sm focus-visible:outline-2">
-                      <span className="font-semibold">{change.summary}</span>
-                      <time dateTime={change.occurred_at} className="whitespace-nowrap text-sm text-slate-600 dark:text-green-500">
-                        {date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}
-                      </time>
-                    </span>
-                  </CardTooltip>
-                </li>
-              );
-            })}
+            {groupHistoryByDate(changes.results).map((group) => (
+              <li
+                key={group.dayKey}
+                className="relative pb-5 pl-5 last:pb-0 before:absolute before:top-2 before:-bottom-2 before:left-0 before:border-l before:border-slate-300 last:before:hidden dark:before:border-green-800"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 left-0 size-2 -translate-x-[3px] rounded-full bg-slate-500 dark:bg-green-400"
+                />
+                <time
+                  dateTime={group.occurredAt}
+                  className="block whitespace-nowrap text-sm font-medium text-slate-600 dark:text-green-500"
+                >
+                  {group.dateLabel}
+                </time>
+                <div className="mt-1 space-y-1">
+                  {group.entries.map((entry) => (
+                    <div key={entry.id}>
+                      <CardTooltip text={entry.metadata}>
+                        <span
+                          tabIndex={0}
+                          className="inline-flex cursor-default rounded-sm font-semibold focus-visible:outline-2"
+                        >
+                          {entry.summary}
+                        </span>
+                      </CardTooltip>
+                    </div>
+                  ))}
+                </div>
+              </li>
+            ))}
           </ol>
         ) : (
           <p className="text-sm text-slate-600 dark:text-green-600">

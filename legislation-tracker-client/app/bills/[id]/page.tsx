@@ -31,6 +31,7 @@ import { latestActionLabel } from "@/lib/bill-format";
 import { stageFor } from "@/lib/bill-stage";
 import { AiGlossaryProvider, BillAnalysisBoundary } from "./ai-glossary-context";
 import BillChangeExperience, { BillHistory } from "./bill-change-experience";
+import SimilarBills from "./similar-bills";
 import { VotingRecord } from "./voting-record";
 import RepresentativeAvatarBadge from "../../components/RepresentativeAvatarBadge";
 import { ReaderTabsProvider, ReaderTabBar, ReaderTabPanel } from "./reader-tabs";
@@ -415,12 +416,7 @@ function BillDetailInner({ routeId }: { routeId: string }) {
 
           </ReaderTabPanel>
           <ReaderTabPanel tab="versions">
-          <BillChangeExperience
-            billId={bill.id}
-            contracts={comparisonContracts ?? []}
-            documents={bill.documents}
-          />
-
+          <BillHistory key={bill.id} billId={bill.id} />
           {bill.documents && bill.documents.length > 0 && (
             <div className="mb-6">
               <h2 className="mb-2 text-lg font-semibold text-slate-900 dark:text-green-400">Bill versions</h2>
@@ -468,7 +464,14 @@ function BillDetailInner({ routeId }: { routeId: string }) {
               </ul>
             </div>
           )}
-          <BillHistory key={bill.id} billId={bill.id} />
+          <BillChangeExperience
+            billId={bill.id}
+            contracts={comparisonContracts ?? []}
+            documents={bill.documents}
+          />
+          </ReaderTabPanel>
+          <ReaderTabPanel tab="similar">
+            <SimilarBills key={`similar-${bill.id}`} billId={bill.id} />
           </ReaderTabPanel>
           <BillEnhancementPanel billId={bill.id} title={bill.title} jurisdiction={bill.jurisdiction} controlsTargetId="bill-ai-controls" />
         </div>

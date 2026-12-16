@@ -6,6 +6,7 @@ import BillDetailPage from "@/app/bills/[id]/page";
 import {
   getBill,
   getBillChanges,
+  getRelatedBills,
   compareBillContracts,
   getContracts,
   getVote,
@@ -31,6 +32,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/api", () => ({
   getBill: vi.fn(),
   getBillChanges: vi.fn(),
+  getRelatedBills: vi.fn(),
   acknowledgeBillChanges: vi.fn(),
   compareBillContracts: vi.fn(),
   compareBillDocuments: vi.fn(),
@@ -145,8 +147,13 @@ describe("BillDetailPage", () => {
     expect(links.closest("header")).toContainElement(screen.getByRole("heading", { name: "HR 10 · Congress 119" }));
     await userEvent.click(await screen.findByRole("tab", { name: "Versions" }));
     const versions = screen.getByRole("tabpanel", { name: "Versions" });
-    expect(within(versions).getByRole("heading", { name: "Bill history" })).toBeVisible();
-    expect(within(versions).getByRole("heading", { name: "Bill versions" })).toBeVisible();
+    const historyHeading = within(versions).getByRole("heading", { name: "Bill history" });
+    const versionsHeading = within(versions).getByRole("heading", { name: "Bill versions" });
+    expect(historyHeading).toBeVisible();
+    expect(versionsHeading).toBeVisible();
+    expect(
+      Boolean(historyHeading.compareDocumentPosition(versionsHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
     expect(within(versions).getByRole("link", { name: "Read text" })).toHaveAttribute("href", "/documents/9");
     expect(screen.getAllByRole("link").filter(link => link.getAttribute("href") === "https://www.congress.gov/bill/119th-congress/house-bill/10")).toHaveLength(1);
   });
@@ -194,6 +201,7 @@ describe("BillDetailPage", () => {
     routeState.id = "10";
     vi.clearAllMocks();
     vi.mocked(getSession).mockResolvedValue(null);
+    vi.mocked(getRelatedBills).mockResolvedValue({ results: [] });
     vi.mocked(getBillChanges).mockResolvedValue({
       results: [],
       page_end_cursor: null,
@@ -766,5 +774,36 @@ describe("BillDetailPage", () => {
 
     expect(await screen.findByText(/roll call 16: Recovered/)).toBeVisible();
     expect(screen.queryByText("Could not load vote history. Try again.")).not.toBeInTheDocument();
+  });
+
+  it("loads similar bills inside the Similar bills tab when selected", async () => {
+    vi.mocked(getRelatedBills).mockResolvedValue({
+      results: [
+        {
+          bill: {
+            id: 99,
+            jurisdiction: "federal",
+            session: 119,
+            bill_number: "HR 99",
+            title: "Companion Health Act",
+            status: "Introduced",
+            introduced_at: "2026-01-10T00:00:00Z",
+            last_action_at: "2026-02-10T00:00:00Z",
+            sponsor_name: null,
+            topics: [],
+          },
+          similarity_score: 0.91,
+          method: "crs",
+        },
+      ],
+    });
+
+    render(<BillDetailPage />);
+    await screen.findByRole("heading", { name: "HR 10 · Congress 119" });
+    expect(getRelatedBills).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("tab", { name: "Similar bills" }));
+    expect(getRelatedBills).toHaveBeenCalledWith(10, { limit: 50 });
+    expect(await screen.findByText("Companion Health Act")).toBeVisible();
   });
 });
