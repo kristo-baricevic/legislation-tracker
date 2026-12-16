@@ -17,22 +17,32 @@ interface ContractComparisonIdentity {
   computed_at: string;
 }
 
+export function sortDocumentsOldestToNewest(
+  documents: BillDocumentItem[],
+): BillDocumentItem[] {
+  return [...documents].sort((a, b) => {
+    const aIsLaw = /\bpublic law\b/i.test(a.version_label);
+    const bIsLaw = /\bpublic law\b/i.test(b.version_label);
+    if (aIsLaw !== bIsLaw) return aIsLaw ? 1 : -1;
+    if (a.source_order !== null && b.source_order !== null && a.source_order !== b.source_order) {
+      return a.source_order - b.source_order;
+    }
+    if (a.source_order !== null && b.source_order === null) return -1;
+    if (a.source_order === null && b.source_order !== null) return 1;
+    if (a.is_active_version !== b.is_active_version) return a.is_active_version ? 1 : -1;
+    const aTime = a.downloaded_at ? Date.parse(a.downloaded_at) : Number.NaN;
+    const bTime = b.downloaded_at ? Date.parse(b.downloaded_at) : Number.NaN;
+    if (!Number.isNaN(aTime) && !Number.isNaN(bTime) && aTime !== bTime) return aTime - bTime;
+    return a.id - b.id;
+  });
+}
+
 export function selectDocumentComparisonPair(
   documents: BillDocumentItem[],
 ): [BillDocumentItem, BillDocumentItem] | null {
-  const after = documents.find((document) => document.is_active_version);
-  if (!after || after.source_order === null) return null;
-  let before: BillDocumentItem | null = null;
-  for (const document of documents) {
-    if (
-      document.source_order !== null &&
-      document.source_order < after.source_order &&
-      document.source_order > (before?.source_order ?? 0)
-    ) {
-      before = document;
-    }
-  }
-  return before ? [before, after] : null;
+  const ordered = sortDocumentsOldestToNewest(documents);
+  if (ordered.length < 2) return null;
+  return [ordered[0], ordered[ordered.length - 1]];
 }
 
 function mergeEvents(
@@ -163,23 +173,49 @@ export default function BillChangeExperience({
   contracts: ContractComparisonIdentity[];
   documents: BillDocumentItem[];
 }) {
-  return <BillVersionComparison key={billId} billId={billId} documents={documents} initialPair={selectDocumentComparisonPair(documents)} />;
+  const orderedDocuments = sortDocumentsOldestToNewest(documents);
+  return <BillVersionComparison key={billId} billId={billId} documents={orderedDocuments} initialPair={selectDocumentComparisonPair(orderedDocuments)} />;
 }
+
+const MAX_HISTORY_PAGES = 25;
 
 export function BillHistory({ billId }: { billId: number }) {
   const [changes, setChanges] = useState<BillChangesPage | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loadingTimeline, setLoadingTimeline] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setChanges(null);
     setError(null);
-    getBillChanges(billId)
-      .then((page) => {
-        if (!cancelled) setChanges({ ...page, results: mergeEvents([], page.results) });
-      })
-      .catch((cause: unknown) => {
+    (async () => {
+      try {
+        let first = await getBillChanges(billId);
+        let merged = mergeEvents([], first.results);
+        let olderCursor = first.has_more_older ? first.older_cursor : null;
+        let pageCount = 1;
+        while (!cancelled && olderCursor && pageCount < MAX_HISTORY_PAGES) {
+          const next = await getBillChanges(billId, { beforeCursor: olderCursor });
+          merged = mergeEvents(merged, next.results);
+          olderCursor = next.has_more_older && next.older_cursor !== olderCursor ? next.older_cursor : null;
+          pageCount += 1;
+        }
+        let newerCursor = first.has_more_newer ? first.page_end_cursor : null;
+        while (!cancelled && newerCursor && pageCount < MAX_HISTORY_PAGES) {
+          const next = await getBillChanges(billId, { afterCursor: newerCursor });
+          merged = mergeEvents(merged, next.results);
+          newerCursor = next.has_more_newer && next.page_end_cursor && next.page_end_cursor !== newerCursor ? next.page_end_cursor : null;
+          pageCount += 1;
+        }
+        if (!cancelled) {
+          setChanges({
+            ...first,
+            results: merged,
+            has_more_older: false,
+            has_more_newer: false,
+            initial_window_truncated: false,
+          });
+        }
+      } catch (cause: unknown) {
         if (!cancelled) {
           setError(
             cause instanceof Error
@@ -187,61 +223,12 @@ export function BillHistory({ billId }: { billId: number }) {
               : "Could not load bill changes.",
           );
         }
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
   }, [billId]);
-
-  async function loadTimeline(direction: "older" | "newer") {
-    if (!changes) return;
-    const cursor =
-      direction === "older" ? changes.older_cursor : changes.page_end_cursor;
-    if (!cursor) return;
-    setLoadingTimeline(true);
-    setError(null);
-    try {
-      const page = await getBillChanges(
-        billId,
-        direction === "older"
-          ? { beforeCursor: cursor }
-          : { afterCursor: cursor },
-      );
-      setChanges((current) => {
-        if (!current) return { ...page, results: mergeEvents([], page.results) };
-        const completedInitialHistory =
-          direction === "older" &&
-          current.initial_window_truncated &&
-          !page.has_more_older;
-        return {
-          ...current,
-          results: mergeEvents(current.results, page.results),
-          older_cursor:
-            direction === "older" ? page.older_cursor : current.older_cursor,
-          page_end_cursor:
-            direction === "newer"
-              ? page.page_end_cursor ?? current.page_end_cursor
-              : completedInitialHistory
-                ? current.stream_head_cursor
-                : current.page_end_cursor,
-          has_more_older:
-            direction === "older" ? page.has_more_older : current.has_more_older,
-          has_more_newer:
-            direction === "newer" ? page.has_more_newer : current.has_more_newer,
-          unread_count: page.unread_count,
-          initial_window_truncated: completedInitialHistory
-            ? false
-            : current.initial_window_truncated,
-        };
-      });
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not load more changes.",
-      );
-    } finally {
-      setLoadingTimeline(false);
-    }
-  }
 
 
   return (
@@ -254,11 +241,6 @@ export function BillHistory({ billId }: { billId: number }) {
         </p>
       )}
       <LoadingSpinner active={!changes && !error} label="Loading change history…" />
-      {changes?.initial_window_truncated && (
-        <p className="text-sm text-slate-600 dark:text-green-600">
-          Showing the newest changes first; older history is available.
-        </p>
-      )}
       {changes &&
         (changes.results.length ? (
           <ol aria-label="Bill actions" className="ml-1">
@@ -299,30 +281,6 @@ export function BillHistory({ billId }: { billId: number }) {
             No changes have been recorded yet.
           </p>
         ))}
-      {changes && (changes.has_more_older || changes.has_more_newer) && (
-        <div className="flex flex-wrap gap-3">
-          {changes.has_more_older && (
-            <button
-              type="button"
-              disabled={loadingTimeline}
-              onClick={() => void loadTimeline("older")}
-              className="border border-slate-700 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-green-700"
-            >
-              Load older changes
-            </button>
-          )}
-          {changes.has_more_newer && (
-            <button
-              type="button"
-              disabled={loadingTimeline}
-              onClick={() => void loadTimeline("newer")}
-              className="border border-slate-700 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-green-700"
-            >
-              Load newer changes
-            </button>
-          )}
-        </div>
-      )}
 
       </div>
     </section>

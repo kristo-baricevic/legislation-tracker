@@ -61,36 +61,7 @@ describe("BillChangeExperience", () => {
     expect(tooltip.textContent?.split(prefix)).toHaveLength(2);
   });
 
-  it("offers older changes when the initial timeline is truncated", async () => {
-    vi.mocked(getBillChanges).mockResolvedValueOnce({
-      results: [{ id: 1, type: "status_update", occurred_at: "2026-01-01T00:00:00Z", summary: "Recent change", before: null, after: {}, document_id: null, contract_id: null }],
-      page_end_cursor: "unsafe-ack-cursor",
-      stream_head_cursor: "head-cursor",
-      older_cursor: "older-cursor",
-      has_more_newer: false,
-      has_more_older: true,
-      unread_count: 2,
-      personalized: true,
-      initial_window_truncated: true,
-    });
-
-    render(<BillHistory billId={10} />);
-    expect(await screen.findByText("Recent change")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Load older changes" })).toBeVisible();
-  });
-
-  it("uses the source predecessor even when an older version is re-downloaded last", () => {
-    const pair = selectDocumentComparisonPair([
-      { id: 3, version_label: "introduced", is_active_version: false, content_type: null, file_size_bytes: null, source_url: null, downloaded_at: "2026-01-03T00:00:00Z", download_url: null, text_url: null, source_order: 1 },
-      { id: 1, version_label: "active", is_active_version: true, content_type: null, file_size_bytes: null, source_url: null, downloaded_at: "2026-01-02T00:00:00Z", download_url: null, text_url: null, source_order: 3 },
-      { id: 4, version_label: "engrossed", is_active_version: false, content_type: null, file_size_bytes: null, source_url: null, downloaded_at: "2026-01-01T00:00:00Z", download_url: null, text_url: null, source_order: 2 },
-    ]);
-
-    expect(pair?.map((document) => document.id)).toEqual([4, 1]);
-  });
-
-  it("loads older timeline pages below newer changes", async () => {
-    const user = userEvent.setup();
+  it("automatically loads all older timeline pages without a Load older changes button", async () => {
     vi.mocked(getBillChanges)
       .mockResolvedValueOnce({
         results: [{ id: 2, type: "status_update", occurred_at: "2026-01-02T00:00:00Z", summary: "New change", before: null, after: {}, document_id: null, contract_id: null }],
@@ -116,13 +87,22 @@ describe("BillChangeExperience", () => {
       });
 
     render(<BillHistory billId={10} />);
-    await user.click(await screen.findByRole("button", { name: "Load older changes" }));
     expect(await screen.findByText("Old change")).toBeVisible();
     expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("New change");
+    expect(screen.queryByRole("button", { name: "Load older changes" })).not.toBeInTheDocument();
   });
 
-  it("loads changes newer than the displayed page-end cursor", async () => {
-    const user = userEvent.setup();
+  it("selects oldest and newest versions in chronological order", () => {
+    const pair = selectDocumentComparisonPair([
+      { id: 3, version_label: "Introduced in House", is_active_version: false, content_type: null, file_size_bytes: null, source_url: null, downloaded_at: "2026-01-03T00:00:00Z", download_url: null, text_url: null, source_order: 1 },
+      { id: 1, version_label: "Enrolled Bill", is_active_version: true, content_type: null, file_size_bytes: null, source_url: null, downloaded_at: "2026-01-02T00:00:00Z", download_url: null, text_url: null, source_order: 3 },
+      { id: 4, version_label: "Engrossed in House", is_active_version: false, content_type: null, file_size_bytes: null, source_url: null, downloaded_at: "2026-01-01T00:00:00Z", download_url: null, text_url: null, source_order: 2 },
+    ]);
+
+    expect(pair?.map((document) => document.id)).toEqual([3, 1]);
+  });
+
+  it("automatically loads newer timeline pages as well", async () => {
     vi.mocked(getBillChanges)
       .mockResolvedValueOnce({
         results: [{ id: 1, type: "bill_created", occurred_at: "2026-01-01T00:00:00Z", summary: "Initial change", before: null, after: {}, document_id: null, contract_id: null }],
@@ -148,10 +128,8 @@ describe("BillChangeExperience", () => {
       });
 
     render(<BillHistory billId={10} />);
-    await user.click(await screen.findByRole("button", { name: "Load newer changes" }));
-
-    expect(getBillChanges).toHaveBeenLastCalledWith(10, { afterCursor: "shown-cursor" });
     expect(await screen.findByText("Newer change")).toBeVisible();
+    expect(getBillChanges).toHaveBeenLastCalledWith(10, { afterCursor: "shown-cursor" });
     expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Newer change");
   });
 

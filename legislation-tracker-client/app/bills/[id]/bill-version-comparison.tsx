@@ -187,12 +187,6 @@ function SectionCard({
           </div>
         </div>
       )}
-
-      {section.truncated && (
-        <p className={styles.cardNotice}>
-          Only part of this section’s changes is shown. Read both full versions for the remaining text.
-        </p>
-      )}
     </section>
   );
 }
@@ -268,49 +262,6 @@ function ComparisonResults({
         </div>
       </div>
 
-      <StableResults page={shownPage} busy={loading} label="Changed passages" reserveHeight={false}>
-        {error && (
-          <div role="alert" className="space-y-2 text-sm text-red-700">
-            <p>{error}</p>
-            <button className={styles.button} disabled={loading} onClick={() => setRetry(value => value + 1)}>
-              Retry comparison
-            </button>
-          </div>
-        )}
-        <LoadingSpinner active={(!comparison || !sections) && !error} label="Loading changed passages…" />
-        {comparison && sections && (
-          <div className={styles.sectionList}>
-            {comparison.truncated && (
-              <p role="note" className={styles.warning}>
-                This comparison is incomplete. Only part of the bill text or its changes could be compared. Read both full versions for the complete text.
-              </p>
-            )}
-            {comparison.fallback && (
-              <p className={styles.note}>
-                Section headings could not be matched reliably; changes are grouped by text instead.
-              </p>
-            )}
-            {!comparison.sections.length && (
-              <p className={styles.note}>
-                {comparison.truncated
-                  ? "No changes were found in the portion compared."
-                  : "No text changes were found between these versions."}
-              </p>
-            )}
-            {sections.map(section => (
-              <SectionCard
-                key={section.section_key}
-                section={section}
-                sectionOp={opByKey.get(section.section_key) ?? "modified"}
-                view={view}
-                before={before}
-                after={after}
-              />
-            ))}
-          </div>
-        )}
-      </StableResults>
-
       {comparison && pages > 1 && (
         <nav aria-label="Comparison pages" className={styles.pager}>
           <button
@@ -332,6 +283,42 @@ function ComparisonResults({
           </button>
         </nav>
       )}
+
+      <StableResults page={shownPage} busy={loading} label="Changed passages" reserveHeight={false}>
+        {error && (
+          <div role="alert" className="space-y-2 text-sm text-red-700">
+            <p>{error}</p>
+            <button className={styles.button} disabled={loading} onClick={() => setRetry(value => value + 1)}>
+              Retry comparison
+            </button>
+          </div>
+        )}
+        <LoadingSpinner active={(!comparison || !sections) && !error} label="Loading changed passages…" />
+        {comparison && sections && (
+          <div className={styles.sectionList}>
+            {comparison.fallback && (
+              <p className={styles.note}>
+                Section headings could not be matched reliably; changes are grouped by text instead.
+              </p>
+            )}
+            {!comparison.sections.length && (
+              <p className={styles.note}>
+                No text changes were found between these versions.
+              </p>
+            )}
+            {sections.map(section => (
+              <SectionCard
+                key={section.section_key}
+                section={section}
+                sectionOp={opByKey.get(section.section_key) ?? "modified"}
+                view={view}
+                before={before}
+                after={after}
+              />
+            ))}
+          </div>
+        )}
+      </StableResults>
     </div>
   );
 }

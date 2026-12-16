@@ -237,3 +237,44 @@ def test_document_line_comparison_reports_only_an_exceeded_operation_limit():
     assert len(diff.operations) == 500
     assert diff.truncated is True
     assert "operation_limit" in diff.truncation_reasons
+
+
+@pytest.mark.django_db
+def test_document_comparison_aligns_renumbered_sections_as_modified():
+    bill = Bill.objects.create(
+        jurisdiction="federal",
+        session=119,
+        bill_number="HR 915",
+        title="Renumbered bill",
+        status="Introduced",
+    )
+    before = BillDocument.objects.create(
+        bill=bill,
+        version_label="Reported in House",
+        extracted_text=(
+            "TITLE I—AGRICULTURE\n"
+            "SEC. 10001. Thrifty food plan\n"
+            "Section 3(u) of the Food and Nutrition Act of 2008 is amended to require "
+            "an updated re-evaluation every five years based on market basket costs."
+        ),
+    )
+    after = BillDocument.objects.create(
+        bill=bill,
+        version_label="Enrolled Bill",
+        extracted_text=(
+            "TITLE I—AGRICULTURE\n"
+            "SEC. 10101. Re-evaluation of thrifty food plan\n"
+            "Section 3(u) of the Food and Nutrition Act of 2008 is amended to require "
+            "an updated re-evaluation every ten years based on market basket costs."
+        ),
+    )
+
+    diff = compare_document_sections(before=before, after=after)
+
+    assert [(item.section_key, item.operation) for item in diff.sections] == [
+        ("Title I/SEC. 10101#1", "modified"),
+    ]
+    passage = compare_document_section(
+        before=before, after=after, section_key="Title I/SEC. 10101#1"
+    )
+    assert any(op["operation"] == "replace" for op in passage.operations)

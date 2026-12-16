@@ -580,6 +580,64 @@ def _content_hash(value: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+_SECTION_TOKEN_RE = re.compile(r"[a-z0-9]{3,}")
+_RENUMBER_SIMILARITY_FLOOR = 0.45
+_MAX_ALIGNMENT_PAIRS = 50_000
+
+
+def _section_tokens(value: str) -> frozenset[str]:
+    return frozenset(_SECTION_TOKEN_RE.findall(value.lower()))
+
+
+def _align_section_maps(
+    before_sections: dict[str, str], after_sections: dict[str, str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Pair renumbered/moved sections that have high token overlap so they diff as modified."""
+    unmatched_before = [key for key in before_sections if key not in after_sections]
+    unmatched_after = [key for key in after_sections if key not in before_sections]
+    if (
+        not unmatched_before
+        or not unmatched_after
+        or len(unmatched_before) * len(unmatched_after) > _MAX_ALIGNMENT_PAIRS
+    ):
+        return before_sections, after_sections
+
+    before_tokens = {key: _section_tokens(before_sections[key]) for key in unmatched_before}
+    after_tokens = {key: _section_tokens(after_sections[key]) for key in unmatched_after}
+    scored_pairs: list[tuple[float, int, int, str, str]] = []
+    for b_idx, b_key in enumerate(unmatched_before):
+        bt = before_tokens[b_key]
+        if len(bt) < 3:
+            continue
+        for a_idx, a_key in enumerate(unmatched_after):
+            at = after_tokens[a_key]
+            if len(at) < 3:
+                continue
+            inter = len(bt & at)
+            if not inter:
+                continue
+            sim = inter / len(bt | at)
+            if sim >= _RENUMBER_SIMILARITY_FLOOR:
+                scored_pairs.append((-sim, b_idx, a_idx, b_key, a_key))
+
+    if not scored_pairs:
+        return before_sections, after_sections
+
+    scored_pairs.sort()
+    remapped: dict[str, str] = {}
+    used_after: set[str] = set()
+    for _, _, _, b_key, a_key in scored_pairs:
+        if b_key in remapped or a_key in used_after:
+            continue
+        remapped[b_key] = a_key
+        used_after.add(a_key)
+
+    aligned_before: dict[str, str] = {}
+    for key, value in before_sections.items():
+        aligned_before[remapped.get(key, key)] = value
+    return aligned_before, after_sections
+
+
 def compare_document_sections(
     *, before, after, limit: int = 500
 ) -> DocumentSectionDiff:
@@ -587,6 +645,9 @@ def compare_document_sections(
         raise ValueError("Documents must belong to the same bill.")
     before_sections, before_fallback, before_source_truncated = _section_map(before)
     after_sections, after_fallback, after_source_truncated = _section_map(after)
+    before_sections, after_sections = _align_section_maps(
+        before_sections, after_sections
+    )
     changes = []
     for key in _ordered_section_keys(before_sections, after_sections):
         old = before_sections.get(key)
@@ -638,6 +699,9 @@ def compare_document_passages(*, before, after, section_keys):
         raise ValueError("Documents must belong to the same bill.")
     before_sections, _, before_source_truncated = _section_map(before)
     after_sections, _, after_source_truncated = _section_map(after)
+    before_sections, after_sections = _align_section_maps(
+        before_sections, after_sections
+    )
     return [
         _compare_section_maps(
             before_sections,
