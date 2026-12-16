@@ -393,7 +393,7 @@ function BillDetailInner({ routeId }: { routeId: string }) {
               <dt className="text-sm text-slate-600 dark:text-green-500">Sponsor</dt>
               <dd>{bill.sponsor ? (
                 <RepresentativeAvatarBadge id={bill.sponsor} name={bill.sponsor_name || "Sponsor"} congress={bill.session}
-                  representative={bill.sponsor_bioguide_id ? { bioguide_id: bill.sponsor_bioguide_id } : undefined}
+                  representative={bill.sponsor_bioguide_id || bill.sponsor_image_url ? { bioguide_id: bill.sponsor_bioguide_id ?? "", image_url: bill.sponsor_image_url } : undefined}
                   notes={[]} linkToPage />
               ) : (bill.sponsor_name || "—")}</dd>
             </div>

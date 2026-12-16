@@ -544,6 +544,9 @@ class BillListSerializer(serializers.ModelSerializer):
     """For list view: bill fields + sponsor name + topics."""
 
     sponsor_name = serializers.SerializerMethodField()
+    sponsor_image_url = serializers.CharField(
+        source="sponsor.image_url", read_only=True, allow_null=True, default=None
+    )
     sponsor_state = serializers.CharField(
         source="sponsor.state", read_only=True, default=None
     )
@@ -553,6 +556,9 @@ class BillListSerializer(serializers.ModelSerializer):
     sponsor_id = serializers.IntegerField(read_only=True, allow_null=True)
     sponsor_bioguide_id = serializers.CharField(
         source="sponsor.bioguide_id", read_only=True, allow_null=True, default=None
+    )
+    sponsor_image_url = serializers.CharField(
+        source="sponsor.image_url", read_only=True, allow_null=True, default=None
     )
     congress_gov_url = serializers.SerializerMethodField()
     topics = serializers.SerializerMethodField()
@@ -573,6 +579,7 @@ class BillListSerializer(serializers.ModelSerializer):
             "sponsor_party",
             "sponsor_id",
             "sponsor_bioguide_id",
+            "sponsor_image_url",
             "congress_gov_url",
             "introduced_at",
             "last_action_at",
@@ -605,6 +612,9 @@ class BillDetailSerializer(serializers.ModelSerializer):
     """For retrieve: full bill + documents + latest plain-language contract + topics (Phase 5/6)."""
 
     sponsor_name = serializers.SerializerMethodField()
+    sponsor_image_url = serializers.CharField(
+        source="sponsor.image_url", read_only=True, allow_null=True, default=None
+    )
     documents = BillDocumentSerializer(many=True, read_only=True)
     congress_gov_url = serializers.SerializerMethodField()
     latest_contract = BillContractSerializer(read_only=True)
@@ -628,6 +638,7 @@ class BillDetailSerializer(serializers.ModelSerializer):
             "passage_actions",
             "sponsor",
             "sponsor_name",
+            "sponsor_image_url",
             "introduced_at",
             "last_action_at",
             "source_api_id",
