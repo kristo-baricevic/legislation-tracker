@@ -47,9 +47,13 @@ export function LegislatorCard({ representative: rep, facts, congress = null, re
   const rawPhoto = cardFacts?.portrait?.url || rep.image_url || (/^[A-Z]\d{6}$/i.test(rep.bioguide_id) ? `https://www.congress.gov/img/member/${rep.bioguide_id.toLowerCase()}_200.jpg` : "");
   const photo = rawPhoto.startsWith(`/api/representatives/${rep.id}/portraits/`) ? getApiBase() + rawPhoto : /^https:\/\//.test(rawPhoto) ? rawPhoto : "";
   const bill = cardFacts?.latest_bill;
+  const avatarPortrait = <AvatarPortrait name={name} photo={photo} />;
+  const avatarTrigger = congress
+    ? <LegislatorName id={rep.id} name={name} congress={congress} className={styles.avatar} ariaLabel={`View ${name} profile`}>{avatarPortrait}</LegislatorName>
+    : <Link href={`/representatives/${rep.id}`} className={styles.avatar} aria-label={`View ${name} profile`}>{avatarPortrait}</Link>;
   return <article className={styles.card} data-party={party}>
     <header>
-      <span className={styles.avatar}><AvatarPortrait name={name} photo={photo} /></span>
+      {avatarTrigger}
       <div><h3>{renderName ? renderName({ id: rep.id, name, chamber: rep.chamber }) : congress ? <LegislatorName id={rep.id} name={name} congress={congress} /> : <Link href={`/representatives/${rep.id}`}>{name}</Link>}</h3>
         <p>{[partyLabel, rep.state, rep.district ? `District ${rep.district}` : ""].filter(Boolean).join(" · ")}</p>
         <p>{rep.chamber === "senate" ? "Senate" : rep.chamber === "house" ? "House" : rep.chamber}</p>
