@@ -64,6 +64,7 @@ function BillsCatalog() {
   const [shownFilters, setShownFilters] = useState("");
   const [firstShownPage, setFirstShownPage] = useState(1);
   const committedResults = useRef({key: "", filters: "", page: 0, start: 1, revision: 0});
+  const skipNextFetchRef = useRef<{key: string; page: number} | null>(null);
   const [retryResults, setRetryResults] = useState(0);
 
   const [jurisdictions, setJurisdictions] = useState<string[]>([]);
@@ -297,6 +298,12 @@ function BillsCatalog() {
 
   useEffect(() => {
     if (!filterMetaReady || sessionFilter === null) return;
+    if (skipNextFetchRef.current && skipNextFetchRef.current.key === resultsKey && skipNextFetchRef.current.page === pageNum) {
+      skipNextFetchRef.current = null;
+      setLoading(false);
+      return;
+    }
+    skipNextFetchRef.current = null;
     if (filterAccount === null) {
       setLoading(true);
       setError(null);
@@ -604,26 +611,52 @@ function BillsCatalog() {
     try {
       const result = await getSavedBillSearchResults(search.id);
       const query = search.query_json;
-      setSessionFilter(typeof query.session === "number" ? String(query.session) : "");
-      setIdFilter(typeof query.id === "number" ? String(query.id) : "");
-      setBillNumberFilter(typeof query.bill_number === "string" ? query.bill_number : "");
-      setJurisdictionFilter(typeof query.jurisdiction === "string" ? query.jurisdiction : "");
-      setStatusFilter(typeof query.status === "string" ? query.status : "");
-      setTrackingFilter(typeof query.tracking === "string" ? query.tracking : "");
-      setEnhancedFilter(typeof query.enhanced === "string" ? query.enhanced : "");
-      setSponsorFilter(typeof query.sponsor === "string" ? query.sponsor : "");
-      setTopicIdFilter(typeof query.topic_id === "number" ? String(query.topic_id) : "");
-      setSecondaryTopicIdFilter(typeof query.secondary_topic_id === "number" ? String(query.secondary_topic_id) : "");
-      setTertiaryTopicIdFilter(typeof query.tertiary_topic_id === "number" ? String(query.tertiary_topic_id) : "");
-      setTopicFuzzyFilter(typeof query.topic === "string" ? query.topic : "");
-      const nextQuery = typeof query.q === "string" ? query.q : "";
+      const nextSession = typeof query.session === "number" ? String(query.session) : "";
+      const nextId = typeof query.id === "number" ? String(query.id) : "";
+      const nextBillNumber = typeof query.bill_number === "string" ? query.bill_number : "";
+      const nextJurisdiction = typeof query.jurisdiction === "string" ? query.jurisdiction : "";
+      const nextStatus = typeof query.status === "string" ? query.status : "";
+      const nextTracking = typeof query.tracking === "string" ? query.tracking : "";
+      const nextEnhanced = typeof query.enhanced === "string" ? query.enhanced : "";
+      const nextSponsor = typeof query.sponsor === "string" ? query.sponsor : "";
+      const nextTopicId = typeof query.topic_id === "number" ? String(query.topic_id) : "";
+      const nextSecondaryTopicId = typeof query.secondary_topic_id === "number" ? String(query.secondary_topic_id) : "";
+      const nextTertiaryTopicId = typeof query.tertiary_topic_id === "number" ? String(query.tertiary_topic_id) : "";
+      const nextTopicFuzzy = typeof query.topic === "string" ? query.topic : "";
+      const nextQuery = typeof query.q === "string" ? query.q.trim() : "";
+      const nextSelectedSort = parseSort(query.sort);
+      const nextSort = nextSelectedSort ?? (nextQuery ? "relevance" : "unsorted");
+      const nextFilterAccount = nextTracking ? hasAccount : true;
+      const nextResultFilters = JSON.stringify([nextId, nextBillNumber, nextSession, nextJurisdiction, nextStatus, nextTracking, nextEnhanced, nextSponsor, nextTopicId, nextSecondaryTopicId, nextTertiaryTopicId, nextTopicFuzzy, nextQuery, nextSort, nextFilterAccount]);
+      const nextResultsKey = JSON.stringify([nextResultFilters, resultsRevision]);
+
+      committedResults.current = { key: nextResultsKey, filters: nextResultFilters, page: 1, start: 1, revision: resultsRevision };
+      skipNextFetchRef.current = { key: nextResultsKey, page: 1 };
+
+      setSessionFilter(nextSession);
+      setIdFilter(nextId);
+      setBillNumberFilter(nextBillNumber);
+      setJurisdictionFilter(nextJurisdiction);
+      setStatusFilter(nextStatus);
+      setTrackingFilter(nextTracking);
+      setEnhancedFilter(nextEnhanced);
+      setSponsorFilter(nextSponsor);
+      setTopicIdFilter(nextTopicId);
+      setSecondaryTopicIdFilter(nextSecondaryTopicId);
+      setTertiaryTopicIdFilter(nextTertiaryTopicId);
+      setTopicFuzzyFilter(nextTopicFuzzy);
       if (nextQuery !== queryInputRef.current) {
         queryInputRef.current = nextQuery;
         setQueryInput(nextQuery);
       }
       setQueryFilter(nextQuery);
-      setSelectedSort(parseSort(query.sort));
-      setPage({ count: result.count, next: null, previous: null, results: result.results });
+      setSelectedSort(nextSelectedSort);
+      setFirstShownPage(1);
+      setShownPage(1);
+      setShownFilters(nextResultFilters);
+      setLoading(false);
+      setError(null);
+      setPage({ count: result.count, next: result.count > result.results.length ? "next" : null, previous: null, results: result.results });
       setPageNum(1);
       setPendingSavedAck({ searchId: search.id, watermark: result.result_watermark });
     } catch (cause) {
