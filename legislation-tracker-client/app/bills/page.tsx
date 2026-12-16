@@ -123,6 +123,7 @@ function BillsCatalog() {
   const [trackingError, setTrackingError] = useState<string | null>(null);
   const [savedSearches, setSavedSearches] = useState<SavedBillSearch[] | null>(null);
   const [savedSearchError, setSavedSearchError] = useState<string | null>(null);
+  const [openingSavedSearch, setOpeningSavedSearch] = useState(false);
   const [isSaveSearchFormOpen, setIsSaveSearchFormOpen] = useState(false);
   const [savedSearchName, setSavedSearchName] = useState("");
   const [pendingSavedAck, setPendingSavedAck] = useState<{
@@ -598,6 +599,8 @@ function BillsCatalog() {
 
   async function openSavedSearch(search: SavedBillSearch) {
     setSavedSearchError(null);
+    setOpeningSavedSearch(true);
+    setPage(null);
     try {
       const result = await getSavedBillSearchResults(search.id);
       const query = search.query_json;
@@ -625,6 +628,8 @@ function BillsCatalog() {
       setPendingSavedAck({ searchId: search.id, watermark: result.result_watermark });
     } catch (cause) {
       setSavedSearchError(cause instanceof Error ? cause.message : "Could not open saved search.");
+    } finally {
+      setOpeningSavedSearch(false);
     }
   }
 
@@ -884,9 +889,9 @@ function BillsCatalog() {
           {!loading && error ? <span role="alert">{error}</span> : null}
         </div>
 
-        <LoadingSpinner centered active={loading && (!page || shownFilters !== resultFilters)} label="Loading bills…" />
+        <LoadingSpinner centered active={openingSavedSearch || (loading && (!page || shownFilters !== resultFilters))} label="Loading bills…" />
 
-        {page && (
+        {!openingSavedSearch && !(loading && shownFilters !== resultFilters) && page && (
           <>
             {firstShownPage > 1 && <ActionButton type="button" disabled={loading}
               onClick={() => setPageNum(firstShownPage - 1)}
