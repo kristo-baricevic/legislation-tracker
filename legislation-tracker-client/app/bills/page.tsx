@@ -5,6 +5,7 @@ import LoadingSpinner from "@/app/components/LoadingSpinner";
 import BillCard from "../components/BillCard";
 import DashboardBillReader from "../components/DashboardBillReader";
 import styles from "../components/bill-deck.module.css";
+import { isKnownLoggedOut, sessionTransitionInProgress } from "@/lib/personalized-scope";
 import { STAGES } from "@/lib/bill-stage";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -130,11 +131,11 @@ function BillsCatalog() {
     watermark: string;
   } | null>(null);
   useEffect(() => subscribePersonalizedChanges(change => {
+    const signingOut = change.kind === "session" && (sessionTransitionInProgress() || isKnownLoggedOut());
     if (change.kind === "session") {
-      setCatalogVisible(false);
       setSavedSearches(null);
       setSavedSearchError(null);
-      setHasAccount(null);
+      setHasAccount(signingOut ? false : null);
       setTrackingReady(false);
       setTrackedBillIds([]);
       setTrackedTopicIds([]);
@@ -147,7 +148,7 @@ function BillsCatalog() {
       setResultsRevision(value => value + 1);
     }
     if (change.kind === "tracking" && trackingFilter) setResultsRevision(value => value + 1);
-    setTrackingRefresh(value => value + 1);
+    if (!signingOut) setTrackingRefresh(value => value + 1);
   }), [trackingFilter]);
   const currentCongressRef = useRef<number | null>(null);
   const queryInputRef = useRef(queryInput);

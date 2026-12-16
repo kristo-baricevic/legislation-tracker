@@ -155,6 +155,8 @@ export function observeSession(email: string | null) {
 
 export function sessionTransitionInProgress() { return transition; }
 
+export function isKnownLoggedOut() { return !transition && identity === null; }
+
 export function markSessionLost() {
   if (identity !== null) {
     identity = null;

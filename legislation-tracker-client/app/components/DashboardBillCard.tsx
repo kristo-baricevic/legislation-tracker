@@ -6,6 +6,7 @@ import React from "react";
 import { getMyTracking, trackBill, untrackBill, type BillListItem, type TrackingSummary, type TrackingMembership } from "@/lib/api";
 import { dashboardSession, dashboardValue } from "@/lib/dashboard-cache";
 import { capturePersonalizedScope, isPersonalizedScopeCurrent, subscribePersonalizedChanges } from "@/lib/api";
+import { isKnownLoggedOut, sessionTransitionInProgress } from "@/lib/personalized-scope";
 import BillCard from "./BillCard";
 import DashboardBillReader from "./DashboardBillReader";
 
@@ -14,7 +15,7 @@ export function useDashboardBillTracking({ onSessionChange, membershipOnly = fal
   const [membership, setMembership] = React.useState<TrackingMembership | null>(null);
   const [signedIn, setSignedIn] = React.useState(Boolean(tracking));
   const [isSuperuser, setIsSuperuser] = React.useState(false);
-  const [ready, setReady] = React.useState(Boolean(tracking));
+  const [ready, setReady] = React.useState(() => Boolean(tracking) || isKnownLoggedOut());
   const [error, setError] = React.useState("");
   const [attempt, setAttempt] = React.useState(0);
   const [currentCongress, setCurrentCongress] = React.useState<number | null>(null);
@@ -26,13 +27,22 @@ export function useDashboardBillTracking({ onSessionChange, membershipOnly = fal
     // revalidation or remount so it cannot shift the row being used.
     if (ready && kind === "tracking" && source === "recommendation") return;
     if (kind === "revalidate" || kind === "tracking") { setAttempt(value => value + 1); return; }
-    setTracking(null); setMembership(null); setSignedIn(false); setIsSuperuser(false); setReady(false); setError("");
+    setTracking(null); setMembership(null); setSignedIn(false); setIsSuperuser(false); setError("");
     onSessionChange?.();
     setFollowError("");
+    if (sessionTransitionInProgress() || isKnownLoggedOut()) {
+      setReady(true);
+      return;
+    }
+    setReady(false);
     setAttempt(value => value + 1);
   }), [onSessionChange, ready]);
 
   React.useEffect(() => {
+    if (isKnownLoggedOut()) {
+      setSignedIn(false); setTracking(null); setMembership(null); setIsSuperuser(false); setError(""); setReady(true);
+      return;
+    }
     let live = true;
     const scope = capturePersonalizedScope();
     void (async () => {

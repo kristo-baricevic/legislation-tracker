@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getSession, logout } from "../../lib/api";
 import { dashboardSession } from "@/lib/dashboard-cache";
+import { isKnownLoggedOut } from "@/lib/personalized-scope";
 
 const navItemClass = (active: boolean) =>
   `cursor-pointer border-b-2 py-1 ${active ? "border-current font-semibold" : "border-transparent hover:border-control"}`;
@@ -12,13 +13,18 @@ const navItemClass = (active: boolean) =>
 export default function AuthNav() {
   const router = useRouter();
   const pathname = usePathname();
-  const [hasSession, setHasSession] = useState<boolean | null>(null);
+  const [hasSession, setHasSession] = useState<boolean | null>(() => (isKnownLoggedOut() ? false : null));
+  const [loggingOut, setLoggingOut] = useState(false);
   const linkState = (href: string) => {
     const active = href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
     return { "aria-current": active ? "page" as const : undefined, className: navItemClass(active) };
   };
 
   useEffect(() => {
+    if (isKnownLoggedOut()) {
+      setHasSession(false);
+      return;
+    }
     let active = true;
     (pathname === "/" ? dashboardSession() : getSession())
       .then((session) => {
@@ -33,13 +39,16 @@ export default function AuthNav() {
   }, [pathname]);
 
   const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
     try {
       await logout();
       setHasSession(false);
       router.push("/");
-      router.refresh();
     } catch {
       // Keep the authenticated navigation visible so the user can retry.
+    } finally {
+      setLoggingOut(false);
     }
   };
 
