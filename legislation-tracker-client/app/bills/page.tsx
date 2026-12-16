@@ -83,6 +83,7 @@ function BillsCatalog() {
   const [jurisdictionFilter, setJurisdictionFilter] = useState(() => searchParams.get("jurisdiction") ?? "");
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get("status") ?? "");
   const [trackingFilter, setTrackingFilter] = useState(() => searchParams.get("tracking") ?? "");
+  const [enhancedFilter, setEnhancedFilter] = useState(() => searchParams.get("enhanced") ?? "");
   const [resultsRevision, setResultsRevision] = useState(0);
   const [sponsorFilter, setSponsorFilter] = useState(() => searchParams.get("sponsor") ?? "");
   const [queryInput, setQueryInput] = useState(() => searchParams.get("q") ?? "");
@@ -197,6 +198,7 @@ function BillsCatalog() {
     setJurisdictionFilter(params.get("jurisdiction") ?? "");
     setStatusFilter(params.get("status") ?? "");
     setTrackingFilter(params.get("tracking") ?? "");
+    setEnhancedFilter(params.get("enhanced") ?? "");
     setSponsorFilter(params.get("sponsor") ?? "");
     setTopicIdFilter(nextTopicId ? String(nextTopicId) : "");
     setSecondaryTopicIdFilter(nextSecondaryTopicId ? String(nextSecondaryTopicId) : "");
@@ -289,7 +291,7 @@ function BillsCatalog() {
     };
   }, [pendingSavedAck]);
 
-  const resultFilters = JSON.stringify([idFilter, billNumberFilter, sessionFilter, jurisdictionFilter, statusFilter, trackingFilter, sponsorFilter, topicIdFilter, secondaryTopicIdFilter, tertiaryTopicIdFilter, topicFuzzyFilter, queryFilter, sort, filterAccount]);
+  const resultFilters = JSON.stringify([idFilter, billNumberFilter, sessionFilter, jurisdictionFilter, statusFilter, trackingFilter, enhancedFilter, sponsorFilter, topicIdFilter, secondaryTopicIdFilter, tertiaryTopicIdFilter, topicFuzzyFilter, queryFilter, sort, filterAccount]);
   const resultsKey = JSON.stringify([resultFilters, resultsRevision]);
 
   useEffect(() => {
@@ -352,6 +354,7 @@ function BillsCatalog() {
       jurisdiction: jurisdictionFilter || undefined,
       status: statusFilter || undefined,
       tracking: trackingFilter === "tracked" || trackingFilter === "untracked" ? trackingFilter : undefined,
+      enhanced: enhancedFilter === "enhanced" || enhancedFilter === "unenhanced" ? enhancedFilter : undefined,
       sponsor: sponsorFilter || undefined,
       topic: topicFuzzyFilter || undefined,
       topic_id: topicIdParsed,
@@ -403,6 +406,7 @@ function BillsCatalog() {
     jurisdictionFilter,
     statusFilter,
     trackingFilter,
+    enhancedFilter,
     resultsRevision,
     filterAccount,
     sponsorFilter,
@@ -428,6 +432,7 @@ function BillsCatalog() {
     if (jurisdictionFilter) next.set("jurisdiction", jurisdictionFilter);
     if (statusFilter) next.set("status", statusFilter);
     if (trackingFilter) next.set("tracking", trackingFilter);
+    if (enhancedFilter) next.set("enhanced", enhancedFilter);
     if (sponsorFilter) next.set("sponsor", sponsorFilter);
     if (topicIdFilter) next.set("topic_id", topicIdFilter);
     if (secondaryTopicIdFilter) next.set("secondary_topic_id", secondaryTopicIdFilter);
@@ -436,7 +441,7 @@ function BillsCatalog() {
     if (queryFilter) next.set("q", queryFilter);
     if (selectedSort) next.set("sort", selectedSort);
     return next.toString();
-  }, [billNumberFilter, idFilter, jurisdictionFilter, pageNum, queryFilter, sessionFilter, selectedSort, sponsorFilter, statusFilter, trackingFilter, topicFuzzyFilter, topicIdFilter, secondaryTopicIdFilter, tertiaryTopicIdFilter]);
+  }, [billNumberFilter, enhancedFilter, idFilter, jurisdictionFilter, pageNum, queryFilter, sessionFilter, selectedSort, sponsorFilter, statusFilter, trackingFilter, topicFuzzyFilter, topicIdFilter, secondaryTopicIdFilter, tertiaryTopicIdFilter]);
 
   useEffect(() => {
     if (!filterMetaReady) return;
@@ -565,6 +570,7 @@ function BillsCatalog() {
     if (jurisdictionFilter) query.jurisdiction = jurisdictionFilter;
     if (statusFilter) query.status = statusFilter;
     if (trackingFilter) query.tracking = trackingFilter;
+    if (enhancedFilter) query.enhanced = enhancedFilter;
     if (sponsorFilter) query.sponsor = sponsorFilter;
     if (topicId) query.topic_id = topicId;
     if (secondaryTopicId) query.secondary_topic_id = secondaryTopicId;
@@ -601,6 +607,7 @@ function BillsCatalog() {
       setJurisdictionFilter(typeof query.jurisdiction === "string" ? query.jurisdiction : "");
       setStatusFilter(typeof query.status === "string" ? query.status : "");
       setTrackingFilter(typeof query.tracking === "string" ? query.tracking : "");
+      setEnhancedFilter(typeof query.enhanced === "string" ? query.enhanced : "");
       setSponsorFilter(typeof query.sponsor === "string" ? query.sponsor : "");
       setTopicIdFilter(typeof query.topic_id === "number" ? String(query.topic_id) : "");
       setSecondaryTopicIdFilter(typeof query.secondary_topic_id === "number" ? String(query.secondary_topic_id) : "");
@@ -692,6 +699,16 @@ function BillsCatalog() {
                 <option value="">All bills</option>
                 <option value="tracked" disabled={!hasAccount}>Tracked</option>
                 <option value="untracked" disabled={!hasAccount}>Untracked</option>
+              </Dropdown>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-muted">Enhanced</span>
+              <Dropdown value={enhancedFilter}
+                onChange={resetPageAndSet(setEnhancedFilter)}
+                className="min-h-10 min-w-0 w-full rounded border border-control bg-paper px-2 py-1 text-ink">
+                <option value="">All bills</option>
+                <option value="enhanced">Enhanced</option>
+                <option value="unenhanced">Unenhanced</option>
               </Dropdown>
             </label>
             <label className="flex flex-col gap-1 text-sm">

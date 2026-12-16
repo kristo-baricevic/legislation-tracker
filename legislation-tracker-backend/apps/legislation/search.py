@@ -21,7 +21,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Cast, RowNumber
 
-from .models import Bill, BillSearchChunk, BillTopic
+from .models import Bill, BillEnhancement, BillSearchChunk, BillTopic
 
 MAX_QUERY_BYTES = 512
 MAX_QUERY_TOKENS = 32
@@ -463,6 +463,16 @@ def apply_bill_list_filters(
         queryset = queryset.annotate(
             _tertiary_topic_id=Subquery(tertiary_topic.values("topic_id")[2:3])
         ).filter(_tertiary_topic_id=params["tertiary_topic_id"])
+    if params.get("enhanced") in {"enhanced", "unenhanced"}:
+        has_enhancement = Exists(
+            BillEnhancement.objects.filter(
+                bill_id=OuterRef("pk"),
+                status=BillEnhancement.Status.SUCCEEDED,
+            )
+        )
+        queryset = queryset.annotate(_has_enhancement=has_enhancement).filter(
+            _has_enhancement=(params["enhanced"] == "enhanced")
+        )
     return queryset
 
 

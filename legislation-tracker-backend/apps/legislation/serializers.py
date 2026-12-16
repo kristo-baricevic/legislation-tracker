@@ -9,6 +9,7 @@ from .models import Bill, BillContract, BillDocument, BillTopic, EvidenceSpan, T
 
 class BillListQuerySerializer(PaginatedQuerySerializer):
     tracking = serializers.ChoiceField(choices=("tracked", "untracked"), required=False)
+    enhanced = serializers.ChoiceField(choices=("enhanced", "unenhanced"), required=False)
     session = serializers.IntegerField(required=False, min_value=1)
     congress = serializers.IntegerField(required=False, min_value=1)
     id = serializers.IntegerField(required=False, min_value=1)

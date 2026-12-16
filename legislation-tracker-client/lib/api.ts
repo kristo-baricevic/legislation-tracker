@@ -455,6 +455,7 @@ export interface BillFilterOptions {
 export interface GetBillsParams {
   signal?: AbortSignal;
   tracking?: "tracked" | "untracked";
+  enhanced?: "enhanced" | "unenhanced";
   page?: number;
   session?: number;
   id?: number;
@@ -481,6 +482,7 @@ export function parseTopicIdFromSearchParam(
 export async function getBills(params?: GetBillsParams): Promise<BillsPage> {
   const sp = new URLSearchParams();
   if (params?.tracking) sp.set("tracking", params.tracking);
+  if (params?.enhanced) sp.set("enhanced", params.enhanced);
   if (params?.page != null) sp.set("page", String(params.page));
   if (params?.session != null) sp.set("session", String(params.session));
   if (params?.id != null) sp.set("id", String(params.id));
