@@ -114,4 +114,28 @@ describe("SimilarBills", () => {
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Related Bill 201")).toBeVisible();
   });
+
+  it("renders Follow/Unfollow buttons for signed-in users", async () => {
+    const onToggleFollow = vi.fn();
+    vi.mocked(getRelatedBills).mockResolvedValue({
+      results: [
+        { bill: makeBill(301), similarity_score: 0.9, method: "crs" },
+        { bill: makeBill(302), similarity_score: 0.8, method: "crs" },
+      ],
+    });
+
+    render(
+      <SimilarBills
+        billId={42}
+        hasAccount
+        trackingReady
+        trackedBillIds={[302]}
+        onToggleFollow={onToggleFollow}
+      />,
+    );
+    expect(await screen.findByText("Related Bill 301")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Follow" }));
+    expect(onToggleFollow).toHaveBeenCalledWith(301);
+    expect(screen.getByRole("button", { name: "Unfollow" })).toBeVisible();
+  });
 });

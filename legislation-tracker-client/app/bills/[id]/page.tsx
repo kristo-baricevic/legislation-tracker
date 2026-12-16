@@ -46,6 +46,8 @@ function BillDetailInner({ routeId }: { routeId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [hasAccount, setHasAccount] = useState(false);
   const [followedTopicIds, setFollowedTopicIds] = useState<number[]>([]);
+  const [trackedBillIds, setTrackedBillIds] = useState<number[]>([]);
+  const [pendingSimilarBills, setPendingSimilarBills] = useState<Set<number>>(new Set());
   const [isTracked, setIsTracked] = useState(false);
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingReady, setTrackingReady] = useState(false);
@@ -169,12 +171,14 @@ function BillDetailInner({ routeId }: { routeId: string }) {
         if (cancelled) return;
         const signedIn = Boolean(session);
         setHasAccount(signedIn);
-        if (!signedIn || Number.isNaN(id)) { setFollowedTopicIds([]); return; }
+        if (!signedIn || Number.isNaN(id)) { setFollowedTopicIds([]); setTrackedBillIds([]); return; }
         const saved = peekDashboardValue<TrackingSummary>("tracking");
         void (saved ? Promise.resolve(saved) : getMyTracking({membershipOnly: true}))
           .then((summary) => {
             if (!cancelled) {
-              setIsTracked(summary.bills.some((item) => item.bill.id === id));
+              const billIds = summary.bills.map((item) => item.bill.id);
+              setTrackedBillIds(billIds);
+              setIsTracked(billIds.includes(id));
               setTrackingReady(true);
               setFollowedTopicIds(summary.topics?.map(item => item.topic.id) ?? []);
             }
@@ -203,9 +207,11 @@ function BillDetailInner({ routeId }: { routeId: string }) {
       if (isTracked) {
         await untrackBill(bill.id);
         setIsTracked(false);
+        setTrackedBillIds((ids) => ids.filter((item) => item !== bill.id));
       } else {
         await trackBill(bill.id);
         setIsTracked(true);
+        setTrackedBillIds((ids) => (ids.includes(bill.id) ? ids : [...ids, bill.id]));
       }
     } catch (e) {
       setTrackingError(
@@ -213,6 +219,34 @@ function BillDetailInner({ routeId }: { routeId: string }) {
       );
     } finally {
       setTrackingLoading(false);
+    }
+  }
+
+  async function toggleSimilarBillTracking(targetBillId: number) {
+    if (!trackingReady || pendingSimilarBills.has(targetBillId)) return;
+    const currentlyTracked = trackedBillIds.includes(targetBillId);
+    setPendingSimilarBills((prev) => new Set(prev).add(targetBillId));
+    setTrackingError(null);
+    try {
+      if (currentlyTracked) {
+        await untrackBill(targetBillId);
+        setTrackedBillIds((ids) => ids.filter((item) => item !== targetBillId));
+        if (bill?.id === targetBillId) setIsTracked(false);
+      } else {
+        await trackBill(targetBillId);
+        setTrackedBillIds((ids) => (ids.includes(targetBillId) ? ids : [...ids, targetBillId]));
+        if (bill?.id === targetBillId) setIsTracked(true);
+      }
+    } catch (e) {
+      setTrackingError(
+        e instanceof Error ? e.message : "Failed to update tracking",
+      );
+    } finally {
+      setPendingSimilarBills((prev) => {
+        const next = new Set(prev);
+        next.delete(targetBillId);
+        return next;
+      });
     }
   }
 
@@ -471,7 +505,17 @@ function BillDetailInner({ routeId }: { routeId: string }) {
           )}
           </ReaderTabPanel>
           <ReaderTabPanel tab="similar">
-            <SimilarBills key={`similar-${bill.id}`} billId={bill.id} />
+            <SimilarBills
+              key={`similar-${bill.id}`}
+              billId={bill.id}
+              hasAccount={hasAccount}
+              trackingReady={trackingReady}
+              trackingError={trackingError}
+              trackedBillIds={trackedBillIds}
+              pendingBillIds={pendingSimilarBills}
+              onToggleFollow={(targetBillId) => void toggleSimilarBillTracking(targetBillId)}
+              onRetryTracking={() => setTrackingRetry((value) => value + 1)}
+            />
           </ReaderTabPanel>
           <BillEnhancementPanel billId={bill.id} title={bill.title} jurisdiction={bill.jurisdiction} controlsTargetId="bill-ai-controls" />
         </div>
