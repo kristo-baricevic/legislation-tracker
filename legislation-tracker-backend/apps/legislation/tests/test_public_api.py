@@ -951,3 +951,43 @@ def test_representative_list_applies_typed_boolean_and_chamber_filters():
     assert [representative["id"] for representative in response.json()["results"]] == [
         matching.id
     ]
+
+
+@pytest.mark.django_db
+def test_bill_topic_filter_matches_only_primary_topic():
+    health, _ = Topic.objects.get_or_create(
+        slug="healthcare", defaults={"name": "Healthcare"}
+    )
+    education, _ = Topic.objects.get_or_create(
+        slug="education", defaults={"name": "Education"}
+    )
+
+    primary_health = Bill.objects.create(
+        jurisdiction="federal",
+        session=119,
+        bill_number="HR 301",
+        title="Primary Health Act",
+        status="introduced",
+    )
+    BillTopic.objects.create(bill=primary_health, topic=education, confidence_score=0.2)
+    BillTopic.objects.create(bill=primary_health, topic=health, confidence_score=0.85)
+
+    secondary_health = Bill.objects.create(
+        jurisdiction="federal",
+        session=119,
+        bill_number="HR 302",
+        title="Secondary Health Act",
+        status="introduced",
+    )
+    BillTopic.objects.create(bill=secondary_health, topic=education, confidence_score=0.9)
+    BillTopic.objects.create(bill=secondary_health, topic=health, confidence_score=0.25)
+
+    by_id = APIClient().get(f"/api/bills/?topic_id={health.id}")
+    assert by_id.status_code == 200
+    results = by_id.json()["results"]
+    assert [bill["id"] for bill in results] == [primary_health.id]
+    assert results[0]["topics"][0]["slug"] == "healthcare"
+
+    by_slug = APIClient().get("/api/bills/?topic=healthcare")
+    assert by_slug.status_code == 200
+    assert [bill["id"] for bill in by_slug.json()["results"]] == [primary_health.id]

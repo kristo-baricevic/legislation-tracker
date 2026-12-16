@@ -526,6 +526,17 @@ class BillContractSummarySerializer(serializers.ModelSerializer):
         )
 
 
+def _ordered_bill_topics(obj):
+    return sorted(
+        obj.bill_topics.all(),
+        key=lambda bt: (
+            bt.confidence_score is None,
+            -(bt.confidence_score if bt.confidence_score is not None else 0.0),
+            bt.id,
+        ),
+    )
+
+
 class BillListSerializer(serializers.ModelSerializer):
     """For list view: bill fields + sponsor name + topics."""
 
@@ -541,7 +552,7 @@ class BillListSerializer(serializers.ModelSerializer):
         source="sponsor.bioguide_id", read_only=True, allow_null=True, default=None
     )
     congress_gov_url = serializers.SerializerMethodField()
-    topics = BillTopicSerializer(source="bill_topics", many=True, read_only=True)
+    topics = serializers.SerializerMethodField()
     search_rank = serializers.SerializerMethodField()
     highlights = serializers.SerializerMethodField()
 
@@ -583,6 +594,9 @@ class BillListSerializer(serializers.ModelSerializer):
     def get_highlights(self, obj):
         return self.context.get("search_highlights", {}).get(obj.id, [])
 
+    def get_topics(self, obj):
+        return BillTopicSerializer(_ordered_bill_topics(obj), many=True).data
+
 
 class BillDetailSerializer(serializers.ModelSerializer):
     """For retrieve: full bill + documents + latest plain-language contract + topics (Phase 5/6)."""
@@ -591,7 +605,7 @@ class BillDetailSerializer(serializers.ModelSerializer):
     documents = BillDocumentSerializer(many=True, read_only=True)
     congress_gov_url = serializers.SerializerMethodField()
     latest_contract = BillContractSerializer(read_only=True)
-    topics = BillTopicSerializer(source="bill_topics", many=True, read_only=True)
+    topics = serializers.SerializerMethodField()
 
     class Meta:
         model = Bill
@@ -641,6 +655,9 @@ class BillDetailSerializer(serializers.ModelSerializer):
         if parts[0] == "S":
             return f"https://www.congress.gov/bill/{congress_ordinal}/senate-bill/{parts[1]}"
         return None
+
+    def get_topics(self, obj):
+        return BillTopicSerializer(_ordered_bill_topics(obj), many=True).data
 
 
 class BillDetailSummarySerializer(BillDetailSerializer):
