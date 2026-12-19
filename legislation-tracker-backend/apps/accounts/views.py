@@ -438,6 +438,9 @@ class SavedBillSearchViewSet(viewsets.ModelViewSet):
                 },
             },
         ).data
+        from .dashboard_bill_cards import add_card_summaries
+
+        add_card_summaries([{"bill": item} for item in payload])
         return Response(
             {
                 "count": result.count,

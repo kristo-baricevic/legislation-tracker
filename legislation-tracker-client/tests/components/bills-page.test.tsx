@@ -550,5 +550,6 @@ describe("BillsPage", () => {
     await waitFor(() => expect(openSavedBillSearch).toHaveBeenCalledWith(4, "watermark"));
     await waitFor(() => expect(getSavedBillSearches).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole("button", { name: "Rural" })).toBeVisible();
+    expect(vi.mocked(getBills).mock.calls.some(([params]) => params?.q === "clinic")).toBe(false);
   });
 });
